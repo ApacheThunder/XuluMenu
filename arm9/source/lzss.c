@@ -4,8 +4,7 @@
 
 #define __itcm __attribute__((section(".itcm")))
 
-void __itcm
-LZ77_Decompress(u8* source, u8* destination){
+void __itcm LZ77_Decompress(u8* source, u8* destination) {
 	u32 leng = (source[1] | (source[2] << 8) | (source[3] << 16));
 	int Offs = 4;
 	int dstoffs = 0;

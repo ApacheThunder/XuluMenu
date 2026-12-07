@@ -4,7 +4,7 @@ ENTRY(_start)
 
 MEMORY {
 
-	vram	: ORIGIN = 0x06020000, LENGTH = 128K
+	vram	: ORIGIN = 0x06020000, LENGTH = 96K
 }
 
 __vram_start	=	ORIGIN(vram);

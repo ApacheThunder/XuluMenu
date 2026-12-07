@@ -118,7 +118,7 @@ int main(void) {
 	nrio_usb_type_t usb = nrio_usb_detect();
 	if (!(KeysHeld & KEY_SELECT) && !(KeysHeld & KEY_B) && (usb.board_type != 0)) {
 		return runSRLbinary(2); // New open source version of uDisk with better performance/Linux compatiblity. Courtasy of asiekierka
-	}	
+	}
 	if (!fatInitDefault())return RecoveryPrompt();
 	if (!(KeysHeld & KEY_B)) {
 		if ((access("/boot.nds", F_OK) == 0) || (access("/udisk.nds", F_OK) == 0)) {

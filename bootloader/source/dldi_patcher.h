@@ -30,3 +30,4 @@ typedef unsigned char data_t;
 bool dldiPatchBinary (data_t *binData, u32 binSize);
 
 #endif // DLDI_PATCHER_H
+
