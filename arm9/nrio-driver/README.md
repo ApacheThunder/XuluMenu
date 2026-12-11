@@ -6,8 +6,9 @@ for nrioTool and reused here. It has no external checkout dependency. The
 standalone DLDI header and division shim are omitted because this code is
 linked directly into ARM9 and devkitARM supplies the runtime.
 
-The file browser still uses its regular DLDI. The native map preview starts
-this separate driver instance on ARM9, reads FAT sectors, and asks the FTL
-for their physical NAND addresses. It does not call the linked write
-callback or activate a ROM map. The driver state is zero-initialized DTCM
-storage. The linker checks the remaining stack margin.
+The file browser and generic homebrew loader still use the normal DLDI.
+Native retail launch uses this linked instance on ARM9 to resolve FAT
+sectors to physical NAND and publish the retail redirect table. The slot
+and bounds checks live in `arm9/source/native/`. This driver instance
+does not replace the FAT mount or the external DLDI binary. Its state
+uses zero-initialized DTCM, and the link checks the stack margin.
