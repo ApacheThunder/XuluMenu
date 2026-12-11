@@ -94,17 +94,25 @@ int FileBrowser() {
 }
 
 
-int RecoveryPrompt(void) {
+int RecoveryPrompt(bool fatReady) {
 	InitGUI();
 	puts("Stock uDisk recovery\n");
-	puts("A Boot built-in uDisk\n");
+	puts(udiskNeedsFilesystem() ? "A Boot /nrio-udisk.nds\n" : "A Boot built-in uDisk\n");
 	puts("Hold START + SELECT with A\nfor uDisk's format menu.");
 	for (;;) {
 		swiWaitForVBlank();
 		scanKeys();
 		if (keysDown() & KEY_A) {
+			if (udiskNeedsFilesystem() && !fatReady) {
+				fatReady = fatInitDefault();
+				if (!fatReady) {
+					puts("\nCannot mount the cart.\nUse the cartridge safe mode.");
+					continue;
+				}
+			}
 			if (runSRLbinary(0) < 0)
-				puts("\nCould not unpack stock uDisk.");
+				puts(udiskNeedsFilesystem() ? "\nMissing or invalid\n/nrio-udisk.nds." :
+				                            "\nCould not unpack stock uDisk.");
 		}
 	}
 }
@@ -116,7 +124,7 @@ int main(void) {
 	if ((KeysHeld & KEY_L) && (KeysHeld & KEY_R) && (KeysHeld & KEY_A) && (KeysHeld & KEY_B) && (KeysHeld & KEY_UP)) {
 		return runSRLbinary(1); // Recovery option if need to boot stage2. (only accessible if XuluMenu boots before stage2. Aka, N-Cards setup as bootleg games)
 	} else if ((KeysHeld & KEY_L) && (KeysHeld & KEY_R)) {
-		return RecoveryPrompt(); // Recovery option if FAT init hangs
+		return RecoveryPrompt(false); // Recovery option if FAT init hangs
 	}
 	nrio_usb_type_t usb = nrio_usb_detect();
 	if (!(KeysHeld & KEY_SELECT) && !(KeysHeld & KEY_B) && (usb.board_type != 0)) {
@@ -125,7 +133,7 @@ int main(void) {
 	// Retail uses the same cart setup commands as stock uDisk.
 	if (!isDSiMode())
 		(void)xulu_stock_browser_init();
-	if (!fatInitDefault()) return RecoveryPrompt();
+	if (!fatInitDefault()) return RecoveryPrompt(false);
 	if (!(KeysHeld & KEY_B)) {
 		if (access("/boot.nds", F_OK) == 0) return runNdsFile("/boot.nds", 0, NULL);
 		if (access("/udisk.nds", F_OK) == 0) return runNdsFile("/udisk.nds", 0, NULL);

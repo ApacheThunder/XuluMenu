@@ -40,6 +40,7 @@ typedef enum {
 
 void runNativeRetail(uint32_t slot, uint32_t size, uint32_t headerHash);
 int runSRLbinary(int srlType);
+bool udiskNeedsFilesystem(void);
 
 eRunNdsRetCode runNds (const void* loader, u32 loaderSize, u32 cluster, bool initDisc, bool dldiPatchNds, int argc, const char** argv);
 

@@ -13,7 +13,7 @@ BASE, STAGING, STOP = 0x02000000, 0x02300000, 0x022f0000
 ASSETS = ("udisk", "stage2", "nriousb")
 
 
-def replay(image, symbols, selector, expected, corrupt=False):
+def replay(image, symbols, selector, expected, corrupt=False, external=None):
     off, _, dest, size = struct.unpack_from("<4I", image, 0x20)
     assert dest == BASE
     cpu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
@@ -25,7 +25,7 @@ def replay(image, symbols, selector, expected, corrupt=False):
     cpu.reg_write(UC_ARM_REG_SP, STOP - 0x100)
     cpu.reg_write(UC_ARM_REG_LR, STOP)
     cpu.reg_write(UC_ARM_REG_R0, selector)
-    if corrupt:
+    if corrupt and external is None:
         packed = symbols[f"recovery_{ASSETS[selector]}_bin"]
         cpu.mem_write(packed + 4, b"\0\0")
     heap = 0x02200000
@@ -47,6 +47,19 @@ def replay(image, symbols, selector, expected, corrupt=False):
             heap += (n + 7) & ~7
         elif pc == symbols["free"]:
             pass
+        elif external is not None and pc == symbols["fopen"]:
+            assert bytes(emu.mem_read(r0, 20)).split(b"\0", 1)[0] == b"fat:/nrio-udisk.nds"
+            emu.reg_write(UC_ARM_REG_R0, heap if external else 0)
+        elif external is not None and pc == symbols["fread"]:
+            assert r0 == STAGING
+            assert emu.reg_read(UC_ARM_REG_R1) == 1
+            assert emu.reg_read(UC_ARM_REG_R2) == len(expected)
+            emu.mem_write(STAGING, external[:len(expected)])
+            emu.reg_write(UC_ARM_REG_R0, min(len(external), len(expected)))
+        elif external is not None and pc == symbols["fgetc"]:
+            emu.reg_write(UC_ARM_REG_R0, 0xffffffff if len(external) <= len(expected) else 0)
+        elif external is not None and pc in (symbols["fclose"], symbols.get("ferror")):
+            emu.reg_write(UC_ARM_REG_R0, 0)
         elif pc == symbols["DC_FlushRange"]:
             assert not corrupt and r0 == STAGING
             assert emu.reg_read(UC_ARM_REG_R1) == len(expected)
@@ -83,6 +96,16 @@ if __name__ == "__main__":
     for i, asset in enumerate(ASSETS):
         path = Path(__file__).resolve().parents[1] / "arm9" / "binaries" / (asset + ".srl")
         original = decode(path.read_bytes())
-        replay(image, symbols, i, original)
-        replay(image, symbols, i, original, corrupt=True)
-        print(f"{asset}: all {len(original)} original bytes staged, bad stream rejected.")
+        compact = i == 0 and symbols["recovery_udisk_bin_end"] - symbols["recovery_udisk_bin"] == 8
+        if compact:
+            companion = Path("nrio-udisk.nds").read_bytes()
+            assert companion == original
+            replay(image, symbols, i, original, external=companion)
+            for bad in (b"", companion[:-1], companion + b"\0",
+                        bytes([companion[0] ^ 1]) + companion[1:]):
+                replay(image, symbols, i, original, corrupt=True, external=bad)
+            print("udisk: compact companion verified; missing, short, long and bad CRC rejected.")
+        else:
+            replay(image, symbols, i, original)
+            replay(image, symbols, i, original, corrupt=True)
+            print(f"{asset}: all {len(original)} original bytes staged, bad stream rejected.")

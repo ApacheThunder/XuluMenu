@@ -12,7 +12,7 @@ BASE, STOP = 0x02000000, 0x023f0000
 A, B, SELECT, UP, L, R = 1, 2, 4, 64, 512, 256
 
 
-def replay(image, sym, expected, keys=0, usb=False, fat=True, dsi=False, files=()):
+def replay(image, sym, expected, keys=0, usb=False, fat=True, dsi=False, files=(), udisk_fails=False):
     offset, _, base, size = struct.unpack_from("<4I", image, 32)
     assert base == BASE
     cpu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
@@ -46,10 +46,13 @@ def replay(image, sym, expected, keys=0, usb=False, fat=True, dsi=False, files=(
             result = fat
         elif pc == sym["access"]:
             result = 0 if path(emu) in files else 0xffffffff
-        elif pc in (sym["_Z11FileBrowserv"], sym["_Z14RecoveryPromptv"],
+        elif pc == sym["runSRLbinary"] and r0 == 0 and udisk_fails:
+            events.append("payload 0 failed")
+            result = 0xffffffff
+        elif pc in (sym["_Z11FileBrowserv"], sym["_Z14RecoveryPromptb"],
                     sym["runSRLbinary"], sym["runNdsFile"]):
             events.append({sym["_Z11FileBrowserv"]: "browser",
-                           sym["_Z14RecoveryPromptv"]: "recovery",
+                           sym["_Z14RecoveryPromptb"]: "recovery",
                            sym["runSRLbinary"]: f"payload {r0}",
                            sym["runNdsFile"]: "override"}[pc])
             if pc == sym["runNdsFile"]:
@@ -76,6 +79,7 @@ if __name__ == "__main__":
     image = Path(nds).read_bytes()
     normal = ["USB probe", "retail init", "mount"]
     replay(image, sym, normal + ["payload 0"], files=("/xmenu.dat",))
+    replay(image, sym, normal + ["payload 0 failed", "browser"], udisk_fails=True)
     replay(image, sym, normal + ["/boot.nds"], files=("/boot.nds", "/udisk.nds"))
     replay(image, sym, normal + ["/udisk.nds"], files=("/udisk.nds",))
     replay(image, sym, normal + ["browser"], keys=B, usb=True, files=("/boot.nds",))
