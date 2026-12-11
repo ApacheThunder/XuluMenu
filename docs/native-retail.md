@@ -30,6 +30,7 @@ and local reference ROMs. The ROMs are only read.
 
 ```sh
 sh tests/run-host-tests.sh
+python3 tests/boot-routing.py arm9/xulumenu.elf xulumenu.nds
 python3 tests/native-browser-init.py arm9/xulumenu.elf xulumenu.nds
 python3 tests/native-save-stripe.py arm9/xulumenu.elf xulumenu.nds
 python3 tests/recovery-payloads.py arm9/xulumenu.elf xulumenu.nds
