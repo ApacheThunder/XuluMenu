@@ -619,7 +619,10 @@
     {0x414e4a50u, 1},
     {0x414e4b4au, 1},
     {0x414e4c45u, 1},
+    {0x414e4d45u, 3}, /* ANME: Brain Age 2 (USA), 256 KiB flash */
     {0x414e4d4au, 3},
+    {0x414e4d4bu, 3}, /* ANMK: More DS Brain Training (Korea) */
+    {0x414e4d50u, 3}, /* ANMP: More Brain Training (Europe) */
     {0x414e4e4au, 2},
     {0x414e4e50u, 1},
     {0x414e4f45u, 2},
