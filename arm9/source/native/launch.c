@@ -202,46 +202,27 @@ static bool game_header_hash(const char *path, uint32_t *hash, unsigned *save_ty
     return true;
 }
 
-void xulu_launch_native_game(const char *path)
+static bool map_file_stat(const char *path, struct stat *st)
 {
-    uint32_t stock_slot = 0;
-    uint32_t bytes = 0;
-    uint32_t header_hash = 0;
-    unsigned save_type = 0;
-    if (!game_header_hash(path, &header_hash, &save_type)) goto prompt;
-    struct stat st;
-    if (stat(path, &st) || !S_ISREG(st.st_mode) || !st.st_ino ||
-        st.st_size <= 0 || (uint64_t)st.st_size > (uint64_t)XULU_MAP_MAX * NRIO_LAUNCH_CHUNK) {
-        puts("Cannot map this ROM.");
-        goto prompt;
-    }
-    bytes = st.st_size;
-    {
-        puts("Preparing game save...");
-        const bool restore_arm7 = (REG_EXMEMCNT & ARM7_OWNS_CARD) != 0;
-        struct save_bus_trace trace = {0};
-        const struct xulu_sram_bus bus = {&trace, save_transfer, save_write_stripe};
-        sysSetCardOwner(BUS_OWNER_ARM9);
-        const bool ok = xulu_stage_native_save(path, &bus, save_type);
-        sysSetCardOwner(restore_arm7 ? BUS_OWNER_ARM7 : BUS_OWNER_ARM9);
-        if (!ok) {
-            if (trace.saw_window) printf("C1 open %08lX\n", (unsigned long)trace.window_reply);
-            if (trace.saw_write) printf("87 reply %08lX\n", (unsigned long)trace.first_write_reply);
-            if (trace.saw_read) printf("First FIFO %08lX\n", (unsigned long)trace.first_read_word);
-            goto prompt;
-        }
-    }
+    return !stat(path, st) && S_ISREG(st->st_mode) && st->st_ino &&
+           st->st_size >= 512 && (uint64_t)st->st_size <= (uint64_t)XULU_MAP_MAX * NRIO_LAUNCH_CHUNK;
+}
+
+static uint32_t prepare_b7_map(const char *path, const struct stat *st)
+{
     uint32_t *map = malloc(XULU_MAP_MAX * sizeof(*map));
     if (!map) {
         puts("Not enough memory.");
-        goto prompt;
+        return 0;
     }
+    uint32_t stock_slot = 0;
+    const uint32_t bytes = st->st_size;
     puts("Reading FAT and physical map...");
     const bool wasArm7 = (REG_EXMEMCNT & ARM7_OWNS_CARD) != 0;
     const DISC_INTERFACE *disk = dldiGetInternal();
     struct xulu_native_map result = {0};
     enum nrio_launch_chain_result status = disk && disk->readSectors
-        ? xulu_collect_rom_lbas(read_sector, (void *)disk, st.st_ino, bytes,
+        ? xulu_collect_rom_lbas(read_sector, (void *)disk, st->st_ino, bytes,
                                 map, XULU_MAP_MAX, &result)
         : NRIO_LAUNCH_CHAIN_IO;
     if (status == NRIO_LAUNCH_CHAIN_OK) {
@@ -268,9 +249,9 @@ void xulu_launch_native_game(const char *path)
         if (status == NRIO_LAUNCH_CHAIN_OK) {
             nrio_use_stock_map_transfers(true);
             consoleClear();
-            puts("Preparing retail map...");
+            puts("Preparing B7 map...");
             stock_slot = publish_game_map(map, result.entries);
-            if (!stock_slot) puts("No usable retail map slot.");
+            if (!stock_slot) puts("No usable B7 map slot.");
             nrio_use_stock_map_transfers(false);
         }
         DLDI_Shutdown();
@@ -301,7 +282,7 @@ void xulu_launch_native_game(const char *path)
                        "Next %08lX  FAT LBA %08lX\n",
                        c->fat_bits, (unsigned long)c->cluster_sectors,
                        (unsigned long)c->visited, (unsigned long)c->needed,
-                       (unsigned long)st.st_ino, (unsigned long)c->last_cluster,
+                       (unsigned long)st->st_ino, (unsigned long)c->last_cluster,
                        (unsigned long)c->next_cluster, (unsigned long)c->fat_sector);
                 break;
             }
@@ -316,6 +297,73 @@ void xulu_launch_native_game(const char *path)
     }
 done:
     free(map);
+    sysSetCardOwner(wasArm7 ? BUS_OWNER_ARM7 : BUS_OWNER_ARM9);
+    return stock_slot;
+}
+
+static void launch_prompt(void)
+{
+    puts("\nA or B Back");
+    // Don't treat the key used to select the file as an acknowledgement.
+    do { swiWaitForVBlank(); scanKeys(); } while (keysHeld() & (KEY_A | KEY_B));
+    do { swiWaitForVBlank(); scanKeys(); } while (!(keysDown() & (KEY_A | KEY_B)));
+    do { swiWaitForVBlank(); scanKeys(); } while (keysHeld() & (KEY_A | KEY_B));
+}
+
+void xulu_launch_b7_homebrew(const char *path, int argc, const char **argv)
+{
+    struct stat st;
+    const char *device = strchr(path, ':');
+    if (isDSiMode() || (device && strncmp(path, "fat:", 4))) {
+        puts("B7 needs the N-Card filesystem\nin DS mode.");
+    } else if (!map_file_stat(path, &st) || st.st_size < 0x8200) {
+        puts("Cannot map this homebrew.");
+    } else {
+        // Flush an outstanding retail save, but don't stage a new save or
+        // mark this program as owning SRAM.
+        const bool was_arm7 = (REG_EXMEMCNT & ARM7_OWNS_CARD) != 0;
+        const struct xulu_sram_bus bus = {NULL, save_transfer, save_write_stripe};
+        sysSetCardOwner(BUS_OWNER_ARM9);
+        const bool saved = xulu_stage_native_save(NULL, &bus, 0);
+        sysSetCardOwner(was_arm7 ? BUS_OWNER_ARM7 : BUS_OWNER_ARM9);
+        if (saved) {
+            const uint32_t slot = prepare_b7_map(path, &st);
+            if (slot) printf("Start failed. Error %i\n", runNdsFileB7(path, argc, argv, slot));
+        } else puts("Previous save not written back.");
+    }
+    launch_prompt();
+}
+
+void xulu_launch_native_game(const char *path)
+{
+    uint32_t stock_slot = 0;
+    uint32_t bytes = 0;
+    const bool wasArm7 = (REG_EXMEMCNT & ARM7_OWNS_CARD) != 0;
+    uint32_t header_hash = 0;
+    unsigned save_type = 0;
+    if (!game_header_hash(path, &header_hash, &save_type)) goto prompt;
+    struct stat st;
+    if (!map_file_stat(path, &st)) {
+        puts("Cannot map this ROM.");
+        goto prompt;
+    }
+    bytes = st.st_size;
+    {
+        puts("Preparing game save...");
+        const bool restore_arm7 = (REG_EXMEMCNT & ARM7_OWNS_CARD) != 0;
+        struct save_bus_trace trace = {0};
+        const struct xulu_sram_bus bus = {&trace, save_transfer, save_write_stripe};
+        sysSetCardOwner(BUS_OWNER_ARM9);
+        const bool ok = xulu_stage_native_save(path, &bus, save_type);
+        sysSetCardOwner(restore_arm7 ? BUS_OWNER_ARM7 : BUS_OWNER_ARM9);
+        if (!ok) {
+            if (trace.saw_window) printf("C1 open %08lX\n", (unsigned long)trace.window_reply);
+            if (trace.saw_write) printf("87 reply %08lX\n", (unsigned long)trace.first_write_reply);
+            if (trace.saw_read) printf("First FIFO %08lX\n", (unsigned long)trace.first_read_word);
+            goto prompt;
+        }
+    }
+    stock_slot = prepare_b7_map(path, &st);
     if (stock_slot) {
         // Stock selects the verified map and final save mode on ARM9,
         // then the ARM7 loader reads the table and opens the raw ROM path.
@@ -339,9 +387,5 @@ done:
     }
     sysSetCardOwner(wasArm7 ? BUS_OWNER_ARM7 : BUS_OWNER_ARM9);
 prompt:
-    puts("\nA or B Back");
-    // Don't treat the key used to select the file as an acknowledgement.
-    do { swiWaitForVBlank(); scanKeys(); } while (keysHeld() & (KEY_A | KEY_B));
-    do { swiWaitForVBlank(); scanKeys(); } while (!(keysDown() & (KEY_A | KEY_B)));
-    do { swiWaitForVBlank(); scanKeys(); } while (keysHeld() & (KEY_A | KEY_B));
+    launch_prompt();
 }

@@ -319,7 +319,7 @@ void runNativeRetail(uint32_t slot, uint32_t size, uint32_t headerHash)
     swiSoftReset();
 }
 
-eRunNdsRetCode runNds (const void* loader, u32 loaderSize, u32 cluster, bool initDisc, bool dldiPatchNds, int argc, const char** argv) {
+static eRunNdsRetCode runNds (const void* loader, u32 loaderSize, u32 cluster, bool initDisc, bool dldiPatchNds, int argc, const char** argv, u32 b7Slot) {
 	char* argStart;
 	u16* argData;
 	u16 argTempVal = 0;
@@ -345,6 +345,7 @@ eRunNdsRetCode runNds (const void* loader, u32 loaderSize, u32 cluster, bool ini
 		writeAddr ((data_t*) LCDC_BANK_D, HAVE_DSISD_OFFSET, 1);
 	}
 
+	writeAddr((data_t *)LCDC_BANK_D, 48, b7Slot); // homebrewB7Slot
 	// WANT_TO_PATCH_DLDI = dldiPatchNds;
 	writeAddr ((data_t*) LCDC_BANK_D, WANT_TO_PATCH_DLDI_OFFSET, dldiPatchNds);
 	// Give arguments to loader
@@ -394,7 +395,7 @@ eRunNdsRetCode runNds (const void* loader, u32 loaderSize, u32 cluster, bool ini
 	return RUN_NDS_OK;
 }
 
-eRunNdsRetCode runNdsFile (const char* filename, int argc, const char** argv)  {
+eRunNdsRetCode runNdsFileB7(const char *filename, int argc, const char **argv, u32 b7Slot) {
 	struct stat st;
 	char filePath[PATH_MAX];
 	int pathLen;
@@ -418,7 +419,12 @@ eRunNdsRetCode runNdsFile (const char* filename, int argc, const char** argv)  {
 	
 	installBootStub(havedsiSD);
 
-	return runNds (load_bin, load_bin_size, st.st_ino, true, true, argc, argv);
+	return runNds (load_bin, load_bin_size, st.st_ino, true, true, argc, argv, b7Slot);
+}
+
+eRunNdsRetCode runNdsFile(const char *filename, int argc, const char **argv)
+{
+    return runNdsFileB7(filename, argc, argv, 0);
 }
 
 void(*exceptionstub)(void) = (void(*)(void))0x2FFA000;

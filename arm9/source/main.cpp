@@ -81,8 +81,13 @@ int FileBrowser() {
 			vector<const char*> c_args;
 			for (const auto& arg: argarray) { c_args.push_back(arg.c_str()); }
 			// Try to run the NDS file with the given arguments
-			int err = runNdsFile(c_args[0], c_args.size(), &c_args[0]);
-			iprintf("\n\nStart failed. Error %i\n", err);
+			if (keysHeld() & KEY_R) {
+				consoleClear();
+				xulu_launch_b7_homebrew(c_args[0], c_args.size(), c_args.data());
+			} else {
+				int err = runNdsFile(c_args[0], c_args.size(), c_args.data());
+				iprintf("\n\nStart failed. Error %i\n", err);
+			}
 		}
 		argarray.clear();
 		while (1) {

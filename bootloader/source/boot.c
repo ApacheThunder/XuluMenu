@@ -70,7 +70,7 @@ extern unsigned long argStart;
 extern unsigned long argSize;
 extern unsigned long dsiSD;
 extern unsigned long dsiMode;
-extern unsigned long retailSlot, retailSize, retailHeaderHash;
+extern unsigned long retailSlot, retailSize, retailHeaderHash, homebrewB7Slot;
 
 #define FW_READ        0x03
 
@@ -443,6 +443,28 @@ static bool retail_read(u32 source, u8 *out, unsigned length)
     return true;
 }
 
+// Activate after the ordinary FAT loader's final card read. A DLDI
+// startup or FAT transfer after activation could change the cart state.
+static bool activate_homebrew_b7(u32 slot, u32 cluster)
+{
+    if (slot < 0x300000 || slot >= 0x400000 || (slot & 0x1ffff)) return false;
+    u32 expected[128], actual[128], reply;
+    const u32 offset = 0x8000;
+    if (fileRead((char *)expected, cluster, offset, sizeof(expected)) != sizeof(expected))
+        return false;
+    const u32 select[] = {0x07000000, 0x08000000 | slot, 0x09000000, 0x0fb40000};
+    for (unsigned i = 0; i < sizeof(select) / sizeof(*select); ++i) {
+        const u32 word = select[i];
+        const u8 frame[8] = {0, 0, 0, word, word >> 8, word >> 16, word >> 24, 0xc1};
+        if (!retail_card_transfer(frame, 0xaf000000, &reply, 1)) return false;
+    }
+    const u8 read[8] = {0, 0, 0, offset & 0xff, offset >> 8, offset >> 16, offset >> 24, 0xb7};
+    if (!retail_card_transfer(read, XULU_B7_TIMING, actual, 128)) return false;
+    for (unsigned i = 0; i < 128; ++i)
+        if (actual[i] != expected[i]) return false;
+    return true;
+}
+
 static unsigned load_native_retail(void)
 {
     u32 header[128], reply;
@@ -590,7 +612,7 @@ int main (void) {
 	// ARM9 enters a wait loop
 	// copy ARM9 function to RAM, and make the ARM9 jump to it
 	copyLoop((void*)TEMP_MEM, (void*)startBinary_ARM9, startBinary_ARM9_size);
-	if (retailSlot) ARM9_START_FLAG = 0xff;
+	if (retailSlot || homebrewB7Slot) ARM9_START_FLAG = 0xff;
 	(*(vu32*)0x02FFFE24) = (u32)TEMP_MEM;	// Make ARM9 jump to the function
 
 	if (retailSlot) {
@@ -629,6 +651,14 @@ int main (void) {
 #endif
 	// Pass command line arguments to loaded program
 	passArgs_ARM7();
+
+    if (homebrewB7Slot) {
+        while (ARM9_START_FLAG != 0);
+        if (!activate_homebrew_b7(homebrewB7Slot, fileCluster)) {
+            ARM9_START_FLAG = 0x11;
+            for (;;);
+        }
+    }
 	
 		
 	startBinary_ARM7();

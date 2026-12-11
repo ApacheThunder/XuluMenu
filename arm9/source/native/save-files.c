@@ -265,6 +265,7 @@ bool xulu_stage_native_save(const char *rom, const struct xulu_sram_bus *bus, un
     struct save_context c = {.bus = bus};
     bool exists;
     if (!pending(&c, &exists)) return false;
+    if (!exists && selector == 0) return true;
     // A valid stock "/" record denotes the ordinary 256 KiB SRAM
     // window, regardless of the previous title. The record decoder
     // does not accept the "\" prefix used for banked saves.
