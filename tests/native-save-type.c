@@ -1,0 +1,28 @@
+#include "native/save-type.h"
+
+#include <assert.h>
+#include <stdio.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+int main(void)
+{
+    const uint8_t sudoku[] = {'Y', 'U', 'S', 'E'};
+    const uint8_t unlisted[] = {'Z', 'Z', 'Z', 'Z'};
+    const uint8_t override[] = {'Y', 'U', 'S', 'E', 2, 0, 0, 0};
+    assert(xulu_save_type(sudoku) == 1);
+    assert(xulu_save_type(unlisted) == 2);
+
+    assert(mkdir("fat:", 0700) == 0);
+    assert(mkdir("fat:/dsystem", 0700) == 0);
+    const char *path = "fat:/dsystem/savetype.sdb";
+    FILE *file = fopen(path, "wb");
+    assert(file);
+    assert(fwrite(override, 1, sizeof(override), file) == sizeof(override));
+    assert(fclose(file) == 0);
+    assert(xulu_save_type(sudoku) == 2);
+    assert(unlink(path) == 0);
+    assert(rmdir("fat:/dsystem") == 0);
+    assert(rmdir("fat:") == 0);
+    puts("Sudoku uses 512-byte EEPROM by default and still respects cart overrides.");
+}

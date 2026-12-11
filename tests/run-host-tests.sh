@@ -20,8 +20,11 @@ build "$test/native-save-session.c" "$src/save-session.c" -o "$tmp/save-session"
 build "$test/native-save-transport.c" "$src/save-transport.c" "$src/save-record.c" \
     "$src/save-files.c" "$src/save-session.c" -o "$tmp/save-transport"
 
+build "$test/native-save-type.c" "$src/save-type.c" -o "$tmp/save-type"
+
 cd "$tmp"
 ./retail-slot
 ./rom-map
 ./save-session
 ./save-transport
+./save-type

@@ -1087,3 +1087,4 @@
     {0x5542524au, 3},
     {0x55425250u, 3},
     {0x59414c4au, 2},
+    {0x59555345u, 1}, /* YUSE: Ultimate Puzzle Games - Sudoku Edition (USA) */
