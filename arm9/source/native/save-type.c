@@ -3,7 +3,12 @@
 #include <stdio.h>
 #include <string.h>
 
-static const struct { uint32_t game_code; uint8_t selector; } defaults[] = {
+/* The checked-in table is only read during launch. Pack the records to
+ * avoid three padding bytes per title in the fixed-size firmware image. */
+static const struct __attribute__((packed)) {
+    uint32_t game_code;
+    uint8_t selector;
+} defaults[] = {
 #include "save-types.inc"
 };
 
