@@ -15,6 +15,17 @@ does not need stock XMenu or `xmenu.dat`.
 3. Boot the cart. Select a file and press **A**. Hold **B** at boot to skip any
    root `boot.nds` or `udisk.nds` override and open the browser.
 
+### Startup order
+
+On a normal boot, XuluMenu tries `boot.nds` and then `udisk.nds` at the
+root of the flashcart. You can copy AKMenu or another DS launcher to
+`boot.nds` directly. No nrioTool forwarder is needed.
+
+Without either override, XuluMenu enters built-in stock uDisk 1.45. It
+tries `autorun1.nds`, then `autorun2.nds`, then `autorun3.nds`, then
+`xmenu.dat`. This keeps stock's per-slot save mode and B7 map setup.
+Hold **B** to bypass both root overrides and the stock autorun route.
+
 Installing XuluMenu does not require reformatting an existing compatible
 filesystem or moving game files. On a DS or DS Lite with a Slot-2 USB writer,
 the stock safe-mode USB tool is another way to install the new SRL. The

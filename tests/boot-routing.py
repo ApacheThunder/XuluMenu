@@ -76,9 +76,12 @@ if __name__ == "__main__":
     image = Path(nds).read_bytes()
     normal = ["USB probe", "retail init", "mount"]
     replay(image, sym, normal + ["payload 0"], files=("/xmenu.dat",))
-    replay(image, sym, normal + ["/boot.nds"], files=("/boot.nds", "/udisk.nds"))
-    replay(image, sym, normal + ["/udisk.nds"], files=("/udisk.nds",))
-    replay(image, sym, normal + ["browser"], keys=B, usb=True, files=("/boot.nds",))
+    autoruns = ("/autorun1.nds", "/autorun2.nds", "/autorun3.nds")
+    for path in autoruns:
+        replay(image, sym, normal + ["payload 0"], files=(path, "/xmenu.dat"))
+    replay(image, sym, normal + ["/boot.nds"], files=("/boot.nds", "/udisk.nds", *autoruns))
+    replay(image, sym, normal + ["/udisk.nds"], files=("/udisk.nds", *autoruns))
+    replay(image, sym, normal + ["browser"], keys=B, usb=True, files=("/boot.nds", *autoruns))
     replay(image, sym, normal + ["recovery"], fat=False)
     replay(image, sym, ["recovery"], keys=L | R, fat=False, usb=True, files=("/boot.nds",))
     replay(image, sym, ["payload 1"], keys=L | R | A | B | UP, fat=False)

@@ -151,6 +151,8 @@ int main(void) {
 	if (!(KeysHeld & KEY_B)) {
 		if (access("/boot.nds", F_OK) == 0) return runNdsFile("/boot.nds", 0, NULL);
 		if (access("/udisk.nds", F_OK) == 0) return runNdsFile("/udisk.nds", 0, NULL);
+		// Let stock uDisk handle the numbered autoruns and xmenu.dat. It
+		// sets each slot's SRAM mode and B7 map before handing off.
 		if (runSRLbinary(0) >= 0) return 0;
 	}
 	return FileBrowser();
