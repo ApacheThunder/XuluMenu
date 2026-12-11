@@ -30,6 +30,7 @@
 	.global argSize
 	.global dsiSD
 	.global dsiMode
+	.global retailSlot, retailSize, retailHeaderHash
 @---------------------------------------------------------------------------------
 	.align	4
 	.arm
@@ -54,6 +55,12 @@ dldiOffset:
 dsiSD:
 	.word	0
 dsiMode:
+	.word	0
+retailSlot:
+	.word	0
+retailSize:
+	.word	0
+retailHeaderHash:
 	.word	0
 
 startUp:

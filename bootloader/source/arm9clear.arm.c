@@ -71,7 +71,17 @@ void __attribute__ ((long_call)) __attribute__((noreturn)) __attribute__((naked)
 	ARM9_START_FLAG = 0;
 	while(REG_VCOUNT!=191);
 	while(REG_VCOUNT==191);
-	while ( ARM9_START_FLAG != 1 );
+	while (ARM9_START_FLAG != 1) {
+		unsigned stage = ARM9_START_FLAG;
+		if (stage >= 0x11 && stage <= 0x13) {
+			REG_DISPCNT = MODE_0_2D;
+			REG_DISPCNT_SUB = MODE_0_2D;
+			BG_PALETTE[0] = stage == 0x11 ? RGB15(31, 0, 0) :
+			               stage == 0x12 ? RGB15(31, 31, 0) : RGB15(31, 0, 31);
+			BG_PALETTE_SUB[0] = BG_PALETTE[0];
+			for (;;);
+		}
+	}
 	VoidFn arm9code = *(VoidFn*)(0x2FFFE24);
 	arm9code();
 	while(1);

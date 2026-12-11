@@ -47,6 +47,8 @@ Helpful information:
 #include "boot.h"
 #include "sdmmc.h"
 #include "nds/card.h"
+#include "retail_boot.h"
+#include "../../arm9/nrio-driver/card/nand_ecc.h"
 
 void arm7clearRAM();
 
@@ -68,6 +70,7 @@ extern unsigned long argStart;
 extern unsigned long argSize;
 extern unsigned long dsiSD;
 extern unsigned long dsiMode;
+extern unsigned long retailSlot, retailSize, retailHeaderHash;
 
 #define FW_READ        0x03
 
@@ -316,6 +319,174 @@ void loadBinary_ARM7 (u32 fileCluster)
 	}
 }
 
+/* Native test runs entirely in the existing ARM7 VRAM loader after
+ * Slot-1 ownership is transferred. No filesystem or XMenu code runs here. */
+static bool retail_card_transfer(const u8 frame[8], u32 timing, u32 *dst, unsigned words)
+{
+    enum { WAIT = 1 << 21 };
+    unsigned budget = WAIT;
+    while (REG_ROMCTRL & CARD_BUSY)
+        if (!--budget) return false;
+    cardWriteCommand(frame);
+    REG_ROMCTRL = timing;
+    for (unsigned i = 0; i < words; ++i) {
+        budget = WAIT;
+        while (!(REG_ROMCTRL & CARD_DATA_READY))
+            if (!(REG_ROMCTRL & CARD_BUSY) || !--budget) return false;
+        dst[i] = REG_CARD_DATA_RD;
+    }
+    budget = WAIT;
+    while (REG_ROMCTRL & CARD_BUSY)
+        if (!--budget) return false;
+    return true;
+}
+
+enum { MAP_CHUNK = 0x4000, NAND_PAGE = 0x800, RETAIL_MAP_BYTES = 0x10000 };
+// VRAM stays usable while the ARM9 and ARM7 binaries replace main RAM.
+static u32 retail_map[RETAIL_MAP_BYTES / sizeof(u32)]
+    __attribute__((section(".retail_scratch")));
+
+static bool nand_word(u8 command, u8 subcommand, u8 arg, u32 *reply)
+{
+    const u8 frame[8] = {0, 0, 0, 0, 0, arg, subcommand, command};
+    return retail_card_transfer(frame, 0xa7000000, reply, 1);
+}
+
+static bool nand_address(u8 command, u32 address, u8 high)
+{
+    const u8 frame[8] = {0, high, (u8)(address >> 24), (u8)(address >> 16),
+                         (u8)(address >> 8), (u8)address, command, 0xd1};
+    u32 reply;
+    return retail_card_transfer(frame, 0xb7000001, &reply, 1);
+}
+
+static bool nand_select_page(u32 address, u32 spare[16])
+{
+    u32 reply;
+    const u32 row = (address << 5) | 0x800;
+    if (!nand_word(0xd1, 0x61, 0x00, &reply) || !nand_address(0x55, row, address >> 27) ||
+        !nand_word(0xd1, 0x61, 0x30, &reply))
+        return false;
+    for (unsigned i = 0; i < 8192; ++i) {
+        // C2 retains the preceding D1 command's other bytes.
+        const u8 frame[8] = {0, 0, 0, 0, 0, 0x30, 0x61, 0xc2};
+        if (!retail_card_transfer(frame, 0xa7000000, &reply, 1)) return false;
+        if ((reply & 0x80808080u) == 0x80808080u) {
+            const u8 read[8] = {0, 0, 0, 0, 0, 0x30, 0, 0xd0};
+            for (unsigned word = 0; word < 16; ++word)
+                if (!retail_card_transfer(read, 0xa7000000, &spare[word], 1)) return false;
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool nand_read_sector(unsigned sector, u32 data[128])
+{
+    u32 reply;
+    const u8 frame[8] = {0, 0, 0, 0, 0, 0xe0, 0, 0xd0};
+    return nand_word(0xd1, 0x61, 0x05, &reply) && nand_address(0x52, sector * 512, 0) &&
+           nand_word(0xd1, 0x61, 0xe0, &reply) &&
+           retail_card_transfer(frame, 0xa1000000, data, 128);
+}
+
+static bool load_retail_map(u32 slot)
+{
+    u32 spare[16];
+    // Stock ARM7 reads the entire 64 KiB table from the published slot.
+    for (unsigned at = 0; at < RETAIL_MAP_BYTES; at += NAND_PAGE) {
+        if (!nand_select_page(slot + at, spare)) return false;
+        for (unsigned sector = 0; sector < 4; ++sector)
+            if (!nand_read_sector(sector, retail_map + at / 4 + sector * 128)) return false;
+    }
+    return true;
+}
+
+static void correct_retail_sector(u32 data[128], const u8 *stored)
+{
+    u8 ecc[3];
+    nrio_calculate_sector_ecc(data, ecc);
+    const unsigned lo = stored[0] ^ ecc[0], hi = stored[1] ^ ecc[1], bit = stored[2] ^ ecc[2];
+    if (((lo ^ (lo >> 1)) & 0x55) == 0x55 && ((hi ^ (hi >> 1)) & 0x55) == 0x55 &&
+        ((bit ^ (bit >> 1)) & 0x55) == 0x55) {
+        const unsigned index = (hi & 0x80) | ((hi & 0x20) << 1) | ((hi & 8) << 2) |
+            ((hi & 2) << 3) | ((lo & 0x80) >> 4) | ((lo & 0x20) >> 3) |
+            ((lo & 8) >> 2) | ((lo & 2) >> 1) | ((bit & 2) << 7);
+        ((u8 *)data)[index] ^= 1u << (((bit & 0x80) >> 5) | ((bit & 0x20) >> 4) | ((bit & 8) >> 3));
+    }
+}
+
+static bool retail_read(u32 source, u8 *out, unsigned length)
+{
+    u32 sector[128], spare[16];
+    u32 selected_page = UINT32_MAX;
+    while (length) {
+        const unsigned at = source & 511;
+        const u32 chunk = retail_map[source / MAP_CHUNK];
+        if (chunk < 0x400000 || (chunk & (MAP_CHUNK - 1))) return false;
+        const u32 physical = chunk + (source & (MAP_CHUNK - 1));
+        const u32 page = physical & ~(NAND_PAGE - 1);
+        if (page != selected_page) {
+            if (!nand_select_page(page, spare)) return false;
+            selected_page = page;
+        }
+        const unsigned column = (physical >> 9) & 3;
+        if (!nand_read_sector(column, sector)) return false;
+        correct_retail_sector(sector, (const u8 *)spare + column * 16 + 8);
+        unsigned count = 512 - at;
+        if (count > length) count = length;
+        const u8 *data = (const u8 *)sector + at;
+        for (unsigned i = 0; i < count; ++i) *out++ = data[i];
+        source += count;
+        length -= count;
+    }
+    return true;
+}
+
+static unsigned load_native_retail(void)
+{
+    u32 header[128], reply;
+    struct retail_segment images[2];
+    ARM9_START_FLAG = 0x21;
+    if (retailSlot < 0x300000 || retailSlot >= 0x400000 || (retailSlot & 0x1ffff)) return 0x11;
+    if (retailSize < 512 || retailSize > 0x10000000 || !load_retail_map(retailSlot)) return 0x11;
+    const u8 open[8] = {0, 0, 0, 0, 0, 0xb4, 0x0f, 0xc1};
+    if (!retail_card_transfer(open, 0xaf000000, &reply, 1)) return 0x11;
+    ARM9_START_FLAG = 0x22;
+    if (!retail_read(0, (u8 *)header, 512)) return 0x12;
+
+    // Compare the physical header with the file verified in the browser
+    // before copying any game data to its executable addresses.
+    const u8 *bytes = (const u8 *)header;
+    u32 hash = 2166136261u;
+    for (unsigned i = 0; i < 0x160; ++i) hash = (hash ^ bytes[i]) * 16777619u;
+    if (hash != retailHeaderHash ||
+        !retail_boot_layout(header, retailSize, images)) return 0x12;
+    ARM9_START_FLAG = 0x23;
+    for (unsigned i = 0; i < 2; ++i)
+        if (!retail_read(images[i].source, (u8 *)images[i].destination, images[i].length))
+            return 0x13;
+
+    const u16 headerCRC = header[0x15c / 4] >> 16;
+    const u16 secureCRC = header[0x6c / 4];
+    const u32 chipId = 0x00000fc2; // Observed on this N-Card boot path.
+    *(vu32 *)0x02fff800 = *(vu32 *)0x02fff804 = chipId;
+    *(vu16 *)0x02fff808 = headerCRC;
+    *(vu16 *)0x02fff80a = secureCRC;
+    *(vu16 *)0x02fff850 = 0x5835;
+    *(vu32 *)0x02fffc00 = *(vu32 *)0x02fffc04 = chipId;
+    *(vu16 *)0x02fffc08 = headerCRC;
+    *(vu16 *)0x02fffc0a = secureCRC;
+    *(vu16 *)0x02fffc10 = 0x5835;
+    *(vu16 *)0x02fffc40 = 1;
+    TEMP_ARM9_START_ADDRESS = images[0].entry;
+    header[0x24 / 4] = 0;
+    header[0x60 / 4] = XULU_B7_TIMING;
+    for (unsigned i = 0; i < XULU_BOOT_HEADER_BYTES / 4; ++i)
+        ((vu32 *)NDS_HEAD)[i] = header[i];
+    return 0;
+}
+
 /*-------------------------------------------------------------------------
 startBinary_ARM7
 Jumps to the ARM7 NDS binary in sync with the display and ARM9
@@ -393,9 +564,11 @@ int main (void) {
 #endif
 	u32 fileCluster = storedFileCluster;
 	// Init card
-	if(!FAT_InitFiles(initDisc))return -1;
-	if ((fileCluster < CLUSTER_FIRST) || (fileCluster >= CLUSTER_EOF))fileCluster = getBootFileCluster(bootName); /* Invalid file cluster specified */
-	if (fileCluster == CLUSTER_FREE)return -1;
+	if (!retailSlot) {
+		if(!FAT_InitFiles(initDisc))return -1;
+		if ((fileCluster < CLUSTER_FIRST) || (fileCluster >= CLUSTER_EOF))fileCluster = getBootFileCluster(bootName);
+		if (fileCluster == CLUSTER_FREE)return -1;
+	}
 
 	// ARM9 clears its memory part 2
 	// copy ARM9 function to RAM, and make the ARM9 jump to it
@@ -417,7 +590,24 @@ int main (void) {
 	// ARM9 enters a wait loop
 	// copy ARM9 function to RAM, and make the ARM9 jump to it
 	copyLoop((void*)TEMP_MEM, (void*)startBinary_ARM9, startBinary_ARM9_size);
+	if (retailSlot) ARM9_START_FLAG = 0xff;
 	(*(vu32*)0x02FFFE24) = (u32)TEMP_MEM;	// Make ARM9 jump to the function
+
+	if (retailSlot) {
+		while (ARM9_START_FLAG != 0);
+		unsigned error = load_native_retail();
+		if (!error) {
+			// Keep the handoff timing that passed on hardware, without
+			// displaying the completed-load marker.
+			for (unsigned i = 0; i < 18; ++i) {
+				while (REG_VCOUNT != 191);
+				while (REG_VCOUNT == 191);
+			}
+			startBinary_ARM7();
+		}
+		ARM9_START_FLAG = error;
+		for (;;);
+	}
 
 	// Load the NDS file
 	loadBinary_ARM7(fileCluster);
