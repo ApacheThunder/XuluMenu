@@ -29,8 +29,10 @@
 
 #include "load_bin.h"
 #include "udiskloader_bin.h"
-#include "lzss.h"
-#include "tonccpy.h"
+#include <zlib.h>
+#include "recovery_nriousb_bin.h"
+#include "recovery_stage2_bin.h"
+#include "recovery_udisk_bin.h"
 
 #ifndef _NO_BOOTSTUB_
 #include "bootstub_bin.h"
@@ -225,53 +227,36 @@ static bool dldiPatchLoader (data_t *binData, u32 binSize, bool clearBSS) {
 
 
 
-#define nriousbData_size	0x13040
-#define stage2Data_size		0x14600
-#define udiskData_size		0x91810
-
-#define nriousbData_lz_size	0xD8A9
-#define stage2Data_lz_size	0xBD06
-#define udiskData_lz_size	0x69BA6
-
-
-ALIGN(16) extern unsigned char nriousbData[nriousbData_lz_size];
-ALIGN(16) extern unsigned char stage2Data[stage2Data_lz_size];
-ALIGN(16) extern unsigned char udiskData[udiskData_lz_size];
-
-ALIGN(16) volatile u8* buffer;
-
-int runSRLbinary(int srlType) {
-	
-	/*switch (srlType) {
-		case 1:		tonccpy((void*)TMP_DATA, (void*)stage2Data, (stage2Data_end - stage2Data)); break;
-		case 2:		tonccpy((void*)TMP_DATA, (void*)nriousbData, (nriousbData_end - nriousbData)); break;
-		default:	tonccpy((void*)TMP_DATA, (void*)udiskData, (udiskData_end - udiskData)); break;
-	}*/
-	
-	/*switch (srlType) {
-		case 1:		decompress((u8*)stage2Data, (u8*)TMP_DATA, LZ77Vram); break;
-		case 2:		decompress((u8*)nriousbData, (u8*)TMP_DATA, LZ77Vram); break;
-		default:	decompress((u8*)udiskData, (u8*)TMP_DATA, LZ77Vram); break;
-	}*/
-	
+/* The legacy loader expects an uncompressed SRL at TMP_DATA. Only the
+ * build-time packing differs from the original recovery path. */
+int runSRLbinary(int srlType)
+{
+	const uint8_t *payload;
+	size_t size;
 	switch (srlType) {
-		case 1:	{ 
-			buffer = malloc(stage2Data_size);
-			LZ77_Decompress((u8*)stage2Data, (u8*)buffer);
-			tonccpy((void*)TMP_DATA, (void*)buffer, stage2Data_size);
-		} break;
-		case 2:	{
-			buffer = malloc(nriousbData_size);
-			LZ77_Decompress((u8*)nriousbData, (u8*)buffer);
-			tonccpy((void*)TMP_DATA, (void*)buffer, nriousbData_size);
-		} break;
-		default: {
-			buffer = malloc(udiskData_size);
-			LZ77_Decompress((u8*)udiskData, (u8*)buffer); 
-			tonccpy((void*)TMP_DATA, (void*)buffer, udiskData_size);
-		} break;
+	case 1:
+		payload = recovery_stage2_bin;
+		size = recovery_stage2_bin_size;
+		break;
+	case 2:
+		payload = recovery_nriousb_bin;
+		size = recovery_nriousb_bin_size;
+		break;
+	default:
+		payload = recovery_udisk_bin;
+		size = recovery_udisk_bin_size;
+		break;
 	}
-	
+	if (size < 4) return -1;
+	const uLong declared = payload[0] | (u32)payload[1] << 8 |
+	                       (u32)payload[2] << 16 | (u32)payload[3] << 24;
+	uLongf unpacked = declared;
+	if (declared < 0x200 || declared > 0x100000 ||
+	    uncompress((Bytef *)TMP_DATA, &unpacked, payload + 4, size - 4) != Z_OK ||
+	    unpacked != declared)
+		return -1;
+	DC_FlushRange((const void *)TMP_DATA, unpacked);
+
 	// Start Bootloader
 	irqDisable(IRQ_ALL);
 	// Direct CPU access to VRAM bank D

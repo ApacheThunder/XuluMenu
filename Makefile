@@ -7,6 +7,8 @@ endif
 
 export TARGET := xulumenu
 export TOPDIR := $(CURDIR)
+PYTHON ?= python3
+RECOVERY_BIN := $(addprefix data/recovery_,$(addsuffix .bin,udisk stage2 nriousb))
 
 include $(DEVKITARM)/ds_rules
 
@@ -34,6 +36,9 @@ $(TARGET).nds : arm7/$(TARGET).elf arm9/$(TARGET).elf
 data:
 	@mkdir -p data
 
+data/recovery_%.bin: arm9/binaries/%.srl tools/pack-recovery.py | data
+	$(PYTHON) tools/pack-recovery.py "$<" "$@"
+
 bootloader: data
 	$(MAKE) -C bootloader LOADBIN=$(TOPDIR)/data/load.bin
 
@@ -45,7 +50,7 @@ arm7/$(TARGET).elf:
 	$(MAKE) -C arm7
 
 #---------------------------------------------------------------------------------
-arm9/$(TARGET).elf: bootloader udiskloader
+arm9/$(TARGET).elf: bootloader udiskloader $(RECOVERY_BIN)
 	$(MAKE) -C arm9
 
 #---------------------------------------------------------------------------------
