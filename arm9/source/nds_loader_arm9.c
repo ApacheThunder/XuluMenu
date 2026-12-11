@@ -19,7 +19,6 @@
 
 ------------------------------------------------------------------*/
 #include <string.h>
-#include <stdio.h>
 #include <nds.h>
 #include <nds/arm9/dldi.h>
 #include <sys/stat.h>
@@ -228,29 +227,6 @@ static bool dldiPatchLoader (data_t *binData, u32 binSize, bool clearBSS) {
 
 
 
-/* Use linker lengths, so repacking a blob does not require recompiling
- * this file. Compact uDisk contains only the companion length and CRC. */
-bool udiskNeedsFilesystem(void)
-{
-	return ((uintptr_t)recovery_udisk_bin_end - (uintptr_t)recovery_udisk_bin) == 8;
-}
-
-static u32 littleEndianWord(const uint8_t *data)
-{
-	return data[0] | (u32)data[1] << 8 | (u32)data[2] << 16 | (u32)data[3] << 24;
-}
-
-static bool readStockUdisk(u32 size, u32 expectedCrc)
-{
-	Bytef *const dest = (Bytef *)TMP_DATA;
-	FILE *file = fopen("fat:/nrio-udisk.nds", "rb");
-	if (!file) return false;
-	bool ok = fread(dest, 1, size, file) == size &&
-	          fgetc(file) == EOF && !ferror(file);
-	if (fclose(file) != 0) ok = false;
-	return ok && crc32(0, dest, size) == expectedCrc;
-}
-
 /* The legacy loader expects an uncompressed SRL at TMP_DATA. Only the
  * build-time packing differs from the original recovery path. */
 int runSRLbinary(int srlType)
@@ -260,29 +236,26 @@ int runSRLbinary(int srlType)
 	switch (srlType) {
 	case 1:
 		payload = recovery_stage2_bin;
-		size = ((uintptr_t)recovery_stage2_bin_end - (uintptr_t)recovery_stage2_bin);
+		size = recovery_stage2_bin_size;
 		break;
 	case 2:
 		payload = recovery_nriousb_bin;
-		size = ((uintptr_t)recovery_nriousb_bin_end - (uintptr_t)recovery_nriousb_bin);
+		size = recovery_nriousb_bin_size;
 		break;
 	default:
 		payload = recovery_udisk_bin;
-		size = ((uintptr_t)recovery_udisk_bin_end - (uintptr_t)recovery_udisk_bin);
+		size = recovery_udisk_bin_size;
 		break;
 	}
 	if (size < 4) return -1;
-	const u32 declared = littleEndianWord(payload);
-	if (declared < 0x200 || declared > 0x100000) return -1;
-	if (size == 8 && srlType == 0) {
-		if (!readStockUdisk(declared, littleEndianWord(payload + 4))) return -1;
-	} else {
-		uLongf unpacked = declared;
-		if (uncompress((Bytef *)TMP_DATA, &unpacked, payload + 4, size - 4) != Z_OK ||
-		    unpacked != declared)
-			return -1;
-	}
-	DC_FlushRange((const void *)TMP_DATA, declared);
+	const uLong declared = payload[0] | (u32)payload[1] << 8 |
+	                       (u32)payload[2] << 16 | (u32)payload[3] << 24;
+	uLongf unpacked = declared;
+	if (declared < 0x200 || declared > 0x100000 ||
+	    uncompress((Bytef *)TMP_DATA, &unpacked, payload + 4, size - 4) != Z_OK ||
+	    unpacked != declared)
+		return -1;
+	DC_FlushRange((const void *)TMP_DATA, unpacked);
 
 	// Start Bootloader
 	irqDisable(IRQ_ALL);

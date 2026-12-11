@@ -41,21 +41,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", type=Path)
     parser.add_argument("output", type=Path)
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--raw", action="store_true", help="emit the uncompressed companion SRL")
-    mode.add_argument("--external", action="store_true", help="emit the companion size and CRC")
     args = parser.parse_args()
     try:
         original = decode_lz10(args.input.read_bytes())
     except (IndexError, ValueError) as exc:
         parser.error(f"{args.input}: malformed LZ10 payload ({exc})")
-    if args.raw:
-        packed = original
-    elif args.external:
-        packed = struct.pack("<II", len(original), zlib.crc32(original))
-    else:
-        packed = struct.pack("<I", len(original)) + zlib.compress(original, 9)
-    args.output.write_bytes(packed)
+    args.output.write_bytes(struct.pack("<I", len(original)) + zlib.compress(original, 9))
 
 
 if __name__ == "__main__":
