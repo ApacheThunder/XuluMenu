@@ -16,7 +16,7 @@ include $(DEVKITARM)/ds_rules
 # all directories are relative to this makefile
 #---------------------------------------------------------------------------------
 BUILD		:= build
-SOURCES		:= source
+SOURCES		:= source source/native
 INCLUDES	:= include
 DATA		:= ../data
 GRAPHICS	:= gfx

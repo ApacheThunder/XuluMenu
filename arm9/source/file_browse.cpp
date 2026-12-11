@@ -94,7 +94,7 @@ void showDirectoryContents (const vector<DirEntry>& dirContents, int startRow) {
 	// Move to 2nd row
 	iprintf ("\x1b[1;0H");
 	// Print line of dashes
-	iprintf (" ");
+	iprintf ("A Open    B Parent");
 	// Print directory listing
 	for (int i = 0; i < ((int)dirContents.size() - startRow) && i < ENTRIES_PER_SCREEN; i++) {
 		const DirEntry* entry = &dirContents.at(i + startRow);
@@ -125,7 +125,8 @@ string browseForFile (const vector<string>& extensionList) {
 		for (int i = ENTRIES_START_ROW; i < ENTRIES_PER_SCREEN + ENTRIES_START_ROW; i++) iprintf ("\x1b[%d;0H ", i);
 		// Show cursor
 		iprintf ("\x1b[%d;0H*", fileOffset - screenOffset + ENTRIES_START_ROW);
-		iconTitleUpdate (dirContents.at(fileOffset).isDirectory, dirContents.at(fileOffset).name);
+		if (!dirContents.empty())
+			iconTitleUpdate (dirContents.at(fileOffset).isDirectory, dirContents.at(fileOffset).name);
 		// Power saving loop. Only poll the keys once per frame and sleep the CPU if there is nothing else to do
 		do {
 			scanKeys();
@@ -147,7 +148,7 @@ string browseForFile (const vector<string>& extensionList) {
 			screenOffset = fileOffset - ENTRIES_PER_SCREEN + 1;
 			showDirectoryContents (dirContents, screenOffset);
 		}
-		if (pressed & KEY_A) {
+		if ((pressed & KEY_A) && !dirContents.empty()) {
 			DirEntry* entry = &dirContents.at(fileOffset);
 			if (entry->isDirectory) {
 				iprintf("Entering directory\n");

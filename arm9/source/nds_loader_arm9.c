@@ -290,6 +290,23 @@ int runSRLbinary(int srlType) {
 	return 0;
 }
 
+void runNativeRetail(uint32_t slot, uint32_t size, uint32_t headerHash)
+{
+    irqDisable(IRQ_ALL);
+    VRAM_D_CR = VRAM_ENABLE | VRAM_D_LCD;
+    vramcpy(LCDC_BANK_D, load_bin, load_bin_size);
+    writeAddr((data_t *)LCDC_BANK_D, 36, slot);
+    writeAddr((data_t *)LCDC_BANK_D, 40, size);
+    writeAddr((data_t *)LCDC_BANK_D, 44, headerHash);
+    VRAM_D_CR = VRAM_ENABLE | VRAM_D_ARM7_0x06020000;
+    REG_EXMEMCNT |= ARM7_OWNS_ROM | ARM7_OWNS_CARD;
+    *(vu32 *)0x02FFFFFC = 0;
+    *(vu32 *)0x02FFFE04 = 0xE59FF018;
+    *(vu32 *)0x02FFFE24 = 0x02FFFE04;
+    resetARM7(0x06020000);
+    swiSoftReset();
+}
+
 eRunNdsRetCode runNds (const void* loader, u32 loaderSize, u32 cluster, bool initDisc, bool dldiPatchNds, int argc, const char** argv) {
 	char* argStart;
 	u16* argData;

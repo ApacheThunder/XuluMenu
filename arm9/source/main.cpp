@@ -36,6 +36,8 @@
 #include "iconTitle.h"
 #include "nrio_detect.h"
 #include "nds_loader_arm9.h"
+#include "retail-header.h"
+#include "native/launch.h"
 
 using namespace std;
 
@@ -69,6 +71,9 @@ int FileBrowser() {
 		vector<string> argarray;
 		if (!argsFillArray(filename, argarray)) {
 			iprintf("\n\nInvalid NDS or arg file selected\n");
+		} else if (isRetailGame(argarray[0].c_str())) {
+			consoleClear();
+			xulu_launch_native_game(argarray[0].c_str());
 		} else {
 			iprintf("\n\nRunning %s with %d\nparameters\n", argarray[0].c_str(), argarray.size());
 			// Make a copy of argarray using C strings, for the sake of runNdsFile
@@ -119,13 +124,14 @@ int main(void) {
 	if (!(KeysHeld & KEY_SELECT) && !(KeysHeld & KEY_B) && (usb.board_type != 0)) {
 		return runSRLbinary(2); // New open source version of uDisk with better performance/Linux compatiblity. Courtasy of asiekierka
 	}
-	if (!fatInitDefault())return RecoveryPrompt();
+	// Retail uses the same cart setup commands as stock uDisk.
+	if (!isDSiMode())
+		(void)xulu_stock_browser_init();
+	if (!fatInitDefault()) return RecoveryPrompt();
 	if (!(KeysHeld & KEY_B)) {
 		if ((access("/boot.nds", F_OK) == 0) || (access("/udisk.nds", F_OK) == 0)) {
 			if((access("/boot.nds", F_OK) == 0))return runNdsFile("/boot.nds", 0, NULL);
 			if((access("/udisk.nds", F_OK) == 0))return runNdsFile("/udisk.nds", 0, NULL);
-		} else {
-			return runSRLbinary(0);
 		}
 	}
 	FileBrowser();
