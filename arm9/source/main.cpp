@@ -64,9 +64,10 @@ void InitGUI (void) {
 
 int FileBrowser() {
 	InitGUI();
-	vector<string> extensionList = argsGetExtensionList();
+	const vector<string> extensionList = argsGetExtensionList();
+	string selected;
 	while(1) {
-		string filename = browseForFile(extensionList);
+		string filename = browseForFile(extensionList, selected);
 		// Construct a command line
 		vector<string> argarray;
 		if (!argsFillArray(filename, argarray)) {
@@ -95,24 +96,21 @@ int FileBrowser() {
 
 int RecoveryPrompt(void) {
 	InitGUI();
-	printf("<--------RECOVERY MODE--------->\n");
-	printf("\n\nPress [A] to use built in uDisk.\n\n");
-	printf("Hold [Start] + [Select] while\nbooting uDisk to enter format\nmenu.\n");
-	while(1) {
+	puts("Stock uDisk recovery\n");
+	puts("A Boot built-in uDisk\n");
+	puts("Hold START + SELECT with A\nfor uDisk's format menu.");
+	for (;;) {
 		swiWaitForVBlank();
 		scanKeys();
-		if (keysDown() == 0)break;
+		if (keysDown() & KEY_A) {
+			if (runSRLbinary(0) < 0)
+				puts("\nCould not unpack stock uDisk.");
+		}
 	}
-	while(1) {
-		swiWaitForVBlank();
-		scanKeys();
-		if (keysDown() != 0)break;
-	}
-	return runSRLbinary(0); 
 }
 
 int main(void) {
-	// Any error results in starting integrated uDisk 1.45 SRL as fall back
+	// Keep the recovery and Slot-2 paths ahead of the filesystem.
 	scanKeys();
 	u32 KeysHeld = keysHeld();
 	if ((KeysHeld & KEY_L) && (KeysHeld & KEY_R) && (KeysHeld & KEY_A) && (KeysHeld & KEY_B) && (KeysHeld & KEY_UP)) {
@@ -129,12 +127,9 @@ int main(void) {
 		(void)xulu_stock_browser_init();
 	if (!fatInitDefault()) return RecoveryPrompt();
 	if (!(KeysHeld & KEY_B)) {
-		if ((access("/boot.nds", F_OK) == 0) || (access("/udisk.nds", F_OK) == 0)) {
-			if((access("/boot.nds", F_OK) == 0))return runNdsFile("/boot.nds", 0, NULL);
-			if((access("/udisk.nds", F_OK) == 0))return runNdsFile("/udisk.nds", 0, NULL);
-		}
+		if (access("/boot.nds", F_OK) == 0) return runNdsFile("/boot.nds", 0, NULL);
+		if (access("/udisk.nds", F_OK) == 0) return runNdsFile("/udisk.nds", 0, NULL);
 	}
-	FileBrowser();
-	return RecoveryPrompt();
+	return FileBrowser();
 }
 
