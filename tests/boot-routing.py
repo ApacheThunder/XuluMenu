@@ -75,7 +75,7 @@ if __name__ == "__main__":
             sym[fields[-1]] = int(fields[0], 16)
     image = Path(nds).read_bytes()
     normal = ["USB probe", "retail init", "mount"]
-    replay(image, sym, normal + ["browser"], files=("/xmenu.dat",))
+    replay(image, sym, normal + ["payload 0"], files=("/xmenu.dat",))
     replay(image, sym, normal + ["/boot.nds"], files=("/boot.nds", "/udisk.nds"))
     replay(image, sym, normal + ["/udisk.nds"], files=("/udisk.nds",))
     replay(image, sym, normal + ["browser"], keys=B, usb=True, files=("/boot.nds",))
@@ -83,6 +83,6 @@ if __name__ == "__main__":
     replay(image, sym, ["recovery"], keys=L | R, fat=False)
     replay(image, sym, ["payload 1"], keys=L | R | A | B | UP, fat=False)
     replay(image, sym, ["USB probe", "payload 2"], usb=True)
-    replay(image, sym, normal + ["browser"], keys=SELECT, usb=True)
-    replay(image, sym, ["USB probe", "mount", "browser"], dsi=True)
+    replay(image, sym, normal + ["payload 0"], keys=SELECT, usb=True)
+    replay(image, sym, ["USB probe", "mount", "payload 0"], dsi=True)
     print("Boot browser, overrides, USB, safe mode, and no-filesystem recovery passed.")
