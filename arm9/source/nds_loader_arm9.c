@@ -299,6 +299,8 @@ static eRunNdsRetCode runNds (const void* loader, u32 loaderSize, u32 cluster, b
 	int argSize;
 	const char* argChar;
 
+	const u32 previous_irqs = REG_IE;
+	const u8 previous_vram = VRAM_D_CR;
 	irqDisable(IRQ_ALL);
 
 	// Direct CPU access to VRAM bank C
@@ -349,7 +351,11 @@ static eRunNdsRetCode runNds (const void* loader, u32 loaderSize, u32 cluster, b
 
 	if(dldiPatchNds) {
 		// Patch the loader with a DLDI for the card
-		if (!dldiPatchLoader ((data_t*)LCDC_BANK_D, loaderSize, initDisc))return RUN_NDS_PATCH_DLDI_FAILED;
+		if (!dldiPatchLoader((data_t*)LCDC_BANK_D, loaderSize, initDisc)) {
+			VRAM_D_CR = previous_vram;
+			REG_IE = previous_irqs;
+			return RUN_NDS_PATCH_DLDI_FAILED;
+		}
 	}
 
 	irqDisable(IRQ_ALL);

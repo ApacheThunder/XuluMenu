@@ -98,9 +98,8 @@ int FileBrowser() {
 			vector<const char*> c_args;
 			for (const auto& arg: argarray) { c_args.push_back(arg.c_str()); }
 			// Try to run the NDS file with the given arguments
-			if (kind == XULU_NDS_HOMEBREW && (keysHeld() & KEY_R)) {
-				consoleClear();
-				xulu_launch_b7_homebrew(c_args[0], c_args.size(), c_args.data());
+			if (kind == XULU_NDS_HOMEBREW) {
+				xulu_launch_homebrew(c_args[0], c_args.size(), c_args.data());
 			} else {
 				int err = runNdsFile(c_args[0], c_args.size(), c_args.data());
 				iprintf("\n\nStart failed. Error %i\n", err);

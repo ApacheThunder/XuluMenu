@@ -208,7 +208,7 @@ static bool map_file_stat(const char *path, struct stat *st)
            st->st_size >= 512 && (uint64_t)st->st_size <= (uint64_t)XULU_MAP_MAX * NRIO_LAUNCH_CHUNK;
 }
 
-static uint32_t prepare_b7_map(const char *path, const struct stat *st)
+static uint32_t prepare_b7_map(const char *path, const struct stat *st, bool show_progress)
 {
     uint32_t *map = malloc(XULU_MAP_MAX * sizeof(*map));
     if (!map) {
@@ -217,7 +217,7 @@ static uint32_t prepare_b7_map(const char *path, const struct stat *st)
     }
     uint32_t stock_slot = 0;
     const uint32_t bytes = st->st_size;
-    puts("Reading FAT and physical map...");
+    if (show_progress) puts("Reading FAT and physical map...");
     const bool wasArm7 = (REG_EXMEMCNT & ARM7_OWNS_CARD) != 0;
     const DISC_INTERFACE *disk = dldiGetInternal();
     struct xulu_native_map result = {0};
@@ -248,8 +248,10 @@ static uint32_t prepare_b7_map(const char *path, const struct stat *st)
         status = xulu_resolve_rom_map(physical_sector, NULL, map, &result);
         if (status == NRIO_LAUNCH_CHAIN_OK) {
             nrio_use_stock_map_transfers(true);
-            consoleClear();
-            puts("Preparing B7 map...");
+            if (show_progress) {
+                consoleClear();
+                puts("Preparing B7 map...");
+            }
             stock_slot = publish_game_map(map, result.entries);
             if (!stock_slot) puts("No usable B7 map slot.");
             nrio_use_stock_map_transfers(false);
@@ -310,28 +312,49 @@ static void launch_prompt(void)
     do { swiWaitForVBlank(); scanKeys(); } while (keysHeld() & (KEY_A | KEY_B));
 }
 
-void xulu_launch_b7_homebrew(const char *path, int argc, const char **argv)
+static bool confirm_launch_without_b7(void)
+{
+    puts("\nB7 map unavailable.\nA Run without B7   B Back");
+    do { swiWaitForVBlank(); scanKeys(); } while (keysHeld() & (KEY_A | KEY_B));
+    for (;;) {
+        swiWaitForVBlank();
+        scanKeys();
+        if (keysDown() & KEY_B) return false;
+        if (keysDown() & KEY_A) return true;
+    }
+}
+
+void xulu_launch_homebrew(const char *path, int argc, const char **argv)
 {
     struct stat st;
+    uint32_t slot = 0;
     const char *device = strchr(path, ':');
-    if (isDSiMode() || (device && strncmp(path, "fat:", 4))) {
-        puts("B7 needs the N-Card filesystem\nin DS mode.");
-    } else if (!map_file_stat(path, &st) || st.st_size < 0x8200) {
-        puts("Cannot map this homebrew.");
-    } else {
-        // Flush an outstanding retail save, but don't stage a new save or
-        // mark this program as owning SRAM.
+    // DS-mode Slot-1 images with a complete sector at 0x8000 can use
+    // stock B7, which cannot directly read offsets below 0x8000.
+    if (!isDSiMode() && (!device || !strncmp(path, "fat:", 4)) &&
+        map_file_stat(path, &st) && st.st_size >= 0x8200) {
+        // Save the last retail title before switching away from it.
+        // Homebrew never acquires SRAM or creates a save journal.
         const bool was_arm7 = (REG_EXMEMCNT & ARM7_OWNS_CARD) != 0;
         const struct xulu_sram_bus bus = {NULL, save_transfer, save_write_stripe};
         sysSetCardOwner(BUS_OWNER_ARM9);
         const bool saved = xulu_stage_native_save(NULL, &bus, 0);
         sysSetCardOwner(was_arm7 ? BUS_OWNER_ARM7 : BUS_OWNER_ARM9);
-        if (saved) {
-            const uint32_t slot = prepare_b7_map(path, &st);
-            if (slot) printf("Start failed. Error %i\n", runNdsFileB7(path, argc, argv, slot));
-        } else puts("Previous save not written back.");
+        if (!saved) {
+            puts("Previous save not written back.");
+            launch_prompt();
+            return;
+        }
+        slot = prepare_b7_map(path, &st, false);
+        // Don't silently let an updater use a stale mapping.
+        if (!slot && !confirm_launch_without_b7()) return;
     }
-    launch_prompt();
+    const eRunNdsRetCode result = slot ? runNdsFileB7(path, argc, argv, slot)
+                                    : runNdsFile(path, argc, argv);
+    if (result != RUN_NDS_OK) {
+        printf("Start failed. Error %i\n", result);
+        launch_prompt();
+    }
 }
 
 void xulu_launch_native_game(const char *path)
@@ -363,7 +386,7 @@ void xulu_launch_native_game(const char *path)
             goto prompt;
         }
     }
-    stock_slot = prepare_b7_map(path, &st);
+    stock_slot = prepare_b7_map(path, &st, true);
     if (stock_slot) {
         // Stock selects the verified map and final save mode on ARM9,
         // then the ARM7 loader reads the table and opens the raw ROM path.
