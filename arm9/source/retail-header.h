@@ -1,12 +1,16 @@
 #ifndef XULU_RETAIL_HEADER_H
 #define XULU_RETAIL_HEADER_H
 
-#include <stdbool.h>
-
 #ifdef __cplusplus
 extern "C" {
 #endif
-bool isRetailGame(const char *path);
+enum XuluNdsKind {
+    XULU_NDS_HOMEBREW,
+    XULU_NDS_RETAIL,
+    XULU_NDS_TWL_ONLY
+};
+
+enum XuluNdsKind xuluNdsKind(const char *path);
 #ifdef __cplusplus
 }
 #endif

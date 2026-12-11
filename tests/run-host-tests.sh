@@ -22,9 +22,12 @@ build "$test/native-save-transport.c" "$src/save-transport.c" "$src/save-record.
 
 build "$test/native-save-type.c" "$src/save-type.c" -o "$tmp/save-type"
 
+build -I"$test/header-mocks" "$test/retail-header.c" "$root/arm9/source/retail-header.c" -o "$tmp/retail-header"
+
 cd "$tmp"
 ./retail-slot
 ./rom-map
 ./save-session
 ./save-transport
 ./save-type
+./retail-header "$@"

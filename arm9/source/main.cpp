@@ -62,6 +62,20 @@ void InitGUI (void) {
 	keysSetRepeat(25,5);
 }
 
+static bool ConfirmTwlFallback() {
+	consoleClear();
+	puts("DSi-only header detected.\n");
+	puts("This may be a DSi-only game\nor DS-compatible homebrew.\n");
+	puts("A Try standard loader\nB Back");
+	do { swiWaitForVBlank(); scanKeys(); } while (keysHeld() & (KEY_A | KEY_B));
+	for (;;) {
+		swiWaitForVBlank();
+		scanKeys();
+		if (keysDown() & KEY_B) return false;
+		if (keysDown() & KEY_A) return true;
+	}
+}
+
 int FileBrowser() {
 	InitGUI();
 	const vector<string> extensionList = argsGetExtensionList();
@@ -72,16 +86,19 @@ int FileBrowser() {
 		vector<string> argarray;
 		if (!argsFillArray(filename, argarray)) {
 			iprintf("\n\nInvalid NDS or arg file selected\n");
-		} else if (isRetailGame(argarray[0].c_str())) {
+			continue;
+		}
+		const XuluNdsKind kind = xuluNdsKind(argarray[0].c_str());
+		if (kind == XULU_NDS_RETAIL) {
 			consoleClear();
 			xulu_launch_native_game(argarray[0].c_str());
-		} else {
+		} else if (kind != XULU_NDS_TWL_ONLY || ConfirmTwlFallback()) {
 			iprintf("\n\nRunning %s with %d\nparameters\n", argarray[0].c_str(), argarray.size());
 			// Make a copy of argarray using C strings, for the sake of runNdsFile
 			vector<const char*> c_args;
 			for (const auto& arg: argarray) { c_args.push_back(arg.c_str()); }
 			// Try to run the NDS file with the given arguments
-			if (keysHeld() & KEY_R) {
+			if (kind == XULU_NDS_HOMEBREW && (keysHeld() & KEY_R)) {
 				consoleClear();
 				xulu_launch_b7_homebrew(c_args[0], c_args.size(), c_args.data());
 			} else {
