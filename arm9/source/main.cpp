@@ -86,7 +86,8 @@ int FileBrowser() {
 	while(1) {
 		string filename = browseForFile(extensionList, selected);
 		if (dsiMode) {
-			consoleClear();
+			puts("Loading...");
+			swiWaitForVBlank();
 			const XuluNdsKind kind = xuluNdsKind(filename.c_str());
 			if (kind == XULU_NDS_TWL_ONLY)
 				puts("DSi-exclusive games are unsupported.");
@@ -106,7 +107,8 @@ int FileBrowser() {
 		}
 		const XuluNdsKind kind = xuluNdsKind(argarray[0].c_str());
 		if (kind == XULU_NDS_RETAIL || kind == XULU_NDS_TWL_ENHANCED) {
-			consoleClear();
+			puts("Loading...");
+			swiWaitForVBlank();
 			xulu_launch_native_game(argarray[0].c_str());
 		} else if (kind != XULU_NDS_TWL_ONLY || ConfirmTwlFallback()) {
 			iprintf("\n\nRunning %s with %d\nparameters\n", argarray[0].c_str(), argarray.size());
