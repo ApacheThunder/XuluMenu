@@ -57,6 +57,10 @@ void arm7clearRAM();
 //+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 // Important things
 #define TEMP_MEM 0x02FFD000
+#define DS_TEMP_MEM 0x023FD000
+#define DS_HEAD 0x023FFE00
+#define DS_START_FLAG (*(vu8 *)0x023FFDFB)
+#define DS_RAM_REQUEST 0x25
 #define TWL_HEAD 0x02FFE000
 #define NDS_HEAD 0x02FFFE00
 #define TEMP_ARM9_START_ADDRESS (*(vu32*)0x02FFFFF4)
@@ -479,6 +483,35 @@ static bool activate_homebrew_b7(u32 slot, u32 cluster)
     return true;
 }
 
+static void install_ds_header(u32 *header, u32 entry)
+{
+    const u16 headerCRC = header[0x15c / 4] >> 16;
+    const u16 secureCRC = header[0x6c / 4];
+    const u32 chipId = 0x00000fc2; // Observed on this N-Card boot path.
+    *(vu32 *)0x02fff800 = *(vu32 *)0x02fff804 = chipId;
+    *(vu16 *)0x02fff808 = headerCRC;
+    *(vu16 *)0x02fff80a = secureCRC;
+    *(vu16 *)0x02fff850 = 0x5835;
+    *(vu32 *)0x02fffc00 = *(vu32 *)0x02fffc04 = chipId;
+    *(vu16 *)0x02fffc08 = headerCRC;
+    *(vu16 *)0x02fffc0a = secureCRC;
+    *(vu16 *)0x02fffc10 = 0x5835;
+    *(vu16 *)0x02fffc40 = 1;
+    TEMP_ARM9_START_ADDRESS = entry;
+    header[0x24 / 4] = 0;
+    header[0x60 / 4] = XULU_B7_TIMING;
+    for (unsigned i = 0; i < XULU_BOOT_HEADER_BYTES / 4; ++i)
+        ((vu32 *)NDS_HEAD)[i] = header[i];
+    if (dsiMode == XULU_NATIVE_DS_FROM_DSI) {
+        // NTR software also consults the original 4 MiB boot-info
+        // mirror, which is a separate address in DSi mode.
+        copyLoop((u32 *)0x027ff800, (const u32 *)0x02fff800, 0x54);
+        copyLoop((u32 *)0x027ffc00, (const u32 *)0x02fffc00, 0x100);
+        copyLoop((u32 *)0x027ffe00, header, XULU_BOOT_HEADER_BYTES);
+        *(vu32 *)0x027ffe24 = entry;
+    }
+}
+
 static unsigned load_native_retail(void)
 {
     u32 header[128], reply;
@@ -503,31 +536,7 @@ static unsigned load_native_retail(void)
         if (!retail_read(images[i].source, (u8 *)images[i].destination, images[i].length))
             return 0x13;
 
-    const u16 headerCRC = header[0x15c / 4] >> 16;
-    const u16 secureCRC = header[0x6c / 4];
-    const u32 chipId = 0x00000fc2; // Observed on this N-Card boot path.
-    *(vu32 *)0x02fff800 = *(vu32 *)0x02fff804 = chipId;
-    *(vu16 *)0x02fff808 = headerCRC;
-    *(vu16 *)0x02fff80a = secureCRC;
-    *(vu16 *)0x02fff850 = 0x5835;
-    *(vu32 *)0x02fffc00 = *(vu32 *)0x02fffc04 = chipId;
-    *(vu16 *)0x02fffc08 = headerCRC;
-    *(vu16 *)0x02fffc0a = secureCRC;
-    *(vu16 *)0x02fffc10 = 0x5835;
-    *(vu16 *)0x02fffc40 = 1;
-    TEMP_ARM9_START_ADDRESS = images[0].entry;
-    header[0x24 / 4] = 0;
-    header[0x60 / 4] = XULU_B7_TIMING;
-    for (unsigned i = 0; i < XULU_BOOT_HEADER_BYTES / 4; ++i)
-        ((vu32 *)NDS_HEAD)[i] = header[i];
-    if (dsiMode == XULU_NATIVE_DS_FROM_DSI) {
-        // NTR software also consults the original 4 MiB boot-info
-        // mirror, which is a separate address in DSi mode.
-        copyLoop((u32 *)0x027ff800, (const u32 *)0x02fff800, 0x54);
-        copyLoop((u32 *)0x027ffc00, (const u32 *)0x02fffc00, 0x100);
-        copyLoop((u32 *)0x027ffe00, header, XULU_BOOT_HEADER_BYTES);
-        *(vu32 *)0x027ffe24 = images[0].entry;
-    }
+    install_ds_header(header, images[0].entry);
     return 0;
 }
 
@@ -535,12 +544,14 @@ static unsigned load_native_retail(void)
 // selected B7 map on ARM7 before either CPU enters the game.
 static unsigned load_native_twl(void)
 {
+    const bool enhanced = dsiMode != XULU_NATIVE_DS_FROM_DSI;
+    const unsigned count = enhanced ? 4 : 2;
     const struct xulu_twl_staging *stage = (const struct xulu_twl_staging *)XULU_TWL_STAGE_BASE;
     struct xulu_twl_segment images[4];
     if (stage->magic != XULU_TWL_NATIVE_MAGIC || stage->size != retailSize ||
         xulu_twl_checksum(stage->header, 0x160) != retailHeaderHash ||
-        !xulu_twl_layout(stage, images) || stage->sample_offset < 0x8000 ||
-        stage->sample_offset != (images[2].offset & ~511u) ||
+        !xulu_twl_layout(stage, images, enhanced) || stage->sample_offset < 0x8000 ||
+        stage->sample_offset != (enhanced ? images[2].offset & ~511u : 0x8000) ||
         stage->sample_offset > stage->size - 512)
         return 0x12;
 
@@ -557,16 +568,25 @@ static unsigned load_native_twl(void)
     for (unsigned i = 0; i < sizeof(stage->raw_sample); ++i)
         if (raw[i] != stage->raw_sample[i]) return 0x11;
 
-    for (unsigned i = 0; i < 4; ++i)
+    for (unsigned i = 0; i < count; ++i)
         if (xulu_twl_checksum((const u8 *)images[i].staging, images[i].length) != stage->hashes[i])
             return 0x13;
 
-    for (unsigned i = 0; i < 4; ++i) {
+    for (unsigned i = 0; i < count; ++i) {
         const struct xulu_twl_segment *image = &images[i];
         const u32 full_words = image->length & ~3u;
         if (full_words) copyLoop((u32 *)image->target, (const u32 *)image->staging, full_words);
         for (u32 byte = full_words; byte < image->length; ++byte)
             ((u8 *)image->target)[byte] = ((const u8 *)image->staging)[byte];
+    }
+
+    if (!enhanced) {
+        u32 header[XULU_BOOT_HEADER_BYTES / 4];
+        copyLoop(header, (const u32 *)stage->header, sizeof(header));
+        // The staging window contains the 0x027Fxxxx DS header mirror.
+        clear_words(XULU_TWL_STAGE_BASE, XULU_TWL_STAGE_END);
+        install_ds_header(header, images[0].entry);
+        return 0;
     }
 
     copyLoop((u32 *)TWL_HEAD, (const u32 *)stage->header, sizeof(stage->header));
@@ -600,6 +620,8 @@ void startBinary_ARM7 (void) {
 	while(REG_VCOUNT==191);
 	// copy NDS ARM9 start address into the header, starting ARM9
 	*((vu32*)0x02FFFE24) = TEMP_ARM9_START_ADDRESS;
+    if (dsiMode == XULU_NATIVE_DS_FROM_DSI)
+        *(vu32 *)(DS_HEAD + 0x24) = *(const vu32 *)0x023FFFF4;
 	
 	bool isXmenu = false;
 	
@@ -627,9 +649,11 @@ void startBinary_ARM7 (void) {
 		
 	}
 	
-	ARM9_START_FLAG = 1;
+    const bool ds_from_dsi = dsiMode == XULU_NATIVE_DS_FROM_DSI;
+    if (ds_from_dsi) DS_START_FLAG = 1;
+    else ARM9_START_FLAG = 1;
 	// Start ARM7
-	VoidFn arm7code = *(VoidFn*)(0x2FFFE34);
+	VoidFn arm7code = *(VoidFn *)(ds_from_dsi ? DS_HEAD + 0x34 : NDS_HEAD + 0x34);
 	arm7code();
 }
 #ifndef NO_SDMMC
@@ -673,16 +697,25 @@ int main (void) {
 	}
 
     if (retailSlot && dsiMode) {
+        const bool ds_from_dsi = dsiMode == XULU_NATIVE_DS_FROM_DSI;
+        const u32 stub = ds_from_dsi ? DS_TEMP_MEM : TEMP_MEM;
         resetMemory_ARM7(true);
-        copyLoop((u32 *)TEMP_MEM, (const u32 *)startTwl_ARM9,
+        copyLoop((u32 *)stub, (const u32 *)startTwl_ARM9,
                  (uintptr_t)startTwl_ARM9_end - (uintptr_t)startTwl_ARM9);
         ARM9_START_FLAG = 0xff;
-        *(vu32 *)0x02FFFE24 = TEMP_MEM;
+        *(vu32 *)0x02FFFE24 = stub;
         while (ARM9_START_FLAG != 0);
-        const unsigned error = dsiMode == XULU_NATIVE_DS_FROM_DSI
-                             ? load_native_retail() : load_native_twl();
+        const unsigned error = load_native_twl();
         if (!error) {
-            if (dsiMode == XULU_NATIVE_DS_FROM_DSI) prepare_dsi_nds_peripherals();
+            if (ds_from_dsi) {
+                prepare_dsi_nds_peripherals();
+                // Put the records backing the DS mirrors in the first
+                // 4 MiB before ARM9 changes the physical RAM mapping.
+                copyLoop((u32 *)0x023ff800, (const u32 *)0x02fff800, 0x800);
+                DS_START_FLAG = 0xff;
+                ARM9_START_FLAG = DS_RAM_REQUEST;
+                while (DS_START_FLAG != 0);
+            }
             startBinary_ARM7();
         }
         ARM9_START_FLAG = error;

@@ -29,6 +29,8 @@ startTwl_ARM9:
     ldrb    r0, [r3]
     cmp     r0, #1
     beq     2f
+    cmp     r0, #0x25
+    beq     4f
     cmp     r0, #0x11
     blo     1b
     cmp     r0, #0x13
@@ -51,8 +53,21 @@ startTwl_ARM9:
     b       3b
 
 2:
-    ldr     r0, =0x02fffe24
+    add     r0, r3, #0x29 @ ARM9 entry at header + 0x24
     ldr     r0, [r0]
     bx      r0
+
+4:
+    // This request is issued only when the stub is already executing
+    // inside the first 4 MiB. Locked SCFG keeps the existing RAM map.
+    ldr     r12, =0x04004008
+    ldr     r1, [r12]
+    tst     r1, #0x80000000
+    bicne   r1, r1, #0xc000
+    strne   r1, [r12]
+    ldr     r3, =0x023ffdfb
+    mov     r0, #0
+    strb    r0, [r3]
+    b       1b
     .ltorg
 startTwl_ARM9_end:

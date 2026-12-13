@@ -111,25 +111,26 @@ static bool read_twl_stage(const char *path, struct xulu_twl_staging *stage, boo
     ok = size >= 0x1000 && (uint64_t)size <= UINT32_MAX &&
          !fseek(rom, 0, SEEK_SET) && fread(stage->header, 1, sizeof(stage->header), rom) == sizeof(stage->header);
     stage->size = ok ? (uint32_t)size : 0;
-    if (!enhanced) return fclose(rom) == 0 && ok && stage->header[0x12] == 0;
 
     struct xulu_twl_segment images[4];
     struct xulu_twl_modcrypt crypto;
-    ok = ok && xulu_twl_layout(stage, images) && xulu_twl_modcrypt_init(&crypto, stage->header, stage->size);
+    ok = ok && xulu_twl_layout(stage, images, enhanced) &&
+         (!enhanced || xulu_twl_modcrypt_init(&crypto, stage->header, stage->size));
     if (ok) {
-        stage->sample_offset = images[2].offset & ~511u;
+        stage->sample_offset = enhanced ? images[2].offset & ~511u : 0x8000;
         ok = stage->sample_offset >= 0x8000 &&
              stage->sample_offset <= stage->size - sizeof(stage->raw_sample) &&
              !fseek(rom, stage->sample_offset, SEEK_SET) &&
              fread(stage->raw_sample, 1, sizeof(stage->raw_sample), rom) == sizeof(stage->raw_sample);
     }
-    for (unsigned i = 0; ok && i < 4; ++i) {
+    const unsigned count = enhanced ? 4 : 2;
+    for (unsigned i = 0; ok && i < count; ++i) {
         const struct xulu_twl_segment *image = &images[i];
         uint8_t *target = (uint8_t *)image->staging;
         ok = !fseek(rom, image->offset, SEEK_SET) &&
              fread(target, 1, image->length, rom) == image->length;
         if (ok) {
-            xulu_twl_modcrypt_apply(&crypto, image->offset, target, image->length);
+            if (enhanced) xulu_twl_modcrypt_apply(&crypto, image->offset, target, image->length);
             stage->hashes[i] = xulu_twl_checksum(target, image->length);
             DC_FlushRange(target, image->length);
         }
@@ -180,9 +181,7 @@ void xulu_launch_twl(const char *path, bool enhanced)
         puts("Could not prepare game map.");
         return;
     }
-    if (enhanced) {
-        stage->magic = XULU_TWL_NATIVE_MAGIC;
-        DC_FlushRange(stage, sizeof(*stage));
-    }
+    stage->magic = XULU_TWL_NATIVE_MAGIC;
+    DC_FlushRange(stage, sizeof(*stage));
     runNativeTwlRetail(slot, stage->size, xulu_twl_checksum(header, 0x160), enhanced);
 }

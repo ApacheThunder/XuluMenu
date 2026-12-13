@@ -38,23 +38,29 @@ static inline uint32_t xulu_twl_checksum(const uint8_t *bytes, uint32_t length)
     return hash;
 }
 
-// The first native handoff targets enhanced cartridge titles whose four
-// executable images live in main RAM, with a separate staging window.
+// Both launch paths use a staging window that cannot overlap the
+// executable ranges. Plain DS ARM7 data can also live in legacy WRAM.
 static inline bool xulu_twl_layout(const struct xulu_twl_staging *stage,
-                                   struct xulu_twl_segment images[4])
+                                   struct xulu_twl_segment images[4], bool enhanced)
 {
     static const unsigned fields[] = {0x20, 0x30, 0x1c0, 0x1d0};
-    if (stage->header[0x12] != 2 || stage->size < 0x1000) return false;
+    if (stage->header[0x12] != (enhanced ? 2 : 0) || stage->size < 0x1000) return false;
+    const unsigned count = enhanced ? 4 : 2;
     uint32_t work = XULU_TWL_STAGE_DATA;
-    for (unsigned i = 0; i < 4; ++i) {
+    for (unsigned i = 0; i < count; ++i) {
         const uint8_t *p = stage->header + fields[i];
         struct xulu_twl_segment image = {xulu_twl_word(p), xulu_twl_word(p + 4),
             xulu_twl_word(p + 8), xulu_twl_word(p + 12), work};
-        if (!image.length || image.offset < 0x1000 || image.offset >= stage->size ||
-            image.length > stage->size - image.offset || image.target & 3u ||
-            image.target < XULU_TWL_RAM_BEGIN || image.target >= XULU_TWL_RAM_END ||
-            image.length > XULU_TWL_RAM_END - image.target ||
-            image.length > XULU_TWL_STAGE_END - work)
+        uint32_t begin = enhanced ? XULU_TWL_RAM_BEGIN : 0x02000000;
+        uint32_t limit = enhanced ? XULU_TWL_RAM_END : 0x023f4000;
+        if (!enhanced && i == 1 && image.target >= 0x037f8000) {
+            begin = 0x037f8000;
+            limit = 0x0380ff00;
+        }
+        if (!image.length || image.offset < (enhanced ? 0x1000u : 0x200u) ||
+            image.offset >= stage->size || image.length > stage->size - image.offset ||
+            image.target & 3u || image.target < begin || image.target >= limit ||
+            image.length > limit - image.target || image.length > XULU_TWL_STAGE_END - work)
             return false;
         const uint32_t end = image.target + image.length;
         if (image.target < XULU_TWL_STAGE_END && end > XULU_TWL_STAGE_BASE) return false;
