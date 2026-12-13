@@ -80,6 +80,10 @@ static bool ConfirmTwlFallback() {
 int FileBrowser() {
 	InitGUI();
 	const bool dsiMode = isDSiMode();
+	if (dsiMode && !xulu_finish_twl_save()) {
+		puts("Previous save writeback failed.\nPower off and retry.");
+		for (;;) swiWaitForVBlank();
+	}
 	const vector<string> extensionList = dsiMode
 		? vector<string>{".nds", ".srl", ".dsi", ".app"} : argsGetExtensionList();
 	string selected;
@@ -153,7 +157,8 @@ int main(void) {
 	if (isDSiMode()) {
 		if (xulu_mount_twl_cart()) return FileBrowser();
 		InitGUI();
-		puts("N-Card mount failed.\nPower off to exit.");
+		puts(xulu_twl_mount_error());
+		puts("Power off to exit.");
 		for (;;) swiWaitForVBlank();
 	}
 	// Keep the recovery and Slot-2 paths ahead of the filesystem.

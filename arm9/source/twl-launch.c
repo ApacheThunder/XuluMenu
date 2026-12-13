@@ -16,13 +16,87 @@
 #include "native/launch.h"
 #include "native/save-type.h"
 #include "nds_loader_arm9.h"
+#ifdef XULU_STANDALONE_TWL
+#include "slot1/read_card.h"
+#endif
 
 static bool save_writes_enabled;
+static const char *mount_error;
+#ifndef XULU_STANDALONE_TWL
+static enum xulu_slot1_init slot1_init;
+static bool slot1_header_from_nand;
+
+static bool start_twl_cart(void)
+{
+    if (!DLDI_Startup()) return false;
+    if (slot1_init != XULU_SLOT1_INIT_SKIPPED) return true;
+    slot1_header_from_nand = true;
+    slot1_init = xulu_stock_slot1_init(true);
+    if (slot1_init == XULU_SLOT1_INIT_OK && !xulu_stock_browser_init())
+        slot1_init = XULU_SLOT1_INIT_FAILED;
+    // Recover the mount if an optional setup transfer faulted the bus.
+    return slot1_init != XULU_SLOT1_INIT_FAILED || DLDI_Startup();
+}
+#endif
+
+const char *xulu_twl_mount_error(void)
+{
+    return mount_error;
+}
 
 static bool write_twl_save_sectors(sec_t sector, sec_t count, const void *buffer)
 {
     return save_writes_enabled && DLDI_WriteSectors(sector, count, buffer);
 }
+
+#ifdef XULU_STANDALONE_TWL
+// Initialize once before mounting. A later reset would discard the
+// cartridge state established by the browser and save manager.
+static bool initialize_slot1(uint32_t *board)
+{
+    volatile struct xulu_twl_layout_mailbox *mailbox = XULU_TWL_LAYOUT;
+    // Match nrioTool's Boot XMenu sequence. Both controllers need
+    // initialization, with a single power cycle before either one.
+    mount_error = "Slot-1 card missing.";
+    if (REG_SCFG_MC & 1u) return false;
+    disableSlot1();
+    for (unsigned i = 0; i < 25; ++i) swiWaitForVBlank();
+    enableSlot1();
+    for (unsigned i = 0; i < 15; ++i) swiWaitForVBlank();
+    if (REG_SCFG_MC & 1u) return false;
+    sysSetCardOwner(BUS_OWNER_ARM7);
+    mailbox->ready = 0;
+    mailbox->request = XULU_TWL_CARD_INIT_REQUEST;
+    DC_FlushRange((const void *)mailbox, sizeof(*mailbox));
+    for (unsigned frame = 0; frame < 360; ++frame) {
+        swiWaitForVBlank();
+        DC_InvalidateRange((const void *)mailbox, sizeof(*mailbox));
+        if (mailbox->ready != XULU_TWL_CARD_INIT_DONE) continue;
+        const uint32_t status = mailbox->mbk[0];
+        *board = mailbox->mbk[1];
+        mailbox->request = 0;
+        DC_FlushRange((const void *)mailbox, sizeof(*mailbox));
+        sysSetCardOwner(BUS_OWNER_ARM9);
+        if (!status) {
+            const uint32_t arm7_board = *board;
+            for (unsigned i = 0; i < 30; ++i) swiWaitForVBlank();
+            if (xulu_slot1_enter_data_mode(board)) {
+                mount_error = xulu_slot1_startup_stage();
+                return false;
+            }
+            if (*board == arm7_board) return true;
+            mount_error = "Slot-1 board IDs differ.";
+            return false;
+        }
+        static char message[48];
+        snprintf(message, sizeof(message), "ARM7 Slot-1 init failed (%08lX).", (unsigned long)status);
+        mount_error = message;
+        return false;
+    }
+    mount_error = "ARM7 Slot-1 init timed out.";
+    return false;
+}
+#endif
 
 bool xulu_mount_twl_cart(void)
 {
@@ -31,16 +105,41 @@ bool xulu_mount_twl_cart(void)
     static const DISC_INTERFACE cart = {
         .ioType = 'N' | ('R' << 8) | ('I' << 16) | ('O' << 24),
         .features = FEATURE_MEDIUM_CANREAD | FEATURE_MEDIUM_CANWRITE | FEATURE_SLOT_NDS,
+#ifdef XULU_STANDALONE_TWL
         .startup = DLDI_Startup,
+#else
+        .startup = start_twl_cart,
+#endif
         .isInserted = DLDI_IsInserted,
         .readSectors = DLDI_ReadSectors,
         .writeSectors = write_twl_save_sectors,
         .clearStatus = DLDI_ClearStatus,
         .shutdown = DLDI_Shutdown,
     };
-    (void)xulu_stock_browser_init();
     sysSetCardOwner(BUS_OWNER_ARM9);
+    mount_error = "N-Card mount failed.";
+#ifdef XULU_STANDALONE_TWL
+    uint32_t setup_word;
+    if (!initialize_slot1(&setup_word)) return false;
+    if (!xulu_stock_stage1_commands(setup_word) || !xulu_stock_browser_init()) {
+        mount_error = "Stock N-Card setup failed.";
+        return false;
+    }
+#else
+    slot1_header_from_nand = false;
+    slot1_init = xulu_stock_slot1_init(false);
+    (void)xulu_stock_browser_init();
+#endif
+    mount_error = "N-Card mount failed.";
     return fatMountSimple("fat", &cart) && chdir("fat:/") == 0;
+}
+
+bool xulu_finish_twl_save(void)
+{
+    save_writes_enabled = true;
+    const bool saved = xulu_finish_pending_native_save();
+    save_writes_enabled = false;
+    return saved;
 }
 
 static bool prepare_twl_save(const char *path, unsigned save_type)
@@ -63,6 +162,14 @@ static bool prepare_twl_save(const char *path, unsigned save_type)
     save_writes_enabled = true;
     const bool saved = xulu_prepare_retail_save(absolute, save_type);
     save_writes_enabled = false;
+#ifndef XULU_STANDALONE_TWL
+    if (!saved) {
+        if (slot1_init == XULU_SLOT1_INIT_SKIPPED) puts("Stock Slot-1 setup skipped.");
+        if (slot1_init == XULU_SLOT1_INIT_OK)
+            puts(slot1_header_from_nand ? "Stock setup sent via NAND header." : "Stock Slot-1 setup sent.");
+        if (slot1_init == XULU_SLOT1_INIT_FAILED) puts("Stock Slot-1 setup incomplete.");
+    }
+#endif
     return saved;
 }
 
@@ -101,36 +208,41 @@ static bool read_twl_arm7(struct xulu_twl_layout_mailbox *snapshot)
     return replied;
 }
 
-static bool read_twl_stage(const char *path, struct xulu_twl_staging *stage, bool enhanced)
+static bool read_twl_header(const char *path, struct xulu_twl_staging *stage)
 {
     FILE *rom = fopen(path, "rb");
     if (!rom) return false;
     stage->magic = 0;
-    bool ok = !fseek(rom, 0, SEEK_END);
-    const long size = ok ? ftell(rom) : -1;
-    ok = size >= 0x1000 && (uint64_t)size <= UINT32_MAX &&
-         !fseek(rom, 0, SEEK_SET) && fread(stage->header, 1, sizeof(stage->header), rom) == sizeof(stage->header);
+    const long size = fseek(rom, 0, SEEK_END) == 0 ? ftell(rom) : -1;
+    const bool ok = size >= 0x1000 && (uint64_t)size <= UINT32_MAX &&
+                    !fseek(rom, 0, SEEK_SET) &&
+                    fread(stage->header, 1, sizeof(stage->header), rom) == sizeof(stage->header);
     stage->size = ok ? (uint32_t)size : 0;
+    return fclose(rom) == 0 && ok;
+}
 
-    struct xulu_twl_segment images[4];
+static bool read_twl_stage(const char *path, struct xulu_twl_staging *stage,
+                           const struct xulu_twl_segment images[4])
+{
+    FILE *rom = fopen(path, "rb");
+    if (!rom) return false;
     struct xulu_twl_modcrypt crypto;
-    ok = ok && xulu_twl_layout(stage, images, enhanced) &&
-         (!enhanced || xulu_twl_modcrypt_init(&crypto, stage->header, stage->size));
+    bool ok = xulu_twl_modcrypt_init(&crypto, stage->header, stage->size);
     if (ok) {
-        stage->sample_offset = enhanced ? images[2].offset & ~511u : 0x8000;
+        stage->sample_offset = images[2].offset & ~511u;
         ok = stage->sample_offset >= 0x8000 &&
              stage->sample_offset <= stage->size - sizeof(stage->raw_sample) &&
              !fseek(rom, stage->sample_offset, SEEK_SET) &&
              fread(stage->raw_sample, 1, sizeof(stage->raw_sample), rom) == sizeof(stage->raw_sample);
     }
-    const unsigned count = enhanced ? 4 : 2;
+    const unsigned count = 4;
     for (unsigned i = 0; ok && i < count; ++i) {
         const struct xulu_twl_segment *image = &images[i];
         uint8_t *target = (uint8_t *)image->staging;
         ok = !fseek(rom, image->offset, SEEK_SET) &&
              fread(target, 1, image->length, rom) == image->length;
         if (ok) {
-            if (enhanced) xulu_twl_modcrypt_apply(&crypto, image->offset, target, image->length);
+            xulu_twl_modcrypt_apply(&crypto, image->offset, target, image->length);
             stage->hashes[i] = xulu_twl_checksum(target, image->length);
             DC_FlushRange(target, image->length);
         }
@@ -147,11 +259,25 @@ void xulu_launch_twl(const char *path, bool enhanced)
         return;
     }
     struct xulu_twl_staging *stage = (struct xulu_twl_staging *)XULU_TWL_STAGE_BASE;
-    if (!read_twl_stage(path, stage, enhanced)) {
-        puts("Could not stage game.");
+    struct xulu_twl_segment images[4];
+    if (!read_twl_header(path, stage) || !xulu_twl_layout(stage, images, enhanced)) {
+        puts("Could not prepare game header.");
         return;
     }
     const uint8_t *header = stage->header;
+    unsigned save_type = 0;
+    if (!enhanced) {
+        // Keep the stock DS save sequence ahead of bulk ROM reads.
+        save_type = xulu_save_type(header + 0x0c);
+        if (!prepare_twl_save(path, save_type)) {
+            puts("Could not prepare game save.");
+            return;
+        }
+    }
+    if (enhanced && !read_twl_stage(path, stage, images)) {
+        puts("Could not stage game.");
+        return;
+    }
     if (enhanced) {
         const u32 arm9[] = {REG_MBK6, REG_MBK7, REG_MBK8};
         for (unsigned i = 0; i < 3; ++i) {
@@ -168,12 +294,11 @@ void xulu_launch_twl(const char *path, bool enhanced)
                 return;
             }
         }
-    }
-
-    const unsigned save_type = xulu_save_type(header + 0x0c);
-    if (!prepare_twl_save(path, save_type)) {
-        puts("Could not prepare game save.");
-        return;
+        save_type = xulu_save_type(header + 0x0c);
+        if (!prepare_twl_save(path, save_type)) {
+            puts("Could not prepare game save.");
+            return;
+        }
     }
 
     uint32_t slot;

@@ -119,6 +119,50 @@ bool xulu_stock_browser_init(void)
     return ok;
 }
 
+enum xulu_slot1_init xulu_stock_slot1_init(bool from_nand)
+{
+    uint32_t header[128];
+    if (from_nand) {
+        // The N-Card's boot ROM header is at column 0x400 of NAND page 0.
+        // The linked driver has already verified the NAND and its FTL.
+        const uint32_t address = nrio_nand_address;
+        uint32_t spare[16];
+        nrio_set_nand_address(0);
+        nrio_read_nand_spare(spare);
+        if (!nrio_bus_fault) nrio_read_nand_sector(header, 2);
+        nrio_set_nand_address(address);
+        nrio_cached_logical_page = UINT32_MAX;
+        if (nrio_bus_fault) return XULU_SLOT1_INIT_FAILED;
+    } else {
+        // A launcher that has already selected data mode can hide the
+        // plain header. Probe before the linked driver mounts the cart.
+        const bool read = retail_transfer(CARD_CMD_HEADER_READ, 0,
+            CARD_ACTIVATE | CARD_nRESET | CARD_CLK_SLOW | CARD_BLK_SIZE(1) |
+            CARD_DELAY1(0x1fff) | CARD_DELAY2(0x3f), header, 128);
+        if (!read) return XULU_SLOT1_INIT_SKIPPED;
+    }
+    uint8_t *bytes = (uint8_t *)header;
+    if (memcmp(bytes, "DSGBA PA", 8) || memcmp(bytes + 0x0c, "DSGB", 4) || bytes[0x12] != 0 ||
+        swiCRC16(0xffff, bytes, 0x15e) != (bytes[0x15e] | bytes[0x15f] << 8))
+        return XULU_SLOT1_INIT_SKIPPED;
+
+    // ExpressCard stage 1 at 0x02000624–0x0200065c. The last word is
+    // board-specific and comes from the verified boot header at +8.
+    if (header[2] != 0x10830000 && header[2] != 0x10430000)
+        return XULU_SLOT1_INIT_SKIPPED;
+    return xulu_stock_stage1_commands(header[2]) ? XULU_SLOT1_INIT_OK : XULU_SLOT1_INIT_FAILED;
+}
+
+bool xulu_stock_stage1_commands(uint32_t setup_word)
+{
+    if (setup_word != 0x10830000 && setup_word != 0x10430000) return false;
+    uint32_t reply;
+    return retail_transfer(0x66, 0, 0xa7586000, &reply, 1) &&
+           retail_transfer(0xc1, 0x0d210000, 0xa7020000, &reply, 1) &&
+           retail_transfer(0xc1, 0x0fb00000, 0xa7020000, &reply, 1) &&
+           retail_transfer(0xc1, setup_word, 0xa7020000, &reply, 1);
+}
+
 static bool save_transfer(void *context, enum xulu_sram_operation op, const uint8_t frame[8],
                           uint32_t timing, uint32_t *data, unsigned words)
 {

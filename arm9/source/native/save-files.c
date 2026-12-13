@@ -215,12 +215,15 @@ static bool write_sram(void *p, const void *buffer, size_t n)
     return n == XULU_STOCK_SRAM_BYTES && xulu_sram_write(c->bus, buffer);
 }
 
+#ifndef XULU_STANDALONE_TWL
 static bool retry_changed(void *p, const void *wanted, const void *actual, size_t n)
 {
     const struct save_context *c = p;
     return n == XULU_STOCK_SRAM_BYTES &&
            xulu_sram_retry_changed(c->bus, wanted, actual, NULL);
 }
+
+#endif
 
 static bool mark_pending(void *p)
 {
@@ -293,7 +296,12 @@ bool xulu_stage_native_save(const char *rom, const struct xulu_sram_bus *bus, un
     }
     const struct xulu_save_io io = {
         &c, pending, load_save, write_sram, read_sram, mark_pending,
-        publish_save, clear_pending, retry_changed
+        publish_save, clear_pending,
+#ifdef XULU_STANDALONE_TWL
+        NULL  // XMenu retries the full 256 KiB on each mismatch.
+#else
+        retry_changed
+#endif
     };
     // Stock keeps the pending record and does not upload SRAM again
     // on a same-title launch. Check for a stable non-erased image so
@@ -326,7 +334,18 @@ bool xulu_stage_native_save(const char *rom, const struct xulu_sram_bus *bus, un
         phase = "save restore";
         result = xulu_save_begin(&io, first, second, XULU_STOCK_SRAM_BYTES);
     }
-    if (result == XULU_SAVE_VERIFY_FAILED) printf("Could not verify %s.\n", phase);
+    if (result == XULU_SAVE_VERIFY_FAILED) {
+        printf("Could not verify %s.\n", phase);
+        size_t blank = 0;
+        while (blank < XULU_STOCK_SRAM_BYTES && second[blank] == 0xff) ++blank;
+        if (blank == XULU_STOCK_SRAM_BYTES) puts("Entire readback is FF.");
+        for (unsigned i = 0; i < XULU_STOCK_SRAM_BYTES; ++i) {
+            if (first[i] == second[i]) continue;
+            printf("+%05X  %02X / %02X\n", i, first[i], second[i]);
+            break;
+        }
+    }
+    else if (result == XULU_SAVE_READBACK_FAILED) puts("SRAM readback failed.");
     else if (result != XULU_SAVE_OK) printf("Could not complete %s.\n", phase);
     free(first);
     free(second);

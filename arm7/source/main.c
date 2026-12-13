@@ -7,6 +7,9 @@
 */
 
 #include <nds.h>
+#ifdef XULU_STANDALONE_TWL
+#include "../../arm9/source/slot1/read_card.h"
+#endif
 
 #include "../../common/twl-launch-ipc.h"
 
@@ -27,6 +30,16 @@ static void report_twl_layout(void)
 static void service_twl_handoff(void)
 {
     const u32 request = XULU_TWL_LAYOUT->request;
+#ifdef XULU_STANDALONE_TWL
+    if (request == XULU_TWL_CARD_INIT_REQUEST && !XULU_TWL_LAYOUT->ready) {
+        u32 board = 0;
+        const u32 status = xulu_slot1_enter_data_mode(&board);
+        XULU_TWL_LAYOUT->mbk[0] = status;
+        XULU_TWL_LAYOUT->mbk[1] = board;
+        XULU_TWL_LAYOUT->ready = XULU_TWL_CARD_INIT_DONE;
+        return;
+    }
+#endif
     if (request == XULU_TWL_HANDOFF_PREPARE) {
         if (!XULU_TWL_LAYOUT->ready) {
             const u32 entry = *(const vu32 *)XULU_TWL_LOADER_ENTRY;

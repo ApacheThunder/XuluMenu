@@ -31,7 +31,10 @@ CFLAGS   := -g -Wall -Os \
 CXXFLAGS := $(CFLAGS) -fno-rtti -fno-exceptions
 ASFLAGS  := -g $(ARCH)
 LDFLAGS   = -specs=ds_arm9.specs -g $(ARCH) -Wl,-Map,$(notdir $*.map)
-ifneq ($(TWL_BUILD),1)
+ifeq ($(TWL_BUILD),1)
+SOURCES += source/slot1
+CFLAGS += -DXULU_STANDALONE_TWL
+else
 LDFLAGS  += -Wl,--defsym,__secure_area__=0 -Wl,--section-start,.crt0=0x02000000
 endif
 

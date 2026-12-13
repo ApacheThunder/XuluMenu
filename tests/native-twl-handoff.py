@@ -19,7 +19,7 @@ def checksum(data):
     return h
 
 
-def replay(loader, sym, rom, bad_sample=False, damaged_stage=False, bad_layout=False, enhanced=True):
+def replay(loader, sym, rom, bad_sample=False, damaged_stage=False, bad_layout=False):
     u = Uc(UC_ARCH_ARM, UC_MODE_ARM)
     for addr, length in ((VRAM, 0x20000), (0x02000000, 0x1000000),
                          (0x037f8000, 0x18000), (IO, 0x2000), (0x04100000, 0x1000)):
@@ -27,10 +27,10 @@ def replay(loader, sym, rom, bad_sample=False, damaged_stage=False, bad_layout=F
     u.mem_write(VRAM, loader)
     header = bytearray(rom[:0x1000])
     if bad_layout:
-        struct.pack_into("<I", header, 0x1c8 if enhanced else 0x28, DATA if enhanced else 0x02400000)
-    fields = (0x20, 0x30, 0x1c0, 0x1d0) if enhanced else (0x20, 0x30)
+        struct.pack_into("<I", header, 0x1c8, DATA)
+    fields = (0x20, 0x30, 0x1c0, 0x1d0)
     segments = [struct.unpack_from("<4I", header, at) for at in fields]
-    late = segments[2][0] & ~511 if enhanced else 0x8000
+    late = segments[2][0] & ~511
     raw_sample = rom[late:late + 512]
     images = [rom[at:at + size] for at, _, _, size in segments]
     hashes = [checksum(data) for data in images] + [0] * (4 - len(images))
@@ -44,7 +44,7 @@ def replay(loader, sym, rom, bad_sample=False, damaged_stage=False, bad_layout=F
         cursor = (cursor + len(data) + 3) & ~3
     for name, value in (("retailSlot", 0x300000), ("retailSize", len(rom)),
                         ("retailHeaderHash", checksum(header[:0x160])),
-                        ("dsiMode", 1 if enhanced else 2)):
+                        ("dsiMode", 1)):
         u.mem_write(sym[name], struct.pack("<I", value))
 
     commands = []
@@ -92,11 +92,7 @@ def replay(loader, sym, rom, bad_sample=False, damaged_stage=False, bad_layout=F
         assert u.mem_read(0x02fffff4, 4) == struct.pack("<I", segments[0][1])
         assert u.mem_read(0x02fffe34, 4) == struct.pack("<I", segments[1][1])
         assert u.mem_read(0x02fffe60, 4) == struct.pack("<I", 0xb11802fe)
-        if enhanced:
-            assert u.mem_read(0x02ffe060, 4) == struct.pack("<I", 0xb11802fe)
-        else:
-            assert u.mem_read(0x027ffe24, 4) == struct.pack("<I", segments[0][1])
-            assert u.mem_read(0x027ffe34, 4) == struct.pack("<I", segments[1][1])
+        assert u.mem_read(0x02ffe060, 4) == struct.pack("<I", 0xb11802fe)
         assert u.mem_read(STAGE, 4) == bytes(4)
 
 
@@ -186,12 +182,7 @@ if __name__ == "__main__":
     replay_entries(loader, sym, rom)
     if len(sys.argv) > 4:
         ds_rom = Path(sys.argv[4]).read_bytes()
-        replay(loader, sym, ds_rom, enhanced=False)
-        replay(loader, sym, ds_rom, bad_sample=True, enhanced=False)
-        replay(loader, sym, ds_rom, damaged_stage=True, enhanced=False)
-        replay(loader, sym, ds_rom, bad_layout=True, enhanced=False)
         replay_entries(loader, sym, ds_rom)
-        print("The DS staging path verified B7, copied both executables, and published both boot headers.")
     replay_ds_mirror(loader, sym, 0x8307f100)
     replay_ds_mirror(loader, sym, 0x0307f100)
     print("DS RAM remap updates only the RAM limit and acknowledges from mirrored boot RAM.")

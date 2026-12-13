@@ -2,6 +2,32 @@
 
 #include <string.h>
 
+#ifdef XULU_STANDALONE_TWL
+#include <nds.h>
+#include <nds/card.h>
+
+static bool eeprom_ready(void)
+{
+    const u16 saved = REG_AUXSPICNT;
+    const u16 spi = CARD_ENABLE | CARD_SPI_ENABLE;
+    vu16 *const data = (vu16 *)0x040001a2;
+    REG_AUXSPICNT = spi | CARD_SPI_HOLD;
+    *data = SPI_EEPROM_RDSR;
+    unsigned budget = 4096;
+    while ((REG_AUXSPICNT & CARD_SPI_BUSY) && --budget);
+    if (budget) {
+        REG_AUXSPICNT = spi;
+        *data = 0;
+        budget = 4096;
+        while ((REG_AUXSPICNT & CARD_SPI_BUSY) && --budget);
+    }
+    const bool ready = budget && !(*data & 1);
+    REG_AUXSPICNT = saved;
+    return ready;
+}
+
+#endif
+
 static void set_address(uint8_t frame[8], uint32_t address)
 {
     for (unsigned i = 0; i < 4; ++i) frame[i + 1] = address >> (24 - i * 8);
@@ -43,7 +69,15 @@ bool xulu_sram_read(const struct xulu_sram_bus *bus, uint8_t *data)
         }
     }
     // Attempt to restore normal addressing even after a short transfer.
-    return set_window(bus, 0x0d210000) && ok;
+    if (!set_window(bus, 0x0d210000) || !ok) return false;
+#ifdef XULU_STANDALONE_TWL
+    // A disconnected save interface can return a complete erased image.
+    for (unsigned i = 0; i < XULU_STOCK_SRAM_BYTES; ++i)
+        if (data[i] != 0xff) return true;
+    return eeprom_ready();
+#else
+    return true;
+#endif
 }
 
 static bool upload(const struct xulu_sram_bus *bus, const uint8_t *data, const uint8_t *current,

@@ -9,7 +9,7 @@ import subprocess
 import sys
 
 from unicorn import Uc, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE
-from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_R0, UC_ARM_REG_SP
+from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_R0, UC_ARM_REG_PC, UC_ARM_REG_SP
 
 BASE = 0x06020000
 IO = 0x04000000
@@ -19,11 +19,59 @@ SLOT = 0x300000
 TIMING = 0xB11802FE
 
 
+def replay_handoff(arm7, addresses, rom):
+    """Run the DSi loader and its relocated ARM9 stub to both DS entry points."""
+    arm9 = Uc(UC_ARCH_ARM, UC_MODE_ARM)
+    for base, length in ((0x02000000, 0x1000000), (IO, 0x5000)):
+        arm9.mem_map(base, length)
+    arm9.mem_write(IO + 0x4008, struct.pack("<I", 0x8307f100))
+    arm7.mem_write(IO + 0x4008, struct.pack("<I", 0x93fffb00))
+    arm7.mem_write(IO + 0x4000, struct.pack("<H", 0x0501))
+    entry9 = struct.unpack_from("<I", rom, 0x24)[0]
+    entry7 = struct.unpack_from("<I", rom, 0x34)[0]
+    old, ds = 0x02fffdfb, 0x023ffdfb
+    signals = []
+
+    def sync(cpu, _, address, size, value, data):
+        if cpu.mem_read(address, 1) != b"\xff":
+            return
+        # Synchronize both boot blocks at each CPU rendezvous. Keep
+        # processor-specific I/O registers in separate address spaces.
+        for block in (0x023fd000, 0x02fff000):
+            arm9.mem_write(block, bytes(cpu.mem_read(block, 0x1000)))
+        arm9.mem_write(0x023ff000, bytes(cpu.mem_read(0x023ff000, 0x1000)))
+        start = arm9.reg_read(UC_ARM_REG_PC) if signals else struct.unpack(
+            "<I", cpu.mem_read(0x02fffe24, 4))[0]
+        arm9.emu_start(start, entry9, count=200)
+        assert arm9.mem_read(address, 1) == b"\0"
+        cpu.mem_write(address, b"\0")
+        signals.append(address)
+
+    def vcount(cpu, _, address, size, value, data):
+        line = 0 if cpu.mem_read(address, 2) == b"\xbf\0" else 191
+        cpu.mem_write(address, struct.pack("<H", line))
+
+    for flag in (old, ds):
+        arm7.hook_add(UC_HOOK_MEM_READ, sync, begin=flag, end=flag)
+    arm7.hook_add(UC_HOOK_MEM_READ, vcount, begin=IO + 6, end=IO + 7)
+    arm7.reg_write(UC_ARM_REG_SP, addresses["__sp_usr"])
+    arm7.emu_start(addresses["main"] | 1, entry7, count=180000000)
+    assert signals == [old, ds], signals
+    assert arm7.reg_read(UC_ARM_REG_PC) == entry7
+    assert arm7.mem_read(ds, 1) == b"\1"
+    arm9.mem_write(0x023ff000, bytes(arm7.mem_read(0x023ff000, 0x1000)))
+    arm9.emu_start(arm9.reg_read(UC_ARM_REG_PC), entry9, count=200)
+    assert arm9.reg_read(UC_ARM_REG_PC) == entry9
+    assert arm9.mem_read(IO + 0x4008, 4) == struct.pack("<I", 0x83073100)
+    assert arm7.mem_read(IO + 0x4000, 2) == struct.pack("<H", 0x0703)
+    print("DS handoff reached both entries using the relocated ARM9 stub.")
+
+
 def run(code, addresses, rom, ecc, wrong_header=False, stock=None, from_dsi=False):
     u = Uc(UC_ARCH_ARM, UC_MODE_ARM)
-    for start, length in ((BASE, 0x20000), (0x02000000, 0x400000),
-                          (0x027FF000, 0x1000), (0x02FF0000, 0x10000),
-                          (0x037F8000, 0x18000), (IO, 0x1000), (0x04100000, 0x1000)):
+    for start, length in ((BASE, 0x20000), (0x02000000, 0x1000000),
+                          (0x03fff000, 0x1000),
+                          (0x037F8000, 0x18000), (IO, 0x5000), (0x04100000, 0x1000)):
         u.mem_map(start, length)
     u.mem_write(BASE, code)
     if from_dsi:
@@ -128,38 +176,58 @@ def run(code, addresses, rom, ecc, wrong_header=False, stock=None, from_dsi=Fals
         # frame and timing value with the compiled loader's first operation.
         off, _, address, size = struct.unpack_from("<4I", stock, 0x30)
         assert address == 0x037f8000
-        u.mem_map(0x02780000, 0x10000)
         u.mem_write(address, stock[off:off + size])
         u.reg_write(UC_ARM_REG_R0, SLOT)
         u.reg_write(UC_ARM_REG_SP, 0x03807000)
         u.reg_write(UC_ARM_REG_LR, 0x03806000)
         u.emu_start(0x037fae44, 0x03806000, count=1000000)
         assert bytes(u.mem_read(0x02780000, 0x10000)) == map_data
+        assert len(commands) == 32 * 36
+        u.mem_write(0x0380301c, struct.pack("<I", 0x02780000))
+        # Execute XMenu 2.56 up to boot record creation. It stages ARM7
+        # at 0x022c0000 before relocating it to the game's destination.
+        u.emu_start(0x037f8d18, 0x037f852c, count=120000000)
+        assert u.reg_read(UC_ARM_REG_PC) == 0x037f852c
+        for field in (0x20, 0x30):
+            source, _, target, length = struct.unpack_from("<4I", rom, field)
+            if field == 0x30:
+                target = 0x022c0000
+            assert u.mem_read(target, length) == rom[source:source + length]
+            u.mem_write(target, bytes(length))
+        u.mem_write(0x027ffe00, bytes(0x170))
+        reading_game = False
         reference = commands[:]
         commands.clear()
-        assert len(reference) == 32 * 36
+
     else:
         reference = None
 
     stop = BASE + 0x1fc00
     u.reg_write(UC_ARM_REG_SP, BASE + 0x1f800)
     u.reg_write(UC_ARM_REG_LR, stop)
-    u.emu_start(addresses["load_native_retail"] | 1, stop, count=120000000)
+    handoff = from_dsi and not wrong_header
+    if handoff:
+        replay_handoff(u, addresses, rom)
+    else:
+        u.emu_start(addresses["load_native_retail"] | 1, stop, count=120000000)
     assert reading_game
     if reference is not None:
+        assert len(commands) == len(reference), (len(commands), len(reference))
         for i, (current, original) in enumerate(zip(commands, reference)):
             assert current == original, (i, current[0].hex(), original[0].hex())
-        print(f"Matched all {len(reference)} stock ARM7 table-read frames and timings.")
+        print(f"Matched all {len(reference)} stock ARM7 map and executable read frames and timings.")
     if wrong_header:
         assert u.reg_read(UC_ARM_REG_R0) == 0x12
         return
-    assert u.reg_read(UC_ARM_REG_R0) == 0, (len(commands), hex(u.reg_read(UC_ARM_REG_R0)))
+    if not handoff:
+        assert u.reg_read(UC_ARM_REG_R0) == 0, (len(commands), hex(u.reg_read(UC_ARM_REG_R0)))
     for offset in (0x20, 0x30):
         source, entry, destination, size = struct.unpack_from("<4I", rom, offset)
         assert u.mem_read(destination, size) == rom[source:source + size], (hex(source), hex(destination))
     assert struct.unpack("<I", u.mem_read(0x02fffff4, 4))[0] == struct.unpack_from("<I", rom, 0x24)[0]
     expected = bytearray(rom[:0x170])
-    struct.pack_into("<I", expected, 0x24, 0)
+    if not handoff:
+        struct.pack_into("<I", expected, 0x24, 0)
     struct.pack_into("<I", expected, 0x60, TIMING)
     assert u.mem_read(0x02fffe00, len(expected)) == expected
     assert u.mem_read(0x02fffc40, 2) == b"\x01\x00"
@@ -195,6 +263,6 @@ if __name__ == "__main__":
         ecc = ctypes.CDLL(str(lib)).fixture_sector_ecc
         run(code, symbols, rom, ecc, stock=stock)
         run(code, symbols, rom, ecc, wrong_header=True)
-        run(code, symbols, rom, ecc, from_dsi=True)
+        run(code, symbols, rom, ecc, stock=stock, from_dsi=True)
         run(code, symbols, rom, ecc, wrong_header=True, from_dsi=True)
     print("A mismatched physical header stopped before either executable was loaded.")

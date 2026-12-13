@@ -8,6 +8,9 @@
 extern "C" {
 #endif
 bool xulu_stock_browser_init(void);
+enum xulu_slot1_init { XULU_SLOT1_INIT_SKIPPED, XULU_SLOT1_INIT_OK, XULU_SLOT1_INIT_FAILED };
+enum xulu_slot1_init xulu_stock_slot1_init(bool from_nand);
+bool xulu_stock_stage1_commands(uint32_t setup_word);
 bool xulu_finish_pending_native_save(void);
 bool xulu_prepare_retail_save(const char *path, unsigned save_type);
 bool xulu_select_twl_rom_map(const char *path, uint32_t bytes, unsigned save_type,

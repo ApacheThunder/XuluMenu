@@ -12,7 +12,9 @@ the same `0xB11802FE` timing used by stock XMenu.
 Run `make dsi` to build `xulumenu.dsi`, then start it from Unlaunch on
 the DSi SD card with the N-Card inserted. Select a DS or DSi-enhanced
 game on the N-Card and press **A**. Saves use the stock SRAM window and
-write back to the N-Card on the next launch.
+write back to the N-Card when the DSi browser next opens. The DS path
+loads both executables from mapped NAND on ARM7. DSi-enhanced games
+use four staged binaries and a B7 sample check.
 
 The DSi build needs a DSi-mode entry and a compatible memory-bank
 layout for DSi-enhanced games. The installed uDisk build still starts
@@ -46,7 +48,7 @@ and local reference ROMs. The ROMs are only read.
 sh tests/run-host-tests.sh
 python3 tests/boot-routing.py arm9/xulumenu.elf xulumenu.nds
 python3 tests/boot-routing.py arm9/xulumenu-twl.elf xulumenu.dsi
-python3 tests/twl-packaging.py xulumenu.dsi arm9/xulumenu-twl.elf arm7/xulumenu.elf
+python3 tests/twl-packaging.py xulumenu.dsi arm9/xulumenu-twl.elf arm7/xulumenu-twl.elf
 python3 tests/native-twl-handoff.py bootloader/load.elf data/load.bin enhanced-game.nds
 python3 tests/native-browser-init.py arm9/xulumenu.elf xulumenu.nds
 python3 tests/native-save-stripe.py arm9/xulumenu.elf xulumenu.nds

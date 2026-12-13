@@ -438,17 +438,15 @@ static void correct_retail_sector(u32 data[128], const u8 *stored)
 static bool retail_read(u32 source, u8 *out, unsigned length)
 {
     u32 sector[128], spare[16];
-    u32 selected_page = UINT32_MAX;
     while (length) {
         const unsigned at = source & 511;
         const u32 chunk = retail_map[source / MAP_CHUNK];
         if (chunk < 0x400000 || (chunk & (MAP_CHUNK - 1))) return false;
         const u32 physical = chunk + (source & (MAP_CHUNK - 1));
         const u32 page = physical & ~(NAND_PAGE - 1);
-        if (page != selected_page) {
-            if (!nand_select_page(page, spare)) return false;
-            selected_page = page;
-        }
+        // XMenu reissues the page and spare read for each 512-byte
+        // executable sector, even when adjacent sectors share a page.
+        if (!nand_select_page(page, spare)) return false;
         const unsigned column = (physical >> 9) & 3;
         if (!nand_read_sector(column, sector)) return false;
         correct_retail_sector(sector, (const u8 *)spare + column * 16 + 8);
@@ -497,6 +495,7 @@ static void install_ds_header(u32 *header, u32 entry)
     *(vu16 *)0x02fffc08 = headerCRC;
     *(vu16 *)0x02fffc0a = secureCRC;
     *(vu16 *)0x02fffc10 = 0x5835;
+    *(vu8 *)0x02fff81f = *(vu8 *)0x02fffc1f = 0;
     *(vu16 *)0x02fffc40 = 1;
     TEMP_ARM9_START_ADDRESS = entry;
     header[0x24 / 4] = 0;
@@ -545,14 +544,13 @@ static unsigned load_native_retail(void)
 // selected B7 map on ARM7 before either CPU enters the game.
 static unsigned load_native_twl(void)
 {
-    const bool enhanced = dsiMode != XULU_NATIVE_DS_FROM_DSI;
-    const unsigned count = enhanced ? 4 : 2;
+    const unsigned count = 4;
     const struct xulu_twl_staging *stage = (const struct xulu_twl_staging *)XULU_TWL_STAGE_BASE;
     struct xulu_twl_segment images[4];
     if (stage->magic != XULU_TWL_NATIVE_MAGIC || stage->size != retailSize ||
         xulu_twl_checksum(stage->header, 0x160) != retailHeaderHash ||
-        !xulu_twl_layout(stage, images, enhanced) || stage->sample_offset < 0x8000 ||
-        stage->sample_offset != (enhanced ? images[2].offset & ~511u : 0x8000) ||
+        !xulu_twl_layout(stage, images, true) || stage->sample_offset < 0x8000 ||
+        stage->sample_offset != (images[2].offset & ~511u) ||
         stage->sample_offset > stage->size - 512)
         return 0x12;
 
@@ -579,15 +577,6 @@ static unsigned load_native_twl(void)
         if (full_words) copyLoop((u32 *)image->target, (const u32 *)image->staging, full_words);
         for (u32 byte = full_words; byte < image->length; ++byte)
             ((u8 *)image->target)[byte] = ((const u8 *)image->staging)[byte];
-    }
-
-    if (!enhanced) {
-        u32 header[XULU_BOOT_HEADER_BYTES / 4];
-        copyLoop(header, (const u32 *)stage->header, sizeof(header));
-        // The staging window contains the 0x027Fxxxx DS header mirror.
-        clear_words(XULU_TWL_STAGE_BASE, XULU_TWL_STAGE_END);
-        install_ds_header(header, images[0].entry);
-        return 0;
     }
 
     copyLoop((u32 *)TWL_HEAD, (const u32 *)stage->header, sizeof(stage->header));
@@ -707,8 +696,12 @@ int main (void) {
         ARM9_START_FLAG = 0xff;
         *(vu32 *)0x02FFFE24 = stub;
         while (ARM9_START_FLAG != 0);
-        if (ds_from_dsi) clear_words(0x037f8000, 0x03800000);
-        const unsigned error = load_native_twl();
+        if (ds_from_dsi) {
+            clear_words(0x037f8000, 0x03800000);
+            clear_words(XULU_TWL_STAGE_BASE, XULU_TWL_STAGE_END);
+        }
+        // XMenu hands ARM7 the selected NAND map for both DS binaries.
+        const unsigned error = ds_from_dsi ? load_native_retail() : load_native_twl();
         if (!error) {
             if (ds_from_dsi) {
                 prepare_dsi_nds_peripherals();
