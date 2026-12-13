@@ -39,6 +39,7 @@ typedef enum {
 #define LOAD_DEFAULT_NDS 0
 
 void runNativeRetail(uint32_t slot, uint32_t size, uint32_t headerHash);
+void runNativeTwlRetail(uint32_t slot, uint32_t size, uint32_t headerHash, bool enhanced);
 int runSRLbinary(int srlType);
 
 eRunNdsRetCode runNdsFileB7(const char *filename, int argc, const char **argv, u32 b7Slot);

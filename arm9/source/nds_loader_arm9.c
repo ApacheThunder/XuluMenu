@@ -26,6 +26,7 @@
 
 #include <unistd.h>
 #include <fat.h>
+#include <stdio.h>
 
 #include "load_bin.h"
 #include "udiskloader_bin.h"
@@ -40,6 +41,8 @@
 #endif
 
 #include "nds_loader_arm9.h"
+#include "../../common/twl-launch-ipc.h"
+#include "../../common/twl-native-boot.h"
 
 #define TMP_DATA 0x02300000
 
@@ -275,11 +278,11 @@ int runSRLbinary(int srlType)
 	return 0;
 }
 
-void runNativeRetail(uint32_t slot, uint32_t size, uint32_t headerHash)
+static void stage_native_loader(uint32_t slot, uint32_t size, uint32_t headerHash, unsigned mode)
 {
-    irqDisable(IRQ_ALL);
     VRAM_D_CR = VRAM_ENABLE | VRAM_D_LCD;
     vramcpy(LCDC_BANK_D, load_bin, load_bin_size);
+    writeAddr((data_t *)LCDC_BANK_D, DSIMODE_OFFSET, mode);
     writeAddr((data_t *)LCDC_BANK_D, 36, slot);
     writeAddr((data_t *)LCDC_BANK_D, 40, size);
     writeAddr((data_t *)LCDC_BANK_D, 44, headerHash);
@@ -288,8 +291,49 @@ void runNativeRetail(uint32_t slot, uint32_t size, uint32_t headerHash)
     *(vu32 *)0x02FFFFFC = 0;
     *(vu32 *)0x02FFFE04 = 0xE59FF018;
     *(vu32 *)0x02FFFE24 = 0x02FFFE04;
-    resetARM7(0x06020000);
+}
+
+void runNativeRetail(uint32_t slot, uint32_t size, uint32_t headerHash)
+{
+    irqDisable(IRQ_ALL);
+    stage_native_loader(slot, size, headerHash, false);
+    resetARM7(XULU_TWL_LOADER_ENTRY);
     swiSoftReset();
+}
+
+extern void xulu_twl_enter_passme(void) __attribute__((noreturn));
+
+void runNativeTwlRetail(uint32_t slot, uint32_t size, uint32_t headerHash, bool enhanced)
+{
+    volatile struct xulu_twl_layout_mailbox *mailbox = XULU_TWL_LAYOUT;
+    const u8 saved_vram = VRAM_D_CR;
+    const u16 saved_exmem = REG_EXMEMCNT;
+    stage_native_loader(slot, size, headerHash,
+                        enhanced ? XULU_NATIVE_DSI : XULU_NATIVE_DS_FROM_DSI);
+    mailbox->mbk[0] = readAddr((data_t *)load_bin, 0);
+    mailbox->ready = 0;
+    mailbox->request = XULU_TWL_HANDOFF_PREPARE;
+    DC_FlushAll();
+    for (unsigned frame = 0; frame < 60; ++frame) {
+        swiWaitForVBlank();
+        DC_InvalidateRange((const void *)mailbox, sizeof(*mailbox));
+        if (mailbox->ready == XULU_TWL_HANDOFF_READY) {
+            swiWaitForVBlank();
+            irqDisable(IRQ_ALL);
+            mailbox->request = XULU_TWL_HANDOFF_RELEASE;
+            DC_FlushRange((const void *)mailbox, sizeof(*mailbox));
+            xulu_twl_enter_passme();
+        }
+        if (mailbox->ready == XULU_TWL_HANDOFF_BAD_VRAM) {
+            puts("ARM7 could not start the loader.");
+            break;
+        }
+    }
+    if (!mailbox->ready) puts("ARM7 handoff reply timed out.");
+    mailbox->request = 0;
+    DC_FlushRange((const void *)mailbox, sizeof(*mailbox));
+    VRAM_D_CR = saved_vram;
+    REG_EXMEMCNT = saved_exmem;
 }
 
 static eRunNdsRetCode runNds (const void* loader, u32 loaderSize, u32 cluster, bool initDisc, bool dldiPatchNds, int argc, const char** argv, u32 b7Slot) {

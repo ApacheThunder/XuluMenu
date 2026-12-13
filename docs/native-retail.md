@@ -7,15 +7,29 @@ verified table on ARM9. The ARM7 loader reloads the table from physical NAND
 and reads the header and executables through it. The running game uses B7 at
 the same `0xB11802FE` timing used by stock XMenu.
 
+## Launching from DSi mode
+
+Run `make dsi` to build `xulumenu.dsi`, then start it from Unlaunch on
+the DSi SD card with the N-Card inserted. Select a DS or DSi-enhanced
+game on the N-Card and press **A**. Saves use the stock SRAM window and
+write back to the N-Card on the next launch.
+
+The DSi build needs a DSi-mode entry and a compatible memory-bank
+layout for DSi-enhanced games. The installed uDisk build still starts
+through the cart's DS boot path. DSi-exclusive games and DSiWare are
+outside this launch path.
+
 ## NAND map publication
 
 Stock tries eight 128 KiB slots in the 1 MiB window at
 `0x300000–0x3FFFFF`. It compares the 2 KiB page-rounded table first, then
 erases and writes on mismatch and verifies the new contents. On 256 KiB
 NAND an erase covers two adjacent slots. XuluMenu does not wipe the
-window. It validates capacity and separation from the FTL, checks the
-factory bad-block mark before erase, and uses explicit `FF` spare data
-instead of the stock routine's stack-dependent spare bytes.
+window. It validates capacity and separation from the FTL. If a marker
+byte is set, the launcher only reclaims a block whose entire contents
+match stock map slots or erased pages. A lone marker byte still prevents
+erase. After reclaiming a block, it verifies the entire erase and writes
+the replacement with explicit `FF` spare data.
 
 ## Verification
 
@@ -31,6 +45,9 @@ and local reference ROMs. The ROMs are only read.
 ```sh
 sh tests/run-host-tests.sh
 python3 tests/boot-routing.py arm9/xulumenu.elf xulumenu.nds
+python3 tests/boot-routing.py arm9/xulumenu-twl.elf xulumenu.dsi
+python3 tests/twl-packaging.py xulumenu.dsi arm9/xulumenu-twl.elf arm7/xulumenu.elf
+python3 tests/native-twl-handoff.py bootloader/load.elf data/load.bin enhanced-game.nds
 python3 tests/native-browser-init.py arm9/xulumenu.elf xulumenu.nds
 python3 tests/native-save-stripe.py arm9/xulumenu.elf xulumenu.nds
 python3 tests/recovery-payloads.py arm9/xulumenu.elf xulumenu.nds

@@ -36,5 +36,6 @@ enum XuluNdsKind xuluNdsKind(const char *path)
     if (swiCRC16(0xffff, header + 0xc0, 0x9c) != 0xcf56 ||
         swiCRC16(0xffff, header, 0x15e) != (header[0x15e] | header[0x15f] << 8))
         return XULU_NDS_HOMEBREW;
-    return header[0x12] == 3 ? XULU_NDS_TWL_ONLY : XULU_NDS_RETAIL;
+    if (header[0x12] == 3) return XULU_NDS_TWL_ONLY;
+    return header[0x12] == 2 ? XULU_NDS_TWL_ENHANCED : XULU_NDS_RETAIL;
 }

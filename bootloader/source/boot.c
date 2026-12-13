@@ -48,6 +48,7 @@ Helpful information:
 #include "sdmmc.h"
 #include "nds/card.h"
 #include "retail_boot.h"
+#include "../../common/twl-native-boot.h"
 #include "../../arm9/nrio-driver/card/nand_ecc.h"
 
 void arm7clearRAM();
@@ -220,7 +221,13 @@ Written by Darkain.
 Modified by Chishm:
  * Added STMIA clear mem loop
 --------------------------------------------------------------------------*/
-void resetMemory_ARM7 (void)
+static void clear_words(u32 begin, u32 end)
+{
+    for (volatile u32 *word = (volatile u32 *)begin; word < (volatile u32 *)end; ++word)
+        *word = 0;
+}
+
+void resetMemory_ARM7(bool twl)
 {
 	int i;
 	u8 settings1, settings2;
@@ -246,13 +253,19 @@ void resetMemory_ARM7 (void)
 		TIMER_DATA(i) = 0;
 	}
 
-	arm7clearRAM();
+    if (twl) {
+        // Keep TWLCFG, the staged binaries and the high boot headers.
+        clear_words(XULU_TWL_RAM_BEGIN, XULU_TWL_STAGE_BASE);
+        clear_words(XULU_TWL_STAGE_END, XULU_TWL_RAM_END);
+        clear_words(0x037f8000, 0x03810000);
+    } else arm7clearRAM();
 
 	REG_IE = 0;
 	REG_IF = ~0;
 	(*(vu32*)(0x04000000-4)) = 0;  //IRQ_HANDLER ARM7 version
 	(*(vu32*)(0x04000000-8)) = ~0; //VBLANK_INTR_WAIT_FLAGS, ARM7 version
 	REG_POWERCNT = 1;  //turn off power to stuff
+    if (twl) return;
 
 	// Get settings location
 	boot_readFirmware((u32)0x00020, (u8*)&settingsOffset, 0x2);
@@ -506,6 +519,70 @@ static unsigned load_native_retail(void)
     header[0x60 / 4] = XULU_B7_TIMING;
     for (unsigned i = 0; i < XULU_BOOT_HEADER_BYTES / 4; ++i)
         ((vu32 *)NDS_HEAD)[i] = header[i];
+    if (dsiMode == XULU_NATIVE_DS_FROM_DSI) {
+        // NTR software also consults the original 4 MiB boot-info
+        // mirror, which is a separate address in DSi mode.
+        copyLoop((u32 *)0x027ff800, (const u32 *)0x02fff800, 0x54);
+        copyLoop((u32 *)0x027ffc00, (const u32 *)0x02fffc00, 0x100);
+        copyLoop((u32 *)0x027ffe00, header, XULU_BOOT_HEADER_BYTES);
+        *(vu32 *)0x027ffe24 = images[0].entry;
+    }
+    return 0;
+}
+
+// Verify the prepared DSi stage and fetch a late ROM sector through the
+// selected B7 map on ARM7 before either CPU enters the game.
+static unsigned load_native_twl(void)
+{
+    const struct xulu_twl_staging *stage = (const struct xulu_twl_staging *)XULU_TWL_STAGE_BASE;
+    struct xulu_twl_segment images[4];
+    if (stage->magic != XULU_TWL_NATIVE_MAGIC || stage->size != retailSize ||
+        xulu_twl_checksum(stage->header, 0x160) != retailHeaderHash ||
+        !xulu_twl_layout(stage, images) || stage->sample_offset < 0x8000 ||
+        stage->sample_offset != (images[2].offset & ~511u) ||
+        stage->sample_offset > stage->size - 512)
+        return 0x12;
+
+    if (retailSlot < 0x300000 || retailSlot >= 0x400000 || (retailSlot & 0x1ffff))
+        return 0x11;
+    u32 reply;
+    const u8 open[8] = {0, 0, 0, 0, 0, 0xb4, 0x0f, 0xc1};
+    if (!retail_card_transfer(open, 0xaf000000, &reply, 1)) return 0x11;
+    const u32 offset = stage->sample_offset;
+    const u8 read[8] = {0, 0, 0, offset, offset >> 8, offset >> 16, offset >> 24, 0xb7};
+    u32 sample[128];
+    if (!retail_card_transfer(read, XULU_B7_TIMING, sample, 128)) return 0x11;
+    const u8 *raw = (const u8 *)sample;
+    for (unsigned i = 0; i < sizeof(stage->raw_sample); ++i)
+        if (raw[i] != stage->raw_sample[i]) return 0x11;
+
+    for (unsigned i = 0; i < 4; ++i)
+        if (xulu_twl_checksum((const u8 *)images[i].staging, images[i].length) != stage->hashes[i])
+            return 0x13;
+
+    for (unsigned i = 0; i < 4; ++i) {
+        const struct xulu_twl_segment *image = &images[i];
+        const u32 full_words = image->length & ~3u;
+        if (full_words) copyLoop((u32 *)image->target, (const u32 *)image->staging, full_words);
+        for (u32 byte = full_words; byte < image->length; ++byte)
+            ((u8 *)image->target)[byte] = ((const u8 *)image->staging)[byte];
+    }
+
+    copyLoop((u32 *)TWL_HEAD, (const u32 *)stage->header, sizeof(stage->header));
+    copyLoop((u32 *)NDS_HEAD, (const u32 *)stage->header, XULU_BOOT_HEADER_BYTES);
+    copyLoop((u32 *)0x02fffa80, (const u32 *)stage->header, 0x160);
+    *(vu32 *)(TWL_HEAD + 0x60) = XULU_B7_TIMING;
+    *(vu32 *)(NDS_HEAD + 0x60) = XULU_B7_TIMING;
+    *(vu32 *)(0x02fffa80 + 0x60) = XULU_B7_TIMING;
+    *(vu32 *)(NDS_HEAD + 0x24) = 0;
+    *(vu32 *)0x02fff800 = *(vu32 *)0x02fff804 = 0xfc2;
+    *(vu32 *)0x02fffc00 = *(vu32 *)0x02fffc04 = 0xfc2;
+    *(vu16 *)0x02fff808 = *(vu16 *)0x02fffc08 = stage->header[0x15e] | stage->header[0x15f] << 8;
+    *(vu16 *)0x02fff80a = *(vu16 *)0x02fffc0a = stage->header[0x6c] | stage->header[0x6d] << 8;
+    *(vu16 *)0x02fff850 = *(vu16 *)0x02fffc10 = 0x5835;
+    *(vu16 *)0x02fffc40 = 1; // Boot indicator: Slot-1.
+    TEMP_ARM9_START_ADDRESS = images[0].entry;
+    clear_words(XULU_TWL_STAGE_BASE, XULU_TWL_STAGE_END);
     return 0;
 }
 
@@ -571,6 +648,8 @@ bool sdmmc_readsectors(u32 sector_no, u32 numsectors, void *out) {
 #endif
 void mpu_reset();
 void mpu_reset_end();
+void startTwl_ARM9(void);
+void startTwl_ARM9_end(void);
 
 int main (void) {
 #ifdef NO_DLDI
@@ -592,6 +671,20 @@ int main (void) {
 		if (fileCluster == CLUSTER_FREE)return -1;
 	}
 
+    if (retailSlot && dsiMode) {
+        resetMemory_ARM7(true);
+        copyLoop((u32 *)TEMP_MEM, (const u32 *)startTwl_ARM9,
+                 (uintptr_t)startTwl_ARM9_end - (uintptr_t)startTwl_ARM9);
+        ARM9_START_FLAG = 0xff;
+        *(vu32 *)0x02FFFE24 = TEMP_MEM;
+        while (ARM9_START_FLAG != 0);
+        const unsigned error = dsiMode == XULU_NATIVE_DS_FROM_DSI
+                             ? load_native_retail() : load_native_twl();
+        if (!error) startBinary_ARM7();
+        ARM9_START_FLAG = error;
+        for (;;);
+    }
+
 	// ARM9 clears its memory part 2
 	// copy ARM9 function to RAM, and make the ARM9 jump to it
 	copyLoop((void*)TEMP_MEM, (void*)resetMemory2_ARM9, resetMemory2_ARM9_size);
@@ -607,7 +700,7 @@ int main (void) {
 	while ((*(vu32*)0x02FFFE24) == (u32)TEMP_MEM);
 
 	// Get ARM7 to clear RAM
-	resetMemory_ARM7();
+	resetMemory_ARM7(false);
 
 	// ARM9 enters a wait loop
 	// copy ARM9 function to RAM, and make the ARM9 jump to it

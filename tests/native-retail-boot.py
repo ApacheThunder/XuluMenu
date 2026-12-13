@@ -19,12 +19,16 @@ SLOT = 0x300000
 TIMING = 0xB11802FE
 
 
-def run(code, addresses, rom, ecc, wrong_header=False, stock=None):
+def run(code, addresses, rom, ecc, wrong_header=False, stock=None, from_dsi=False):
     u = Uc(UC_ARCH_ARM, UC_MODE_ARM)
     for start, length in ((BASE, 0x20000), (0x02000000, 0x400000),
-                          (0x02FF0000, 0x10000), (IO, 0x1000), (0x04100000, 0x1000)):
+                          (0x027FF000, 0x1000), (0x02FF0000, 0x10000),
+                          (0x037F8000, 0x18000), (IO, 0x1000), (0x04100000, 0x1000)):
         u.mem_map(start, length)
     u.mem_write(BASE, code)
+    if from_dsi:
+        u.mem_write(addresses["dsiMode"], struct.pack("<I", 2))
+        u.mem_write(0x02fffc80, b"TWL settings")
     h = 2166136261
     for b in rom[:0x160]:
         h = (h ^ b) * 16777619 & 0xffffffff
@@ -124,7 +128,6 @@ def run(code, addresses, rom, ecc, wrong_header=False, stock=None):
         # frame and timing value with the compiled loader's first operation.
         off, _, address, size = struct.unpack_from("<4I", stock, 0x30)
         assert address == 0x037f8000
-        u.mem_map(address, 0x10000)
         u.mem_map(0x02780000, 0x10000)
         u.mem_write(address, stock[off:off + size])
         u.reg_write(UC_ARM_REG_R0, SLOT)
@@ -160,7 +163,14 @@ def run(code, addresses, rom, ecc, wrong_header=False, stock=None):
     struct.pack_into("<I", expected, 0x60, TIMING)
     assert u.mem_read(0x02fffe00, len(expected)) == expected
     assert u.mem_read(0x02fffc40, 2) == b"\x01\x00"
-    print(f"ARM7 loaded both game binaries and prepared the live header ({len(commands)} bus commands).")
+    if from_dsi:
+        struct.pack_into("<I", expected, 0x24, struct.unpack_from("<I", rom, 0x24)[0])
+        assert u.mem_read(0x027ffe00, len(expected)) == expected
+        assert u.mem_read(0x027ffc40, 2) == b"\x01\x00"
+        assert u.mem_read(0x027ffc80, 12) == b"TWL settings"
+        assert u.mem_read(0x027ff800, 0x54) == u.mem_read(0x02fff800, 0x54)
+    mode = "DSi-hosted DS" if from_dsi else "DS"
+    print(f"{mode} ARM7 loaded both binaries and set up the boot header ({len(commands)} bus commands).")
 
 
 if __name__ == "__main__":
@@ -185,4 +195,6 @@ if __name__ == "__main__":
         ecc = ctypes.CDLL(str(lib)).fixture_sector_ecc
         run(code, symbols, rom, ecc, stock=stock)
         run(code, symbols, rom, ecc, wrong_header=True)
+        run(code, symbols, rom, ecc, from_dsi=True)
+        run(code, symbols, rom, ecc, wrong_header=True, from_dsi=True)
     print("A mismatched physical header stopped before either executable was loaded.")

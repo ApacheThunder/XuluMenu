@@ -8,7 +8,37 @@
 
 #include <nds.h>
 
-void VblankHandler(void) {
+#include "../../common/twl-launch-ipc.h"
+
+static void VblankHandler(void) {}
+
+static void report_twl_layout(void)
+{
+    if (XULU_TWL_LAYOUT->request != XULU_TWL_LAYOUT_REQUEST ||
+        XULU_TWL_LAYOUT->ready == XULU_TWL_LAYOUT_READY) return;
+    XULU_TWL_LAYOUT->mbk[0] = REG_MBK6;
+    XULU_TWL_LAYOUT->mbk[1] = REG_MBK7;
+    XULU_TWL_LAYOUT->mbk[2] = REG_MBK8;
+    XULU_TWL_LAYOUT->scfg_ext = REG_SCFG_EXT;
+    XULU_TWL_LAYOUT->dsi_mode = isDSiMode();
+    XULU_TWL_LAYOUT->ready = XULU_TWL_LAYOUT_READY;
+}
+
+static void service_twl_handoff(void)
+{
+    const u32 request = XULU_TWL_LAYOUT->request;
+    if (request == XULU_TWL_HANDOFF_PREPARE) {
+        if (!XULU_TWL_LAYOUT->ready) {
+            const u32 entry = *(const vu32 *)XULU_TWL_LOADER_ENTRY;
+            XULU_TWL_LAYOUT->mbk[1] = entry;
+            XULU_TWL_LAYOUT->ready = entry == XULU_TWL_LAYOUT->mbk[0]
+                ? XULU_TWL_HANDOFF_READY : XULU_TWL_HANDOFF_BAD_VRAM;
+        }
+    } else if (request == XULU_TWL_HANDOFF_RELEASE &&
+               XULU_TWL_LAYOUT->ready == XULU_TWL_HANDOFF_READY) {
+        REG_IME = 0;
+        ((void (*)(void))XULU_TWL_LOADER_ENTRY)();
+    }
 }
 
 int main(void) {
@@ -22,6 +52,8 @@ int main(void) {
 
 	while(1) {
 		swiWaitForVBlank();
+		report_twl_layout();
+		service_twl_handoff();
 
 		if(fifoCheckValue32(FIFO_USER_01)) {
 			fifoGetValue32(FIFO_USER_01);

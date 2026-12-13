@@ -56,3 +56,6 @@ desktop.ini
 
 # Python bytecode
 __pycache__/
+
+/xulumenu.dsi
+/arm9/build-twl/

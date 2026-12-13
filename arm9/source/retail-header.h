@@ -7,6 +7,7 @@ extern "C" {
 enum XuluNdsKind {
     XULU_NDS_HOMEBREW,
     XULU_NDS_RETAIL,
+    XULU_NDS_TWL_ENHANCED,
     XULU_NDS_TWL_ONLY
 };
 

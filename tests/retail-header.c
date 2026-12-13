@@ -45,7 +45,7 @@ int main(int argc, char **argv)
     assert(i < 65536);
     assert(classify(header) == XULU_NDS_RETAIL);
     header[0x12] = 2;
-    assert(classify(header) == XULU_NDS_RETAIL);
+    assert(classify(header) == XULU_NDS_TWL_ENHANCED);
     header[0x12] = 3;
     assert(classify(header) == XULU_NDS_TWL_ONLY);
     memcpy(header, "GODMODE9N", 9);

@@ -34,6 +34,14 @@ def replay(image, sym, expected, keys=0, usb=False, fat=True, dsi=False, files=(
             result = 0
         elif pc == sym["keysHeld"]:
             result = keys
+        elif pc == sym["keysDown"]:
+            assert not dsi, "DSi startup should enter the browser without waiting for A"
+            result = A
+        elif pc in (sym["_Z7InitGUIv"], sym["puts"], sym["swiWaitForVBlank"]):
+            result = 0
+        elif pc == sym["xulu_mount_twl_cart"]:
+            events.append("DSi mount")
+            result = 1
         elif pc == sym["nrio_usb_detect"]:
             emu.mem_write(r0, struct.pack("<3H", 12 if usb else 0, 0, 0))
             events.append("USB probe")
@@ -87,5 +95,5 @@ if __name__ == "__main__":
     replay(image, sym, ["payload 1"], keys=L | R | A | B | UP, fat=False)
     replay(image, sym, ["USB probe", "payload 2"], usb=True)
     replay(image, sym, normal + ["payload 0"], keys=SELECT, usb=True)
-    replay(image, sym, ["USB probe", "mount", "payload 0"], dsi=True)
+    replay(image, sym, ["DSi mount", "browser"], dsi=True)
     print("Boot browser, overrides, USB, safe mode, and no-filesystem recovery passed.")

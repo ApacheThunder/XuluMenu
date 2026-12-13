@@ -12,7 +12,7 @@ RECOVERY_BIN := $(addprefix data/recovery_,$(addsuffix .bin,udisk stage2 nriousb
 
 include $(DEVKITARM)/ds_rules
 
-.PHONY: data bootloader udiskloader clean
+.PHONY: data bootloader udiskloader clean dsi
 
 #---------------------------------------------------------------------------------
 # main targets
@@ -33,6 +33,15 @@ $(TARGET).nds : arm7/$(TARGET).elf arm9/$(TARGET).elf
 	-h 0x200 -t nrio-banner.bin
 	@dlditool nrio.dldi $@
 
+# The DSi build uses a standard ARM9 entry and includes both TWL segments.
+dsi: xulumenu.dsi
+
+xulumenu.dsi: arm7/$(TARGET).elf arm9/xulumenu-twl.elf nrio.dldi nrio-banner.bin Makefile
+	@ndstool -c $@ -7 arm7/$(TARGET).elf -9 arm9/xulumenu-twl.elf \
+		-t nrio-banner.bin -g XUTW 01 XULUMENU \
+		-u 00030004 -z 80040000 -a 00000138 -p 0001
+	@dlditool nrio.dldi $@
+
 data:
 	@mkdir -p data
 
@@ -46,18 +55,22 @@ udiskloader: data
 	$(MAKE) -C udiskloader LOADBIN=$(TOPDIR)/data/udiskloader.bin
 
 #---------------------------------------------------------------------------------
-arm7/$(TARGET).elf:
+arm7/$(TARGET).elf: arm7/Makefile $(wildcard arm7/source/* arm7/include/* common/*.h)
 	$(MAKE) -C arm7
 
 #---------------------------------------------------------------------------------
 arm9/$(TARGET).elf: bootloader udiskloader $(RECOVERY_BIN)
 	$(MAKE) -C arm9
 
+arm9/xulumenu-twl.elf: bootloader udiskloader $(RECOVERY_BIN)
+	$(MAKE) -C arm9 TARGET=xulumenu-twl BUILD=build-twl TWL_BUILD=1
+
 #---------------------------------------------------------------------------------
 clean:
 	$(MAKE) -C arm9 clean
+	$(MAKE) -C arm9 TARGET=xulumenu-twl BUILD=build-twl TWL_BUILD=1 clean
 	$(MAKE) -C arm7 clean
 	$(MAKE) -C bootloader clean
 	$(MAKE) -C udiskloader clean
 	rm -rf data
-	rm -f $(TARGET).nds
+	rm -f $(TARGET).nds xulumenu.dsi

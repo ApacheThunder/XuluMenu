@@ -30,7 +30,10 @@ CFLAGS   := -g -Wall -Os \
             $(ARCH) $(INCLUDE) -DARM9 -D_NO_BOOTSTUB_
 CXXFLAGS := $(CFLAGS) -fno-rtti -fno-exceptions
 ASFLAGS  := -g $(ARCH)
-LDFLAGS   = -specs=ds_arm9.specs -g $(ARCH) -Wl,--defsym,__secure_area__=0 -Wl,--section-start,.crt0=0x02000000,-Map,$(notdir $*.map)
+LDFLAGS   = -specs=ds_arm9.specs -g $(ARCH) -Wl,-Map,$(notdir $*.map)
+ifneq ($(TWL_BUILD),1)
+LDFLAGS  += -Wl,--defsym,__secure_area__=0 -Wl,--section-start,.crt0=0x02000000
+endif
 
 #---------------------------------------------------------------------------------
 # any extra libraries we wish to link with the project

@@ -37,6 +37,7 @@
 #include "nrio_detect.h"
 #include "nds_loader_arm9.h"
 #include "retail-header.h"
+#include "twl-launch.h"
 #include "native/launch.h"
 
 using namespace std;
@@ -78,10 +79,25 @@ static bool ConfirmTwlFallback() {
 
 int FileBrowser() {
 	InitGUI();
-	const vector<string> extensionList = argsGetExtensionList();
+	const bool dsiMode = isDSiMode();
+	const vector<string> extensionList = dsiMode
+		? vector<string>{".nds", ".srl", ".dsi", ".app"} : argsGetExtensionList();
 	string selected;
 	while(1) {
 		string filename = browseForFile(extensionList, selected);
+		if (dsiMode) {
+			consoleClear();
+			const XuluNdsKind kind = xuluNdsKind(filename.c_str());
+			if (kind == XULU_NDS_TWL_ONLY)
+				puts("DSi-exclusive games are unsupported.");
+			else
+				xulu_launch_twl(filename.c_str(), kind != XULU_NDS_RETAIL);
+			puts("\nA or B Back");
+			do { swiWaitForVBlank(); scanKeys(); } while (keysHeld() & (KEY_A | KEY_B));
+			do { swiWaitForVBlank(); scanKeys(); } while (!(keysDown() & (KEY_A | KEY_B)));
+			do { swiWaitForVBlank(); scanKeys(); } while (keysHeld() & (KEY_A | KEY_B));
+			continue;
+		}
 		// Construct a command line
 		vector<string> argarray;
 		if (!argsFillArray(filename, argarray)) {
@@ -89,7 +105,7 @@ int FileBrowser() {
 			continue;
 		}
 		const XuluNdsKind kind = xuluNdsKind(argarray[0].c_str());
-		if (kind == XULU_NDS_RETAIL) {
+		if (kind == XULU_NDS_RETAIL || kind == XULU_NDS_TWL_ENHANCED) {
 			consoleClear();
 			xulu_launch_native_game(argarray[0].c_str());
 		} else if (kind != XULU_NDS_TWL_ONLY || ConfirmTwlFallback()) {
@@ -131,6 +147,13 @@ int RecoveryPrompt(void) {
 }
 
 int main(void) {
+	// The DSi entry mounts the N-Card directly through the linked driver.
+	if (isDSiMode()) {
+		if (xulu_mount_twl_cart()) return FileBrowser();
+		InitGUI();
+		puts("N-Card mount failed.\nPower off to exit.");
+		for (;;) swiWaitForVBlank();
+	}
 	// Keep the recovery and Slot-2 paths ahead of the filesystem.
 	scanKeys();
 	u32 KeysHeld = keysHeld();
@@ -144,8 +167,7 @@ int main(void) {
 		return runSRLbinary(2); // New open source version of uDisk with better performance/Linux compatiblity. Courtasy of asiekierka
 	}
 	// Retail uses the same cart setup commands as stock uDisk.
-	if (!isDSiMode())
-		(void)xulu_stock_browser_init();
+	(void)xulu_stock_browser_init();
 	if (!fatInitDefault()) return RecoveryPrompt();
 	if (!(KeysHeld & KEY_B)) {
 		if (access("/boot.nds", F_OK) == 0) return runNdsFile("/boot.nds", 0, NULL);
