@@ -48,6 +48,7 @@ Helpful information:
 #include "sdmmc.h"
 #include "nds/card.h"
 #include "retail_boot.h"
+#include "dsi-nds-peripherals.h"
 #include "../../common/twl-native-boot.h"
 #include "../../arm9/nrio-driver/card/nand_ecc.h"
 
@@ -680,7 +681,10 @@ int main (void) {
         while (ARM9_START_FLAG != 0);
         const unsigned error = dsiMode == XULU_NATIVE_DS_FROM_DSI
                              ? load_native_retail() : load_native_twl();
-        if (!error) startBinary_ARM7();
+        if (!error) {
+            if (dsiMode == XULU_NATIVE_DS_FROM_DSI) prepare_dsi_nds_peripherals();
+            startBinary_ARM7();
+        }
         ARM9_START_FLAG = error;
         for (;;);
     }
