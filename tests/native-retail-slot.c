@@ -66,6 +66,15 @@ static enum xulu_slot_result publish(uint32_t slot, const uint32_t *map, uint32_
     return xulu_publish_stock_slot(&io, slot, card.erase_bytes, 0x1000000, 0x80000000, map, n);
 }
 
+static void stock_map(const uint32_t *map, unsigned count)
+{
+    const unsigned pages = (count + WORDS - 1) / WORDS;
+    memset(card.data, 0, pages * 2048);
+    memcpy(card.data, map, count * sizeof(*map));
+    memset(card.spare, 0, pages * 64);
+    card.spare[0][0] = 4;
+}
+
 int main(void)
 {
     static uint32_t map[1562];
@@ -91,6 +100,26 @@ int main(void)
         assert(card.last_erase == BASE + size && card.erases == 1);
 
         start(size);
+        stock_map(map, 1562);
+        assert(publish(BASE, map, 1562) == XULU_SLOT_OK && !card.erases);
+        card.data[0][0] = map[1561] + 0x4000;
+        assert(publish(BASE, map, 1562) == XULU_SLOT_OK);
+        assert(card.erases == 1 && card.writes == 4);
+        assert(card.spare[0][0] == UINT32_MAX);
+
+        start(size);
+        stock_map(map, 1562);
+        memset(card.spare[0], 0xff, sizeof(card.spare[0]));
+        card.spare[0][0] = 0xffffff00;
+        card.data[0][0] = map[1561] + 0x4000;
+        assert(publish(BASE, map, 1562) == XULU_SLOT_BAD_BLOCK && !card.erases);
+
+        start(size);
+        stock_map(map, 1562);
+        card.data[1][4] = 0xdeadbeef;
+        assert(publish(BASE, map, 1562) == XULU_SLOT_UNKNOWN_CONTENT && !card.erases);
+
+        start(size);
         card.partial_erase = true;
         assert(publish(BASE, map, 1562) == XULU_SLOT_ERASE_NOT_BLANK && !card.writes);
         start(size);
@@ -98,6 +127,10 @@ int main(void)
         assert(publish(BASE, map, 1562) == XULU_SLOT_VERIFY_MISMATCH);
         assert(card.erases == 1 && card.writes == 4);
     }
+    start(0x40000);
+    stock_map(map, 1562);
+    card.data[64][0] = 0xdeadbeef;
+    assert(publish(BASE, map, 1561) == XULU_SLOT_UNKNOWN_CONTENT && !card.erases);
     start(0x40000);
     assert(publish(BASE + 0x20000, map, 1562) == XULU_SLOT_OK);
     assert(card.last_erase == BASE + 0x20000 && card.erases == 1);
