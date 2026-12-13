@@ -37,6 +37,7 @@ Helpful information:
 #include <nds/dma.h>
 #include <nds/system.h>
 #include <nds/interrupts.h>
+#include <nds/ipc.h>
 #include <nds/timers.h>
 #include <nds/memory.h>
 #include <nds/arm7/audio.h>
@@ -673,6 +674,7 @@ bool sdmmc_readsectors(u32 sector_no, u32 numsectors, void *out) {
 #endif
 void mpu_reset();
 void mpu_reset_end();
+void startDsFromTwl_ARM9(void);
 void startTwl_ARM9(void);
 void startTwl_ARM9_end(void);
 
@@ -699,12 +701,13 @@ int main (void) {
     if (retailSlot && dsiMode) {
         const bool ds_from_dsi = dsiMode == XULU_NATIVE_DS_FROM_DSI;
         const u32 stub = ds_from_dsi ? DS_TEMP_MEM : TEMP_MEM;
+        const u32 *code = ds_from_dsi ? (const u32 *)startDsFromTwl_ARM9 : (const u32 *)startTwl_ARM9;
         resetMemory_ARM7(true);
-        copyLoop((u32 *)stub, (const u32 *)startTwl_ARM9,
-                 (uintptr_t)startTwl_ARM9_end - (uintptr_t)startTwl_ARM9);
+        copyLoop((u32 *)stub, code, (uintptr_t)startTwl_ARM9_end - (uintptr_t)code);
         ARM9_START_FLAG = 0xff;
         *(vu32 *)0x02FFFE24 = stub;
         while (ARM9_START_FLAG != 0);
+        if (ds_from_dsi) clear_words(0x037f8000, 0x03800000);
         const unsigned error = load_native_twl();
         if (!error) {
             if (ds_from_dsi) {
@@ -715,6 +718,16 @@ int main (void) {
                 DS_START_FLAG = 0xff;
                 ARM9_START_FLAG = DS_RAM_REQUEST;
                 while (DS_START_FLAG != 0);
+
+                REG_IPC_SYNC = 0;
+                REG_IPC_FIFO_CR = IPC_FIFO_ENABLE | IPC_FIFO_SEND_CLEAR;
+                REG_IPC_FIFO_CR = 0;
+                REG_AUXIE = 0;
+                REG_AUXIF = ~0;
+
+                // Both CPUs are outside BIOS with interrupts disabled.
+                // Select the DS BIOS only when the DSi host allows it.
+                if (REG_SCFG_EXT & BIT(31)) REG_SCFG_ROM |= BIT(1) | BIT(9);
             }
             startBinary_ARM7();
         }

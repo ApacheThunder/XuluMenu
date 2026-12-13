@@ -1,7 +1,20 @@
     .arm
     .text
     .balign 4
-    .global startTwl_ARM9, startTwl_ARM9_end
+    .global startDsFromTwl_ARM9, startTwl_ARM9, startTwl_ARM9_end
+startDsFromTwl_ARM9:
+    // Drain the menu's outgoing IPC and give ARM7 its legacy shared WRAM
+    // before it copies DS executables that may load into that region.
+    ldr     r2, =0x04000180
+    mov     r0, #0
+    strh    r0, [r2]
+    ldr     r1, =0x8008
+    strh    r1, [r2, #4]
+    strh    r0, [r2, #4]
+    ldr     r2, =0x04000247
+    mov     r1, #3
+    strb    r1, [r2]
+
 startTwl_ARM9:
     // The menu flushed its staged images. Use uncached boot RAM while
     // ARM7 replaces the binaries, without installing the NTR MPU layout.

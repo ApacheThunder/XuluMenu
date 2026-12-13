@@ -320,6 +320,7 @@ void runNativeTwlRetail(uint32_t slot, uint32_t size, uint32_t headerHash, bool 
         if (mailbox->ready == XULU_TWL_HANDOFF_READY) {
             swiWaitForVBlank();
             irqDisable(IRQ_ALL);
+            if (!enhanced && (REG_SCFG_EXT & BIT(31))) setCpuClock(false);
             mailbox->request = XULU_TWL_HANDOFF_RELEASE;
             DC_FlushRange((const void *)mailbox, sizeof(*mailbox));
             xulu_twl_enter_passme();

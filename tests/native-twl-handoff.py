@@ -148,7 +148,7 @@ def replay_ds_mirror(loader, sym, scfg):
     for base, size in ((0x02000000, 0x400000), (0x02fff000, 0x1000), (IO, 0x5000)):
         u.mem_map(base, size)
 
-    offset = sym["startTwl_ARM9"] - VRAM
+    offset = sym["startDsFromTwl_ARM9"] - VRAM
     end = sym["startTwl_ARM9_end"] - VRAM
     u.mem_write(stub, loader[offset:end])
     u.mem_write(scfg_ext, struct.pack("<I", scfg))
@@ -165,6 +165,9 @@ def replay_ds_mirror(loader, sym, scfg):
     u.emu_start(stub, entry, count=10000)
     assert u.reg_read(UC_ARM_REG_PC) == entry
     assert signals == [old_flag, ds_flag]
+    assert u.mem_read(0x04000247, 1) == b"\x03"
+    assert u.mem_read(0x04000180, 2) == b"\0\0"
+    assert u.mem_read(0x04000184, 2) == b"\0\0"
     expected = scfg & ~0xc000 if scfg & 0x80000000 else scfg
     assert u.mem_read(scfg_ext, 4) == struct.pack("<I", expected)
 
