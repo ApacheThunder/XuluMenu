@@ -33,8 +33,11 @@
 #include "iconTitle.h"
 
 #define SCREEN_COLS 32
-#define ENTRIES_PER_SCREEN 22
 #define ENTRIES_START_ROW 2
+constexpr int footerRow = 23;
+constexpr int ENTRIES_PER_SCREEN = footerRow - ENTRIES_START_ROW;
+constexpr char browserHelp[] = "A Open    B Parent";
+constexpr int helpColumn = (SCREEN_COLS - (sizeof(browserHelp) - 1)) / 2;
 #define ENTRY_PAGE_LENGTH 10
 
 using namespace std;
@@ -92,9 +95,7 @@ void showDirectoryContents (const vector<DirEntry>& dirContents, int startRow) {
 	consoleClear();
 	// Print the path
 	if (strlen(path) < SCREEN_COLS) { iprintf ("%s", path); } else { iprintf ("%s", path + strlen(path) - SCREEN_COLS); }
-	// Move to 2nd row
-	iprintf ("\x1b[1;0H");
-	iprintf("A Open    B Parent");
+	iprintf("\x1b[%d;%dH%s", footerRow, helpColumn, browserHelp);
 	if (dirContents.empty()) {
 		iprintf("\x1b[3;0HNo launchable files");
 		return;
