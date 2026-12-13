@@ -385,12 +385,12 @@ void xulu_launch_homebrew(const char *path, int argc, const char **argv)
     }
 }
 
-bool xulu_prepare_retail_save(const char *path, unsigned save_type)
+bool xulu_prepare_retail_save(const char *path, unsigned save_type, bool enhanced)
 {
     const bool was_arm7 = (REG_EXMEMCNT & ARM7_OWNS_CARD) != 0;
     const struct xulu_sram_bus bus = {NULL, save_transfer, save_write_stripe};
     sysSetCardOwner(BUS_OWNER_ARM9);
-    const bool ok = xulu_stage_native_save(path, &bus, save_type);
+    const bool ok = xulu_stage_game_save(path, &bus, save_type, enhanced);
     sysSetCardOwner(was_arm7 ? BUS_OWNER_ARM7 : BUS_OWNER_ARM9);
     return ok;
 }
@@ -409,7 +409,7 @@ void xulu_launch_native_game(const char *path)
         goto prompt;
     }
     bytes = st.st_size;
-    if (!xulu_prepare_retail_save(path, save_type)) goto prompt;
+    if (!xulu_prepare_retail_save(path, save_type, false)) goto prompt;
     stock_slot = prepare_b7_map(path, &st, false);
     if (stock_slot) {
         // Stock selects the verified map and final save mode on ARM9,

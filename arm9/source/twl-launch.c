@@ -142,7 +142,7 @@ bool xulu_finish_twl_save(void)
     return saved;
 }
 
-static bool prepare_twl_save(const char *path, unsigned save_type)
+static bool prepare_twl_save(const char *path, unsigned save_type, bool enhanced)
 {
     char cwd[PATH_MAX];
     if (!getcwd(cwd, sizeof(cwd))) {
@@ -160,7 +160,7 @@ static bool prepare_twl_save(const char *path, unsigned save_type)
         return false;
     }
     save_writes_enabled = true;
-    const bool saved = xulu_prepare_retail_save(absolute, save_type);
+    const bool saved = xulu_prepare_retail_save(absolute, save_type, enhanced);
     save_writes_enabled = false;
 #ifndef XULU_STANDALONE_TWL
     if (!saved) {
@@ -269,7 +269,7 @@ void xulu_launch_twl(const char *path, bool enhanced)
     if (!enhanced) {
         // Keep the stock DS save sequence ahead of bulk ROM reads.
         save_type = xulu_save_type(header + 0x0c);
-        if (!prepare_twl_save(path, save_type)) {
+        if (!prepare_twl_save(path, save_type, enhanced)) {
             puts("Could not prepare game save.");
             return;
         }
@@ -295,7 +295,7 @@ void xulu_launch_twl(const char *path, bool enhanced)
             }
         }
         save_type = xulu_save_type(header + 0x0c);
-        if (!prepare_twl_save(path, save_type)) {
+        if (!prepare_twl_save(path, save_type, enhanced)) {
             puts("Could not prepare game save.");
             return;
         }

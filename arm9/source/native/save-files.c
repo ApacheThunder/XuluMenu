@@ -15,6 +15,7 @@ static const char journal[] = "fat:/dsystem/lastsave.sdb";
 struct save_context {
     const struct xulu_sram_bus *bus;
     char path[XULU_SAVE_PATH_BYTES];
+    const char *seed;
 };
 
 static bool regular_or_missing(const char *path, bool *exists)
@@ -173,34 +174,70 @@ static bool keep_unmatched_save(const struct xulu_sram_bus *bus, uint8_t *first,
     return false;
 }
 
+static bool read_save_prefix(const char *path, void *out, size_t bytes)
+{
+    FILE *file = fopen(path, "rb");
+    if (!file) return false;
+    memset(out, 0xff, bytes);
+    (void)fread(out, 1, bytes, file);
+    // Only the first window is loaded. The disk copy can have a longer tail.
+    bool ok = !ferror(file);
+    return fclose(file) == 0 && ok;
+}
+
+static bool blank_image(const uint8_t *data, size_t bytes)
+{
+    for (size_t i = 0; i < bytes; ++i)
+        if (data[i] != 0xff) return false;
+    return true;
+}
+
+static bool recover_previous(const char *target, bool *exists)
+{
+    if (!regular_or_missing(target, exists)) return false;
+    if (*exists) return true;
+    char old[XULU_SAVE_PATH_BYTES + 24];
+    if (snprintf(old, sizeof(old), "%s.xulu-old", target) >= (int)sizeof(old)) return false;
+    if (!regular_or_missing(old, exists)) return false;
+    return !*exists || rename(old, target) == 0;
+}
+
 static bool load_save(void *p, void *out, size_t bytes)
 {
     const struct save_context *c = p;
     if (bytes != XULU_STOCK_SRAM_BYTES) return false;
     char target[XULU_SAVE_PATH_BYTES + 4];
     snprintf(target, sizeof(target), "fat:%s", c->path);
-    memset(out, 0xff, bytes);
     bool exists;
-    if (!regular_or_missing(target, &exists)) return false;
-    if (!exists) {
-        char old[XULU_SAVE_PATH_BYTES + 24];
-        snprintf(old, sizeof(old), "%s.xulu-old", target);
-        if (!regular_or_missing(old, &exists)) return false;
-        if (exists) {
-            if (rename(old, target)) return false;
-        } else {
-            // Stock stages an erased SRAM image and records ownership.
-            // The save file is created when the game is written back.
-            return true;
-        }
+    if (!recover_previous(target, &exists)) return false;
+    memset(out, 0xff, bytes);
+    if (exists && !read_save_prefix(target, out, bytes)) return false;
+    if (!c->seed) return true;
+
+    // XMenu can accept two identical erased SRAM reads at power-on.
+    // Preserve the last populated DSi window before releasing the card.
+    char backup[XULU_SAVE_PATH_BYTES + 16];
+    snprintf(backup, sizeof(backup), "%s.xulu-bak", target);
+    bool backed_up;
+    if (!recover_previous(backup, &backed_up)) return false;
+    if (blank_image(out, bytes)) {
+        if (backed_up) {
+            struct stat st;
+            if (stat(backup, &st) || st.st_size != XULU_STOCK_SRAM_BYTES ||
+                !read_save_prefix(backup, out, bytes) || blank_image(out, bytes)) return false;
+        } else if (!exists) {
+            // Import the shared save once, after the prior owner's writeback.
+            char source[XULU_SAVE_PATH_BYTES + 4];
+            snprintf(source, sizeof(source), "fat:%s", c->seed);
+            bool shared;
+            if (!regular_or_missing(source, &shared)) return false;
+            if (!shared) return true;
+            if (!read_save_prefix(source, out, bytes)) return false;
+        } else return true;
+        if (!publish_file(target, out, bytes, true)) return false;
+        if (backed_up || blank_image(out, bytes)) return true;
     }
-    FILE *file = fopen(target, "rb");
-    if (!file) return false;
-    (void)fread(out, 1, bytes, file);
-    // Oversized saves are legitimate on stock XMenu. Load the portion
-    // that fits SRAM and preserve remaining bytes on writeback.
-    bool ok = !ferror(file);
-    return fclose(file) == 0 && ok;
+    return publish_file(backup, out, bytes, false);
 }
 
 static bool read_sram(void *p, void *buffer, size_t n)
@@ -240,10 +277,7 @@ static bool publish_save(void *p, const void *data, size_t bytes)
     snprintf(target, sizeof(target), "fat:%s", c->path);
     // Do not replace an existing disk save with an erased SRAM image
     // after a dead battery or a loss of power to the save chip.
-    const uint8_t *image = data;
-    size_t i = 0;
-    while (i < bytes && image[i] == 0xff) ++i;
-    if (i == bytes) {
+    if (blank_image(data, bytes)) {
         bool exists;
         if (!regular_or_missing(target, &exists)) return false;
         if (exists) return true;
@@ -259,6 +293,12 @@ static bool clear_pending(void *p)
 
 bool xulu_stage_native_save(const char *rom, const struct xulu_sram_bus *bus, unsigned selector)
 {
+    return xulu_stage_game_save(rom, bus, selector, false);
+}
+
+bool xulu_stage_game_save(const char *rom, const struct xulu_sram_bus *bus,
+                          unsigned selector, bool enhanced)
+{
     const bool standard = selector != 0 && selector != 4;
     char selected[XULU_SAVE_PATH_BYTES];
     if (standard && !xulu_stock_save_path(rom, selected)) {
@@ -266,6 +306,17 @@ bool xulu_stage_native_save(const char *rom, const struct xulu_sram_bus *bus, un
         return false;
     }
     struct save_context c = {.bus = bus};
+    char original[XULU_SAVE_PATH_BYTES];
+    if (standard && enhanced) {
+        const size_t length = strlen(selected);
+        if (length + 4 >= sizeof(selected)) {
+            puts("DSi save path too long.");
+            return false;
+        }
+        strcpy(original, selected);
+        strcpy(selected + length - 4, ".dsi.SAV");
+        c.seed = original;
+    }
     bool exists;
     if (!pending(&c, &exists)) return false;
     if (!exists && selector == 0) return true;
