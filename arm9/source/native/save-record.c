@@ -1,6 +1,7 @@
 #include "save-record.h"
 
 #include <string.h>
+#include <strings.h>
 
 static uint16_t checksum(const uint8_t *p, size_t n)
 {
@@ -42,8 +43,9 @@ bool xulu_stock_save_path(const char *rom, char out[XULU_SAVE_PATH_BYTES])
     size_t length = strlen(rom);
     const char *suffix = strrchr(rom, '.');
     if (!suffix || length < 6 || length >= XULU_SAVE_PATH_BYTES ||
-        suffix != rom + length - 4 || (suffix[1] != 'n' && suffix[1] != 'N') ||
-        (suffix[2] != 'd' && suffix[2] != 'D') || (suffix[3] != 's' && suffix[3] != 'S'))
+        suffix != rom + length - 4 ||
+        (strcasecmp(suffix, ".nds") && strcasecmp(suffix, ".srl") &&
+         strcasecmp(suffix, ".dsi") && strcasecmp(suffix, ".app")))
         return false;
     memcpy(out, rom, length - 4);
     memcpy(out + length - 4, ".SAV", 5);

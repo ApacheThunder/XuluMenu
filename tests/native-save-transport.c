@@ -189,6 +189,27 @@ static void file_roundtrip(struct mock *mock, const struct xulu_sram_bus *bus)
     target = fopen("fat:/SM64.SAV", "rb");
     assert(target && fgetc(target) == 0x72 && !fclose(target));
     puts("All-FF data with valid control replies neither replaced the save nor recorded a launch.");
+
+    mock->blank_fifo = false;
+    assert(!mkdir("fat:/Games", 0700));
+    const char game[] = "fat:/Games/Classic Word Games - DSi Test.nds";
+    const char game_save[] = "fat:/Games/Classic Word Games - DSi Test.SAV";
+    rom_file(game, "VCWE");
+    target = fopen(game_save, "wb");
+    assert(target && fputc(0x31, target) == 0x31 && !fclose(target));
+    const unsigned prior_reads = mock->reads, prior_writes = mock->writes;
+    assert(!xulu_stage_native_save("Classic Word Games - DSi Test.nds", bus, 2));
+    assert(mock->reads == prior_reads && mock->writes == prior_writes);
+    assert(access("fat:/dsystem/lastsave.sdb", F_OK) != 0);
+    assert(xulu_stage_native_save(game, bus, 2) && sram[0] == 0x31);
+    sram[0] = 0x62;
+    assert(xulu_stage_native_save(NULL, bus, 0));
+    target = fopen(game_save, "rb");
+    assert(target && fgetc(target) == 0x62 && !fclose(target));
+    char save_path[XULU_SAVE_PATH_BYTES];
+    assert(xulu_stock_save_path("fat:/Games/Example.SRL", save_path));
+    assert(!strcmp(save_path, "/Games/Example.SAV"));
+    puts("The DSi game's absolute path restored and wrote back the save in its own folder.");
 }
 
 int main(int argc, char **argv)

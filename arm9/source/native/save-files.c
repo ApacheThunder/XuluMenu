@@ -15,7 +15,6 @@ static const char journal[] = "fat:/dsystem/lastsave.sdb";
 struct save_context {
     const struct xulu_sram_bus *bus;
     char path[XULU_SAVE_PATH_BYTES];
-    struct xulu_sram_sample sample;
 };
 
 static bool regular_or_missing(const char *path, bool *exists)
@@ -218,14 +217,9 @@ static bool write_sram(void *p, const void *buffer, size_t n)
 
 static bool retry_changed(void *p, const void *wanted, const void *actual, size_t n)
 {
-    struct save_context *c = p;
-    // Sample only after an entirely blank readback. A normal mismatch
-    // follows the existing retry path with no extra bus command.
-    const uint8_t *got = actual;
-    size_t i = 0;
-    while (i < n && got[i] == 0xff) ++i;
+    const struct save_context *c = p;
     return n == XULU_STOCK_SRAM_BYTES &&
-           xulu_sram_retry_changed(c->bus, wanted, actual, i == n ? &c->sample : NULL);
+           xulu_sram_retry_changed(c->bus, wanted, actual, NULL);
 }
 
 static bool mark_pending(void *p)
@@ -262,6 +256,12 @@ static bool clear_pending(void *p)
 
 bool xulu_stage_native_save(const char *rom, const struct xulu_sram_bus *bus, unsigned selector)
 {
+    const bool standard = selector != 0 && selector != 4;
+    char selected[XULU_SAVE_PATH_BYTES];
+    if (standard && !xulu_stock_save_path(rom, selected)) {
+        puts("Invalid game save path.");
+        return false;
+    }
     struct save_context c = {.bus = bus};
     bool exists;
     if (!pending(&c, &exists)) return false;
@@ -272,79 +272,62 @@ bool xulu_stage_native_save(const char *rom, const struct xulu_sram_bus *bus, un
     const bool unmatched = exists && !stock_record_path(c.path);
     if (mkdir("fat:/dsystem", 0777) && errno != EEXIST) return false;
     uint8_t *first = malloc(XULU_STOCK_SRAM_BYTES), *second = malloc(XULU_STOCK_SRAM_BYTES);
-    char selected[XULU_SAVE_PATH_BYTES];
-    const bool standard = selector != 0 && selector != 4;
-    const bool have_selected = standard && xulu_stock_save_path(rom, selected);
-    enum xulu_save_result result = XULU_SAVE_INVALID;
+    if (!first || !second) {
+        free(first);
+        free(second);
+        puts("Not enough memory for save.");
+        return false;
+    }
+    enum xulu_save_result result;
     const char *phase = "save writeback";
-    if (first && second) {
-        // Stock uDisk selects the ordinary menu save mode before XMenu
-        // touches SRAM, including its snapshot of the previous title.
-        // Keep that mode across readback and retries. The retail loader
-        // selects the actual game's mode later, before entering the game.
-        const bool uses_sram = exists || (selector != 0 && selector != 4);
-        if (uses_sram && !xulu_sram_select_standard_eeprom(bus)) {
-            puts("Could not initialize menu save mode.");
+    // Stock uDisk selects the ordinary menu save mode before XMenu
+    // touches SRAM, including its snapshot of the previous title.
+    // Keep that mode across readback and retries. The retail loader
+    // selects the actual game's mode later, before entering the game.
+    const bool uses_sram = exists || standard;
+    if (uses_sram && !xulu_sram_select_standard_eeprom(bus)) {
+        puts("Could not initialize menu save mode.");
+        free(first);
+        free(second);
+        return false;
+    }
+    const struct xulu_save_io io = {
+        &c, pending, load_save, write_sram, read_sram, mark_pending,
+        publish_save, clear_pending, retry_changed
+    };
+    // Stock keeps the pending record and does not upload SRAM again
+    // on a same-title launch. Check for a stable non-erased image so
+    // a lost SRAM window can still try restoring the disk save.
+    if (exists && !unmatched && standard && !strcasecmp(c.path, selected) &&
+        xulu_sram_read(bus, first) && xulu_sram_read(bus, second) &&
+        !memcmp(first, second, XULU_STOCK_SRAM_BYTES)) {
+        size_t i = 0;
+        while (i < XULU_STOCK_SRAM_BYTES && first[i] == 0xff) ++i;
+        if (i != XULU_STOCK_SRAM_BYTES) {
             free(first);
             free(second);
-            return false;
+            return true;
         }
-        const struct xulu_save_io io = {
-            &c, pending, load_save, write_sram, read_sram, mark_pending,
-            publish_save, clear_pending, retry_changed
-        };
-        // Stock keeps the pending record and does not upload SRAM again
-        // on a same-title launch. Check for a stable non-erased image so
-        // a lost SRAM window can still try restoring the disk save.
-        if (exists && !unmatched && have_selected && !strcasecmp(c.path, selected) &&
-            xulu_sram_read(bus, first) && xulu_sram_read(bus, second) &&
-            !memcmp(first, second, XULU_STOCK_SRAM_BYTES)) {
-            size_t i = 0;
-            while (i < XULU_STOCK_SRAM_BYTES && first[i] == 0xff) ++i;
-            if (i != XULU_STOCK_SRAM_BYTES) {
-                free(first);
-                free(second);
-                return true;
-            }
-        }
-        if (unmatched) {
-            phase = "SRAM recovery backup";
-            result = keep_unmatched_save(bus, first, second)
-                     ? XULU_SAVE_OK : XULU_SAVE_COMMIT_FAILED;
-        } else {
-            result = exists ? xulu_save_finish(&io, first, second, XULU_STOCK_SRAM_BYTES)
-                            : XULU_SAVE_OK;
-        }
-        if (result == XULU_SAVE_OK && (selector == 0 || selector == 4)) {
-            // A no-save or banked-save entry can still boot. Never replace
-            // its .SAV with a standard one-bank capture.
-            if (selector == 4) puts("Banked save file left alone.");
-        } else if (result == XULU_SAVE_OK && have_selected) {
-            strcpy(c.path, selected);
-            phase = "save restore";
-            result = xulu_save_begin(&io, first, second, XULU_STOCK_SRAM_BYTES);
-        } else if (result == XULU_SAVE_OK) result = XULU_SAVE_INVALID;
     }
-    if (result != XULU_SAVE_OK) {
-        printf("%s stopped (%u).\n", phase, (unsigned)result);
-        if (result == XULU_SAVE_VERIFY_FAILED) {
-            size_t i = 0;
-            while (i < XULU_STOCK_SRAM_BYTES && first[i] == second[i]) ++i;
-            if (i < XULU_STOCK_SRAM_BYTES)
-                printf("SRAM diff +%05lX (%02X/%02X)\n", (unsigned long)i, first[i], second[i]);
-            if (i < XULU_STOCK_SRAM_BYTES) {
-                size_t blank = 0;
-                while (blank < XULU_STOCK_SRAM_BYTES && second[blank] == 0xff) ++blank;
-                if (blank == XULU_STOCK_SRAM_BYTES) puts("Entire SRAM readback is FF.");
-                if (c.sample.valid) {
-                    printf("While open +%05lX (%02X/%02X)\n",
-                           (unsigned long)c.sample.offset, c.sample.expected, c.sample.observed);
-                    printf("SRAM FIFO %08lX\n", (unsigned long)c.sample.fifo_word);
-                }
-            }
-        } else if (result == XULU_SAVE_UPLOAD_FAILED) puts("SRAM upload did not finish.");
-        else if (result == XULU_SAVE_READBACK_FAILED) puts("SRAM readback did not finish.");
+    if (unmatched) {
+        phase = "SRAM recovery backup";
+        result = keep_unmatched_save(bus, first, second)
+                 ? XULU_SAVE_OK : XULU_SAVE_COMMIT_FAILED;
+    } else {
+        result = exists ? xulu_save_finish(&io, first, second, XULU_STOCK_SRAM_BYTES)
+                        : XULU_SAVE_OK;
     }
+    if (result == XULU_SAVE_OK && !standard) {
+        // A no-save or banked-save entry can still boot. Never replace
+        // its .SAV with a standard one-bank capture.
+        if (selector == 4) puts("Banked save file left alone.");
+    } else if (result == XULU_SAVE_OK) {
+        strcpy(c.path, selected);
+        phase = "save restore";
+        result = xulu_save_begin(&io, first, second, XULU_STOCK_SRAM_BYTES);
+    }
+    if (result == XULU_SAVE_VERIFY_FAILED) printf("Could not verify %s.\n", phase);
+    else if (result != XULU_SAVE_OK) printf("Could not complete %s.\n", phase);
     free(first);
     free(second);
     return result == XULU_SAVE_OK;

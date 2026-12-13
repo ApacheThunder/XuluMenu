@@ -28,6 +28,7 @@ cd "$tmp"
 ./retail-slot
 ./rom-map
 ./save-session
-./save-transport
+mkdir "$tmp/save-files"
+./save-transport "$tmp/save-files"
 ./save-type
 ./retail-header "$@"
