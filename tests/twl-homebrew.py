@@ -1,0 +1,77 @@
+"""Replay DS homebrew staging through to the ARM7 entry. Mock FAT and external hardware."""
+from pathlib import Path
+import struct, subprocess, sys
+from unicorn import Uc, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_CODE, UC_HOOK_MEM_READ
+from unicorn.arm_const import (UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2,UC_ARM_REG_R3,
+    UC_ARM_REG_PC,UC_ARM_REG_LR,UC_ARM_REG_SP)
+
+def syms(elf):
+    return {r[2]:int(r[0],16) for l in subprocess.check_output(['arm-none-eabi-nm',elf],text=True).splitlines() if len(r:=l.split())==3}
+
+def replay(file):
+    rom=file.read_bytes()
+    path=b'fat:/'+file.name.encode()+b'\0'
+    u=Uc(UC_ARCH_ARM,UC_MODE_ARM)
+    for base,length in [(0x02000000,0x1000000),(0x037f8000,0x18000),(0x03fff000,0x6000),(0x06020000,0x20000)]:
+        u.mem_map(base,length)
+    def word(a):return struct.unpack('<I',u.mem_read(a,4))[0]
+    def put(a,b):u.mem_write(a,struct.pack('<I',b))
+    s=syms('arm9/xulumenu-twl.elf')
+    image=Path('xulumenu.dsi').read_bytes()
+    off,_,base,n=struct.unpack_from('<4I',image,32)
+    u.mem_write(base,image[off:off+n])
+    u.mem_write(0x023ef000,path[5:])
+    u.reg_write(UC_ARM_REG_R0,0x023ef000)
+    u.reg_write(UC_ARM_REG_SP,0x023e0000)
+    cursor=0
+    def hook(cpu,pc,size,name):
+        nonlocal cursor
+        a,b,c,d=[cpu.reg_read(i) for i in (UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2,UC_ARM_REG_R3)]
+        result=0
+        if name=='swiWaitForVBlank':
+            u.mem_write(0x023fc004,struct.pack('<7I',0x4d4b4237,0,0,0,0x8000,1,0))
+        elif name=='fopen':cursor=0;result=1
+        elif name=='fseek':cursor=len(rom) if c==2 else b
+        elif name=='ftell':result=cursor
+        elif name=='fread':
+            data=rom[cursor:cursor+b*c];u.mem_write(a,data);cursor+=len(data);result=len(data)//b
+        elif name=='getcwd':u.mem_write(a,b'fat:/\0');result=a
+        elif name=='snprintf':
+            assert u.mem_read(d,6)==b'fat:/\0'
+            u.mem_write(a,path);result=len(path)-1
+        elif name=='puts':raise AssertionError(bytes(u.mem_read(a,50)))
+        cpu.reg_write(UC_ARM_REG_R0,result)
+        cpu.reg_write(UC_ARM_REG_PC,cpu.reg_read(UC_ARM_REG_LR))
+    handles=[u.hook_add(UC_HOOK_CODE,hook,k,begin=s[k],end=s[k]) for k in
+        ('fopen','fread','fclose','ftell','fseek','swiWaitForVBlank','DC_FlushRange','DC_InvalidateRange','snprintf','getcwd','puts')]
+    u.emu_start(s['xulu_launch_twl_homebrew']|1,s['runNativeTwlRetail'],count=30000000)
+    assert u.reg_read(UC_ARM_REG_PC)==s['runNativeTwlRetail'],hex(u.reg_read(UC_ARM_REG_PC))
+    args=[u.reg_read(i) for i in (UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2,UC_ARM_REG_R3)]
+    assert args[:2]==[1,len(rom)] and args[3]==0
+    for handle in handles:u.hook_del(handle)
+    s=syms('bootloader/load.elf')
+    u.mem_write(0x06020000,Path('data/load.bin').read_bytes())
+    for k,v in zip(['retailSlot','retailSize','retailHeaderHash','dsiMode'],args[:3]+[2]):put(s[k],v)
+    u.reg_write(UC_ARM_REG_SP,0x06037700)
+    def ready(cpu,access,a,size,val,data):
+        if a==0x4000006:
+            u.mem_write(a,struct.pack('<H',191 if not u.mem_read(a,1)[0] else 0))
+        else:u.mem_write(a,b'\0')
+    for a in (0x02fffdfb,0x023ffdfb,0x04000006):
+        u.hook_add(UC_HOOK_MEM_READ,ready,begin=a,end=a)
+    a=s['prepare_dsi_nds_peripherals']
+    u.hook_add(UC_HOOK_CODE,lambda c,*_:c.reg_write(UC_ARM_REG_PC,c.reg_read(UC_ARM_REG_LR)),begin=a,end=a)
+    src,entry,dest,n,src7,entry7,dest7,n7=struct.unpack_from('<8I',rom,32)
+    u.emu_start(s['main']|1,entry7,count=65000000)
+    assert u.reg_read(UC_ARM_REG_PC)==entry7,hex(u.reg_read(UC_ARM_REG_PC))
+    assert u.mem_read(dest7,n7)==rom[src7:src7+n7]
+    assert word(0x023ffe24)==entry and word(0x023ffe70)==0x5f617267
+    assert u.mem_read(word(0x023ffe74),word(0x023ffe78))==path
+    d=dest+rom.index(b'\xed\xa5\x8d\xbf Chishm')-src
+    assert word(d+64)==d and u.mem_read(d+96,4)==b'NRIO' and word(d+100)==0x123
+    assert word(d+0x70)==d+0xe9 and u.mem_read(d+15,1)==rom[d-dest+src+15:d-dest+src+16]
+    assert u.mem_read(dest,d-dest)==rom[src:src+d-dest]
+    assert u.mem_read(d+16384,n-(d-dest)-16384)==rom[src+d-dest+16384:src+n]
+    print(file.name,'DS entry, ARM7 image, ARM9 image, NRIO V2 and argv passed')
+
+for name in sys.argv[1:]:replay(Path(name))
