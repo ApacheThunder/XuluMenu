@@ -610,8 +610,9 @@ void startBinary_ARM7 (void) {
 	while(REG_VCOUNT==191);
 	// copy NDS ARM9 start address into the header, starting ARM9
 	*((vu32*)0x02FFFE24) = TEMP_ARM9_START_ADDRESS;
-    if (dsiMode == XULU_NATIVE_DS_FROM_DSI)
+    if (dsiMode == XULU_NATIVE_DS_FROM_DSI) {
         *(vu32 *)(DS_HEAD + 0x24) = *(const vu32 *)0x023FFFF4;
+	}
 	
 	bool isXmenu = false;
 	
