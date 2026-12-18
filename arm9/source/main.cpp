@@ -77,9 +77,24 @@ static bool ConfirmTwlFallback() {
 	}
 }
 
+#ifdef XULU_BANK_CHECK
+extern "C" void xulu_bank_check(const char *rom);
+#endif
+
 int FileBrowser() {
 	InitGUI();
 	const bool dsiMode = isDSiMode();
+#ifdef XULU_BANK_CHECK
+	string choice;
+	while (true) {
+		string file = browseForFile({".nds"},choice);
+		xulu_bank_check(file.c_str());
+		puts("A or B Back");
+		do { swiWaitForVBlank(); scanKeys(); } while (keysHeld() & (KEY_A | KEY_B));
+		do { swiWaitForVBlank(); scanKeys(); } while (!(keysDown() & (KEY_A | KEY_B)));
+		do { swiWaitForVBlank(); scanKeys(); } while (keysHeld() & (KEY_A | KEY_B));
+	}
+#endif
 	if (dsiMode && !xulu_finish_twl_save()) {
 		puts("Previous save writeback failed.\nPower off and retry.");
 		for (;;) swiWaitForVBlank();

@@ -28,6 +28,9 @@ ARCH := -mthumb -mthumb-interwork -march=armv5te -mtune=arm946e-s
 
 CFLAGS   := -g -Wall -Os \
             $(ARCH) $(INCLUDE) -DARM9 -D_NO_BOOTSTUB_
+ifeq ($(BANK_CHECK),1)
+CFLAGS += -DXULU_BANK_CHECK
+endif
 CXXFLAGS := $(CFLAGS) -fno-rtti -fno-exceptions
 ASFLAGS  := -g $(ARCH)
 LDFLAGS   = -specs=ds_arm9.specs -g $(ARCH) -Wl,-Map,$(notdir $*.map)

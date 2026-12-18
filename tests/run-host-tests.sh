@@ -14,17 +14,22 @@ build() {
         -I"$root/arm9/source" "$@"
 }
 
+sh tests/driver-ecc.sh
 build "$test/native-retail-slot.c" "$src/retail-slot.c" -o "$tmp/retail-slot"
 build "$test/native-rom-map.c" "$src/rom-map.c" "$src/launch-check.c" -o "$tmp/rom-map"
 build "$test/native-save-session.c" "$src/save-session.c" -o "$tmp/save-session"
 build "$test/native-save-transport.c" "$src/save-transport.c" "$src/save-record.c" \
-    "$src/save-files.c" "$src/save-session.c" -o "$tmp/save-transport"
+    "$src/save-files.c" "$src/save-session.c" "$src/banked.c" "$src/bank-patch.c" "$test/no-bank-device.c" -o "$tmp/save-transport"
 
 build "$test/native-save-type.c" "$src/save-type.c" -o "$tmp/save-type"
 
 build -I"$test/header-mocks" "$test/retail-header.c" "$root/arm9/source/retail-header.c" -o "$tmp/retail-header"
 
+build "$test/b7-auto.c" "$src/rom-map.c" "$src/launch-check.c" \
+    "$src/save-transport.c" "$src/save-record.c" "$src/save-files.c" "$src/save-session.c" \
+    "$src/banked.c" "$src/bank-patch.c" "$test/no-bank-device.c" -o "$tmp/b7-auto"
 cd "$tmp"
+./b7-auto
 ./retail-slot
 ./rom-map
 ./save-session
@@ -32,3 +37,13 @@ mkdir "$tmp/save-files"
 ./save-transport "$tmp/save-files"
 ./save-type
 ./retail-header "$@"
+
+for mode in ds dsi; do
+    mkdir "$tmp/$mode"
+    cd "$tmp/$mode"
+    flags=""
+    if [ "$mode" = dsi ]; then flags=-DXULU_STANDALONE_TWL; fi
+    build $flags "$test/b7-cache.c" -o cache-test
+    ./cache-test > result.txt
+    grep -o "PASS .*" result.txt
+done

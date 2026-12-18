@@ -16,6 +16,14 @@ int main(void)
         assert(xulu_save_type(brain_age) == 3);
     }
     assert(xulu_save_type(unlisted) == 2);
+    assert(xulu_launch_selector("sample.nds", unlisted) == 2);
+    FILE *marker = fopen("sample.4MB", "wb");
+    assert(marker && !fclose(marker));
+    assert(xulu_launch_selector("sample.nds", unlisted) == 4);
+    assert(xulu_launch_selector("other.nds", unlisted) == 2);
+    assert(!unlink("sample.4MB"));
+    assert(xulu_save_type((const uint8_t *)"AZEJ")==4);
+    assert(xulu_save_type((const uint8_t *)"AZEK")==4);
 
     assert(mkdir("fat:", 0700) == 0);
     assert(mkdir("fat:/dsystem", 0700) == 0);

@@ -14,8 +14,10 @@
 #include "../../common/twl-launch-ipc.h"
 #include "../../common/twl-native-boot.h"
 #include "native/launch.h"
+#include "native/save-files.h"
 #include "native/save-type.h"
 #include "nds_loader_arm9.h"
+#include "native/compact-stdio.h"
 #ifdef XULU_STANDALONE_TWL
 #include "slot1/read_card.h"
 #endif
@@ -46,7 +48,12 @@ const char *xulu_twl_mount_error(void)
 
 static bool write_twl_save_sectors(sec_t sector, sec_t count, const void *buffer)
 {
+#ifdef XULU_BANK_CHECK
+    (void)sector; (void)count; (void)buffer;
+    return false;
+#else
     return save_writes_enabled && DLDI_WriteSectors(sector, count, buffer);
+#endif
 }
 
 #ifdef XULU_STANDALONE_TWL
@@ -134,6 +141,14 @@ bool xulu_mount_twl_cart(void)
     return fatMountSimple("fat", &cart) && chdir("fat:/") == 0;
 }
 
+bool xulu_write_fix(const char *name, const uint8_t *data, unsigned bytes)
+{
+    save_writes_enabled = true;
+    bool ok = xulu_create_fix(name,data,bytes);
+    save_writes_enabled = false;
+    return ok;
+}
+
 bool xulu_finish_twl_save(void)
 {
     save_writes_enabled = true;
@@ -142,7 +157,7 @@ bool xulu_finish_twl_save(void)
     return saved;
 }
 
-static bool prepare_twl_save(const char *path, unsigned save_type, bool enhanced)
+static bool prepare_twl_save(const char *path, unsigned save_type, bool enhanced, unsigned *overlay)
 {
     char cwd[PATH_MAX];
     if (!getcwd(cwd, sizeof(cwd))) {
@@ -160,7 +175,7 @@ static bool prepare_twl_save(const char *path, unsigned save_type, bool enhanced
         return false;
     }
     save_writes_enabled = true;
-    const bool saved = xulu_prepare_retail_save(absolute, save_type, enhanced);
+    const bool saved = xulu_prepare_retail_save(absolute, save_type, enhanced, overlay);
     save_writes_enabled = false;
 #ifndef XULU_STANDALONE_TWL
     if (!saved) {
@@ -312,10 +327,11 @@ void xulu_launch_twl(const char *path, bool enhanced)
     }
     const uint8_t *header = stage->header;
     unsigned save_type = 0;
+    unsigned overlay=0;
     if (!enhanced) {
         // Keep the stock DS save sequence ahead of bulk ROM reads.
-        save_type = xulu_save_type(header + 0x0c);
-        if (!prepare_twl_save(path, save_type, enhanced)) {
+        save_type = xulu_launch_selector(path, header + 0x0c);
+        if (!prepare_twl_save(path, save_type, enhanced, &overlay)) {
             puts("Could not prepare game save.");
             return;
         }
@@ -341,14 +357,14 @@ void xulu_launch_twl(const char *path, bool enhanced)
             }
         }
         save_type = xulu_save_type(header + 0x0c);
-        if (!prepare_twl_save(path, save_type, enhanced)) {
+        if (!prepare_twl_save(path, save_type, enhanced, &overlay)) {
             puts("Could not prepare game save.");
             return;
         }
     }
 
     uint32_t slot;
-    if (!xulu_select_twl_rom_map(path, stage->size, save_type, enhanced, &slot)) {
+    if (!xulu_select_twl_rom_map(path, stage->size, save_type, enhanced, overlay, &slot)) {
         puts("Could not prepare game map.");
         return;
     }

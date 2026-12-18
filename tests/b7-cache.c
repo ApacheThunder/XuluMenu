@@ -1,0 +1,173 @@
+// Exercise the actual scan and disk cache against virtual NAND pages.
+#include "native/b7-cache.h"
+#include "native/b7-repair.h"
+#include "native/rom-map.h"
+#include <errno.h>
+#include <stdlib.h>
+#include <stdio.h>
+#include <assert.h>
+#include <sys/stat.h>
+enum { BANK_CHUNK = 16384, ENTRIES = 4392 };
+static uint32_t nrio_cached_logical_page;
+static unsigned reads, fix_digest = 12;
+static bool missing, broken, swapped;
+static const unsigned damaged[] = {1243,1435,2687,2688};
+static bool read_slot_page(void *ctx, uint32_t address, uint32_t *data, uint32_t *spare)
+{
+    (void)ctx;
+    ++reads;
+    unsigned i = address/BANK_CHUNK;
+    bool copy = i >= ENTRIES;
+    if (copy) i = damaged[i-ENTRIES];
+    memset(spare,0,64);
+    memset(data,0,2048);
+    data[0] = i;
+    if (copy && broken) data[0]++;
+    if (!copy && address%BANK_CHUNK == 0)
+        for (unsigned j=0; j<4; ++j)
+            if (i==damaged[j]) spare[0] = 1;
+    return true;
+}
+static int nrio_check_sector(uint8_t *data, const uint8_t *spare)
+{
+    (void)data;
+    return spare[0];
+}
+#define physical_sector NULL
+#define equal_pending_pages NULL
+enum nrio_launch_chain_result xulu_resolve_rom_map(xulu_physical_sector p,
+    xulu_equal_range q, void *ctx, uint32_t *map, struct xulu_native_map *fix)
+{
+    (void)p; (void)q; (void)ctx; (void)map;
+    fix->digest = fix_digest;
+    return NRIO_LAUNCH_CHAIN_OK;
+}
+#ifdef XULU_STANDALONE_TWL
+typedef int DISC_INTERFACE;
+static const int *get_io_dsisd(void) {static int d; return missing ? NULL : &d;}
+#define fatMountSimple(name,sd) true
+#define fatUnmount(name) ((void)0)
+#define ROOT "sd:/_xulub7"
+#else
+#define ROOT "fat:/dsystem"
+#endif
+#include "native/b7-auto.h"
+static bool read_checked_chunk(uint32_t lba,void *buf) {
+    memset(buf,0,16384);
+    for (unsigned i=0;i<8;i++) ((uint32_t*)buf)[512*i]=lba;
+    return true;
+}
+#include "native/b7-verify.inc"
+static struct b7_key key = {B7_MAGIC, 42, ENTRIES*BANK_CHUNK, 17, 33, ENTRIES, 91, 4, 0, 33, 27};
+static void launch(bool force, unsigned checked)
+{
+    uint32_t map[ENTRIES], copies[4];
+    for (unsigned i=0;i<ENTRIES;i++) map[i] = i*BANK_CHUNK;
+    if (swapped) { map[0] = BANK_CHUNK; map[1] = 0; }
+    for (unsigned i=0;i<4;i++) copies[i] = (ENTRIES+i)*BANK_CHUNK;
+    struct xulu_native_map fix = {.entries=4};
+    bool refresh = false;
+    reads = 0;
+    assert(verify_repairs(map,copies,&fix,key,force,&refresh,true,NULL,NULL) == !broken);
+    if (broken) return;
+    assert(reads == checked*8 + 4*8 + 6);
+    for (unsigned i=0;i<4;i++) assert(map[damaged[i]]==copies[i]);
+#ifdef XULU_STANDALONE_TWL
+    assert(!refresh);
+#else
+    assert(refresh == (checked != 4));
+#endif
+}
+int main(void)
+{
+#ifdef XULU_STANDALONE_TWL
+    assert(!mkdir("sd:",0777));
+#else
+    assert(!mkdir("fat:",0777) && !mkdir(ROOT,0777));
+    (void)missing;
+#endif
+    uint32_t map[ENTRIES], logical[ENTRIES], spare[4];
+    for(unsigned i=0;i<ENTRIES;i++) {map[i]=BANK_CHUNK*i;logical[i]=i;}
+    map[90]=UINT32_MAX;
+    struct b7_plan plan={.logical=logical};
+    struct xulu_native_map empty={0};
+    struct b7_key initial=key;
+    initial.fix_count=0;
+    bool refresh=false;
+    assert(verify_repairs(map,spare,&empty,initial,false,&refresh,true,&plan,NULL));
+    assert(plan.count==5 && !refresh && b7_pad(&plan)==8);
+    assert(((uint32_t *)plan.data)[0]==90);
+    for(unsigned i=0;i<4;i++)assert(((uint32_t *)plan.data)[4096*(i+1)]==damaged[i]);
+    free(plan.data);
+    // First scan without a .FIX. Rebuilding the map after the write must
+    // recheck all four repairs plus a swapped pair, not all 4392 entries.
+    struct b7_cache *carry=NULL;
+    struct b7_plan discover={.logical=logical};
+    initial.header=777;
+    initial.fix_modified=0;
+    reads=0;
+    for(unsigned i=0;i<ENTRIES;i++) map[i]=i*BANK_CHUNK;
+    assert(verify_repairs(map,spare,&empty,initial,false,&refresh,true,&discover,&carry));
+    assert(carry && discover.count==4 && reads==ENTRIES*8);
+    free(discover.data);
+    map[1]=0;map[0]=BANK_CHUNK;
+    for (unsigned j=0;j<4;j++) spare[j]=(ENTRIES+j)*BANK_CHUNK;
+    struct xulu_native_map pool={.entries=4};
+    initial.fix_count=4;
+    reads=0;
+    assert(verify_repairs(map,spare,&pool,initial,true,&refresh,true,NULL,&carry));
+    assert(!carry && reads==6*8+4*8+6);
+    for(unsigned j=0;j<4;j++) assert(map[damaged[j]]==spare[j]);
+    // A copy index marks four corrections and a partial observation. A
+    // changed physical mapping must cause a check even for a clean tag.
+    initial.header=778;
+    initial.fix_count=0;
+    initial.fix_map=b7_hash(NULL,0);
+    size_t bytes=sizeof(struct b7_cache)+ENTRIES*4;
+    struct b7_cache *seed=calloc(1,bytes);
+    seed->key=initial;
+    seed->key.overlay=0;
+    for(unsigned j=0;j<ENTRIES;j++)seed->tag[j]=b7_tag(j*BANK_CHUNK);
+    for(unsigned j=0;j<4;j++)seed->tag[damaged[j]]|=1;
+    seed->tag[20]=1;
+    seed->checksum=b7_checksum(seed,ENTRIES);
+    FILE *seedfile=fopen(ROOT "/0000030A.B74","wb");
+    assert(seedfile && fwrite(seed,1,bytes,seedfile)==bytes && !fclose(seedfile));
+    free(seed);
+    for(unsigned j=2;j<ENTRIES;j++)map[j]=j*BANK_CHUNK;
+    discover=(struct b7_plan){.logical=logical};
+    reads=0;
+    assert(verify_repairs(map,spare,&empty,initial,false,&refresh,true,&discover,&carry));
+    assert(reads==7*8 && discover.count==4 && carry);
+    free(discover.data);
+    initial.rom_map++;
+    initial.fix_count=4;
+    reads=0;
+    assert(verify_repairs(map,spare,&pool,initial,false,&refresh,true,NULL,&carry));
+    assert(!carry && reads==ENTRIES*8+4*8+6);
+    puts("PASS same-launch reuse, copy index, moved chunks and chain invalidation");
+
+    launch(false,ENTRIES);
+    launch(false,4);
+    key.rom_map++; launch(false,ENTRIES);
+    // FTL moves two overlay chunks and the FIX data while leaving the
+    // original FAT chain untouched. Only the moved chunks add work.
+    fix_digest++; swapped=true; launch(false,6);
+    launch(false,4);
+    key.fix_modified++; launch(false,ENTRIES);
+    key.modified++; launch(false,ENTRIES);
+    key.header++; launch(false,ENTRIES);
+    launch(true,ENTRIES);
+    launch(false,4);
+    FILE *f = fopen(ROOT "/0000002B.B74","r+b");
+    assert(f && !fseek(f, -1, SEEK_END));
+    int last = fgetc(f);
+    assert(last != EOF && !fseek(f,-1,SEEK_END));
+    assert(fputc(last ^ 1, f) != EOF && !fclose(f));
+    launch(false,ENTRIES);
+    broken=true; launch(false,4); broken=false;
+#ifdef XULU_STANDALONE_TWL
+    missing=true; launch(false,ENTRIES);
+#endif
+    puts("PASS B7 cache, 4392 to 4 chunks, 6 with two moved, invalidation, manual scan and bad repair");
+}

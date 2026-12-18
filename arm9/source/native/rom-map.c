@@ -50,6 +50,12 @@ enum nrio_launch_chain_result xulu_collect_rom_lbas(nrio_launch_read read,
 enum nrio_launch_chain_result xulu_resolve_rom_map(xulu_physical_sector physical,
     xulu_equal_range equal, void *io, uint32_t *map, struct xulu_native_map *out)
 {
+    return xulu_resolve_with_copies(physical, equal, NULL, io, map, out);
+}
+
+enum nrio_launch_chain_result xulu_resolve_with_copies(xulu_physical_sector physical,
+    xulu_equal_range equal, xulu_split_copy copy, void *io, uint32_t *map, struct xulu_native_map *out)
+{
     if (!physical || !map || !out || !out->entries || out->entries > XULU_MAP_MAX)
         return NRIO_LAUNCH_CHAIN_INVALID;
     const uint32_t needed = out->entries;
@@ -91,6 +97,12 @@ enum nrio_launch_chain_result xulu_resolve_rom_map(xulu_physical_sector physical
             if (equal(io, first, second, split)) {
                 first = second;
             } else if (!equal(io, second + split, first + split, NRIO_LAUNCH_CHUNK - split)) {
+                uint32_t replacement = 0;
+                if (copy && copy(io, lba, &replacement) && replacement &&
+                    !(replacement & (NRIO_LAUNCH_CHUNK - 1))) {
+                    map[entry] = replacement;
+                    continue;
+                }
                 out->failure = XULU_MAP_SPLIT;
                 out->failed_entry = entry;
                 out->failed_lba = lba + split / 512;

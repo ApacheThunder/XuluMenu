@@ -49,7 +49,7 @@ def replay(image, sym, rom, save_ok):
             events.append("header" if cursor == 0 else "bulk")
             cursor += len(data)
             result = r2
-        elif address == sym["xulu_save_type"]:
+        elif address == sym["xulu_launch_selector"]:
             result = 2
         elif address == sym["prepare_twl_save"]:
             events.append("save")
@@ -63,7 +63,7 @@ def replay(image, sym, rom, save_ok):
         emu.reg_write(UC_ARM_REG_PC, emu.reg_read(UC_ARM_REG_LR))
 
     functions = ("swiWaitForVBlank", "fopen", "fseek", "ftell", "fread", "fclose", "puts",
-                 "xulu_save_type", "prepare_twl_save", "xulu_select_twl_rom_map",
+                 "xulu_launch_selector", "prepare_twl_save", "xulu_select_twl_rom_map",
                  "DC_FlushRange", "DC_InvalidateRange")
     for function in functions:
         address = sym[function]

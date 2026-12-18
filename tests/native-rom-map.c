@@ -34,8 +34,47 @@ static bool lookup(void *context, uint32_t lba, uint32_t *address)
     return true;
 }
 
+// RC5 hardware report: six pages in the pending block, two in the old block.
+static bool two_runs(void *ctx, uint32_t lba, uint32_t *address)
+{
+    (void)ctx;
+    unsigned sector = lba - 0x8520;
+    *address = (sector<24 ? 0x02fc4000 : 0x02f44000) + sector*512;
+    return sector < 32;
+}
+static bool different(void *ctx, uint32_t a, uint32_t b, uint32_t bytes)
+{
+    (void)ctx;(void)a;(void)b;
+    assert(bytes==12288 || bytes==4096);
+    return false;
+}
+static bool replacement(void *ctx, uint32_t lba, uint32_t *address)
+{
+    assert(lba==0x8520);
+    *address=*(uint32_t *)ctx;
+    return *address != 0;
+}
+static void test_split_copy(void)
+{
+    struct xulu_native_map m={.entries=1};
+    uint32_t map=0x8520;
+    assert(xulu_resolve_rom_map(two_runs,different,NULL,&map,&m)==NRIO_LAUNCH_CHAIN_INVALID);
+    assert(m.failed_lba==0x8538 && m.expected_address==0x02fc7000 && m.failed_address==0x02f47000);
+    uint32_t copy=0;
+    for(unsigned i=0;i<3;i++){
+        m=(struct xulu_native_map){.entries=1};
+        map=0x8520;
+        copy=i==0?0:i==1?0x2000200:0x2000000;
+        int status=xulu_resolve_with_copies(two_runs,different,replacement,&copy,&map,&m);
+        if(i<2) assert(status==NRIO_LAUNCH_CHAIN_INVALID && m.failure==XULU_MAP_SPLIT);
+        else assert(status==NRIO_LAUNCH_CHAIN_OK && map==copy && m.entries==1);
+    }
+    puts("Split 6+2 pages reproduced, missing/unaligned copies rejected, verified redirect passed.");
+}
+
 int main(void)
 {
+    test_split_copy();
     struct fixture f = {0};
     uint8_t *boot = f.sectors[0], *fat = f.sectors[1];
     boot[0] = 0xeb;
