@@ -518,7 +518,7 @@ static unsigned load_ds_homebrew(void)
     struct xulu_twl_segment images[4];
     if (s->magic != XULU_DS_HOMEBREW_MAGIC || s->size != retailSize ||
         xulu_twl_checksum(s->header, 0x160) != retailHeaderHash ||
-        !xulu_twl_layout(s, images, false) || images[0].target >= 0x023f4000 ||
+        !xulu_ds_homebrew_layout(s, images) ||
         !s->sample_offset || s->sample_offset > sizeof(s->raw_sample) ||
         s->raw_sample[s->sample_offset-1]) return 0x12;
     for (unsigned i = 0; i < 2; ++i) {

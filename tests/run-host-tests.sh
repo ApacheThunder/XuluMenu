@@ -24,6 +24,7 @@ build "$test/native-save-transport.c" "$src/save-transport.c" "$src/save-record.
 build "$test/native-save-type.c" "$src/save-type.c" -o "$tmp/save-type"
 
 build -I"$test/header-mocks" "$test/retail-header.c" "$root/arm9/source/retail-header.c" -o "$tmp/retail-header"
+build "$test/homebrew-layout.c" -o "$tmp/homebrew-layout"
 
 build "$test/b7-auto.c" "$src/rom-map.c" "$src/launch-check.c" \
     "$src/save-transport.c" "$src/save-record.c" "$src/save-files.c" "$src/save-session.c" \
@@ -37,6 +38,7 @@ mkdir "$tmp/save-files"
 ./save-transport "$tmp/save-files"
 ./save-type
 ./retail-header "$@"
+./homebrew-layout
 
 for mode in ds dsi; do
     mkdir "$tmp/$mode"

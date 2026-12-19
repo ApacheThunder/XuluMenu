@@ -7,6 +7,7 @@
 #include <errno.h>
 #include <stdio.h>
 #include "compact-stdio.h"
+#include "launch-status.h"
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
@@ -69,6 +70,7 @@ static bool matches_file(const char *path, const uint8_t *data, size_t size, con
     while (size && ok) {
         size_t take = size < sizeof(block) ? size : sizeof(block);
         ok = fread(block, 1, take, file) == take && !memcmp(block, data, take);
+        if (ok) XULU_PROGRESS();
         size -= take;
         data += take;
     }
@@ -355,6 +357,7 @@ static bool bank_snapshot(const struct bank_device *d, const struct bank_pair *p
 
 static bool finish_banked(struct save_context *c)
 {
+    XULU_STEP("Saving both banks...");
     struct bank_device d;
     struct bank_pair pair;
     if (!open_banks(&d,&pair)) return false;
@@ -467,6 +470,7 @@ void xulu_bank_check(const char *rom)
 
 static bool begin_banked(const char *rom, unsigned *overlay)
 {
+    XULU_STEP("Preparing 4 Mbit save...");
     char name[XULU_SAVE_PATH_BYTES], path[XULU_SAVE_PATH_BYTES+4];
     if (!xulu_stock_save_path(rom,name)) return false;
     uint8_t *image=malloc(BANK_BYTES);
@@ -474,6 +478,7 @@ static bool begin_banked(const char *rom, unsigned *overlay)
     bool ok=read_bank_image(rom,image);
     struct bank_device d;
     struct bank_pair pair;
+    if (ok) XULU_STEP("Checking ARM7 patch...");
     enum bank_patch_result patch=ok && open_banks(&d,&pair)
         ? bank_try_patch(image,&pair) : BANK_PATCH_ERROR;
     ok=patch!=BANK_PATCH_ERROR;
@@ -486,6 +491,7 @@ static bool begin_banked(const char *rom, unsigned *overlay)
     bool present;
     struct stat st;
     uint8_t *save=malloc(BANK_SAVE_BYTES), *check=malloc(BANK_SAVE_BYTES);
+    XULU_STEP("Reading 4 Mbit save...");
     ok=save && check && recover_previous(path,&present);
     if (ok && present) {
         ok=!stat(path,&st) && st.st_size==BANK_SAVE_BYTES &&
@@ -522,7 +528,10 @@ static bool begin_banked(const char *rom, unsigned *overlay)
     struct bank_pair confirmed;
     if (ok) ok=open_banks(&d,&confirmed) && !memcmp(&pair,&confirmed,sizeof(pair)) &&
                (patch!=BANK_PATCH_READY || verified_overlay(&confirmed));
-    if (ok) ok=bank_restore(&d,&pair,save,check);
+    if (ok) {
+        XULU_STEP("Restoring both banks...");
+        ok=bank_restore(&d,&pair,save,check);
+    }
     free(check);
     free(save);
     if (!ok) { puts("4 Mbit setup failed."); return false; }
@@ -549,6 +558,7 @@ bool xulu_stage_game_save(const char *rom, const struct xulu_sram_bus *bus,
 bool xulu_stage_launch_save(const char *rom, const struct xulu_sram_bus *bus,
                             unsigned selector, bool enhanced, unsigned *overlay)
 {
+    XULU_STEP("Checking save files...");
     *overlay=0;
     const bool standard = selector != 0 && selector != 4;
     char selected[XULU_SAVE_PATH_BYTES];
@@ -638,11 +648,13 @@ bool xulu_stage_launch_save(const char *rom, const struct xulu_sram_bus *bus,
         result = keep_unmatched_save(bus, first, second)
                  ? XULU_SAVE_OK : XULU_SAVE_COMMIT_FAILED;
     } else {
+        if (exists) XULU_STEP("Writing previous save...");
         result = exists ? xulu_save_finish(&io, first, second, XULU_STOCK_SRAM_BYTES)
                         : XULU_SAVE_OK;
     }
     if (result == XULU_SAVE_OK && standard) {
         strcpy(c.path, selected);
+        XULU_STEP("Restoring save...");
         phase = "save restore";
         result = xulu_save_begin(&io, first, second, XULU_STOCK_SRAM_BYTES);
     }

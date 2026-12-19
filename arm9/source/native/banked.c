@@ -1,3 +1,4 @@
+#include "launch-spinner.h"
 #include "banked.h"
 #include <stdio.h>
 #include <string.h>
@@ -91,6 +92,7 @@ enum bank_state bank_read(const struct bank_device *d, const struct bank_pair *p
         if (off && state != cur)
             return BANK_INVALID;
         state = cur;
+        XULU_PROGRESS();
     }
     return state;
 }
@@ -128,6 +130,7 @@ bool bank_restore(const struct bank_device *d, const struct bank_pair *p, const 
             metadata(s, src + off);
             if (!d->program(p->addr[i] + off, src + off, s))
                 return false;
+            XULU_PROGRESS();
         }
         if (bank_read(d, p, i, check) != BANK_DATA || memcmp(src, check, BANK_BYTES))
             return false;

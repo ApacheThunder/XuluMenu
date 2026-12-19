@@ -18,6 +18,7 @@
 #include "native/save-type.h"
 #include "nds_loader_arm9.h"
 #include "native/compact-stdio.h"
+#include "native/launch-status.h"
 #ifdef XULU_STANDALONE_TWL
 #include "slot1/read_card.h"
 #endif
@@ -44,6 +45,17 @@ static bool start_twl_cart(void)
 const char *xulu_twl_mount_error(void)
 {
     return mount_error;
+}
+
+bool xulu_browser_writes(bool enable)
+{
+    const bool previous=save_writes_enabled;
+#ifndef XULU_BANK_CHECK
+    save_writes_enabled=enable;
+#else
+    (void)enable;
+#endif
+    return previous;
 }
 
 static bool write_twl_save_sectors(sec_t sector, sec_t count, const void *buffer)
@@ -252,6 +264,7 @@ static bool read_twl_stage(const char *path, struct xulu_twl_staging *stage,
     }
     const unsigned count = 4;
     for (unsigned i = 0; ok && i < count; ++i) {
+        XULU_COUNT("Loading DSi segment %u/4\n", i+1);
         const struct xulu_twl_segment *image = &images[i];
         uint8_t *target = (uint8_t *)image->staging;
         ok = !fseek(rom, image->offset, SEEK_SET) &&
@@ -266,10 +279,11 @@ static bool read_twl_stage(const char *path, struct xulu_twl_staging *stage,
     return ok;
 }
 
-// DS homebrew has no enhanced segments or retail save type. Stage the
-// two binaries while the menu owns the filesystem, then use the DS handoff.
+// Stage the DS pair while the menu owns the filesystem. Never load the
+// optional DSi segments or set up retail saves on this path.
 void xulu_launch_twl_homebrew(const char *path)
 {
+    XULU_STEP("Loading homebrew...");
     struct xulu_twl_staging *stage = (struct xulu_twl_staging *)XULU_TWL_STAGE_BASE;
     struct xulu_twl_segment images[4];
     struct xulu_twl_layout_mailbox arm7;
@@ -277,9 +291,16 @@ void xulu_launch_twl_homebrew(const char *path)
         puts("ARM7 DSi RAM is unavailable.");
         return;
     }
-    if (!read_twl_header(path, stage) || !xulu_twl_layout(stage, images, false) ||
-        images[0].target >= 0x023f4000 || ((images[0].length | images[1].length) & 3u)) {
-        puts("Requires DS homebrew (.nds).");
+    if (!read_twl_header(path, stage)) {
+        puts("Cannot read homebrew header.");
+        return;
+    }
+    if (stage->header[0x12]==3) {
+        puts("DSi-only header.\nUse a DS-compatible .nds build.");
+        return;
+    }
+    if (!xulu_ds_homebrew_layout(stage, images)) {
+        puts("Invalid DS homebrew layout.");
         return;
     }
     char cwd[PATH_MAX];
@@ -308,12 +329,14 @@ void xulu_launch_twl_homebrew(const char *path)
         stage->hashes[i] = xulu_twl_checksum((const u8 *)images[i].staging, images[i].length);
     stage->magic = XULU_DS_HOMEBREW_MAGIC;
     // runNativeTwlRetail flushes the entire cache before releasing ARM7.
+    XULU_STEP("Starting homebrew...");
     runNativeTwlRetail(XULU_DS_HOMEBREW_SLOT, stage->size,
                        xulu_twl_checksum(stage->header, 0x160), false);
 }
 
 void xulu_launch_twl(const char *path, bool enhanced)
 {
+    XULU_STEP("Reading game header...");
     struct xulu_twl_layout_mailbox arm7;
     if (!read_twl_arm7(&arm7) || !arm7.dsi_mode || !(arm7.scfg_ext & BIT(15))) {
         puts("ARM7 DSi RAM is unavailable.");
@@ -370,5 +393,6 @@ void xulu_launch_twl(const char *path, bool enhanced)
     }
     stage->magic = XULU_TWL_NATIVE_MAGIC;
     DC_FlushRange(stage, sizeof(*stage));
+    xulu_start_status(save_type, overlay);
     runNativeTwlRetail(slot, stage->size, xulu_twl_checksum(header, 0x160), enhanced);
 }

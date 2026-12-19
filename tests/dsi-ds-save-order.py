@@ -17,11 +17,15 @@ def replay(image, sym, rom, save_ok):
     cpu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
     cpu.mem_map(base, 0x1000000)
     cpu.mem_write(base, image[offset:offset + size])
+    # Direct entry skips crt0. The ITCM load image initially overlaps .bss.
+    start = sym["__bss_start__"]
+    cpu.mem_write(start, bytes(sym["__bss_end__"] - start))
     cpu.reg_write(UC_ARM_REG_SP, STOP - 0x100)
     cpu.reg_write(UC_ARM_REG_LR, STOP)
     cpu.reg_write(UC_ARM_REG_R0, STOP + 0x100)
     cpu.reg_write(UC_ARM_REG_R1, 0)
     cpu.mem_write(STOP + 0x100, b"Tetris DS.nds\0")
+    messages = []
     events = []
     cursor = 0
 
@@ -57,7 +61,9 @@ def replay(image, sym, rom, save_ok):
         elif address == sym["xulu_select_twl_rom_map"]:
             events.append("map")
             result = False
-        elif address not in (sym["puts"], sym["fclose"], sym["DC_FlushRange"], sym["DC_InvalidateRange"]):
+        elif address == sym["puts"]:
+            messages.append(bytes(emu.mem_read(r0, 48)).split(b"\0", 1)[0])
+        elif address not in (sym["fclose"], sym["DC_FlushRange"], sym["DC_InvalidateRange"]):
             return
         emu.reg_write(UC_ARM_REG_R0, result)
         emu.reg_write(UC_ARM_REG_PC, emu.reg_read(UC_ARM_REG_LR))
@@ -70,6 +76,8 @@ def replay(image, sym, rom, save_ok):
         cpu.hook_add(UC_HOOK_CODE, hook, begin=address, end=address)
     cpu.emu_start(sym["xulu_launch_twl"] | 1, STOP, count=25_000_000)
     assert cpu.reg_read(UC_ARM_REG_PC) == STOP
+    failure = b"Could not prepare game map." if save_ok else b"Could not prepare game save."
+    assert messages == [b"\x1b[2JReading game header...", failure], messages
     assert events == (["header", "save", "map"] if save_ok else ["header", "save"])
     if not save_ok:
         assert cpu.mem_read(STAGING + 0x2000, 16) == bytes(16)

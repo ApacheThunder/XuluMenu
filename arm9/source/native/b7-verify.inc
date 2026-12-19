@@ -16,7 +16,7 @@ static bool verify_repairs(uint32_t *map, uint32_t *copies, struct xulu_native_m
             return false;
         }
     }
-    if (fix->entries) printf("FIX usable %u/%lu\n",usable,(unsigned long)fix->entries);
+    if (fix->entries) XULU_COUNT("FIX usable %u/%lu\n",usable,(unsigned long)fix->entries);
     uint32_t *buf = malloc(BANK_CHUNK);
     if (!buf) { puts("B7 out of memory"); return false; }
     nrio_cached_logical_page = UINT32_MAX;
@@ -24,13 +24,13 @@ static bool verify_repairs(uint32_t *map, uint32_t *copies, struct xulu_native_m
     bool available = true;
 #ifdef XULU_STANDALONE_TWL
     (void)refresh;
-    puts("Opening SD cache"); fflush(stdout);
+    XULU_STEP("Opening SD cache...");
     const DISC_INTERFACE *sd = get_io_dsisd();
     const bool mounted = sd && fatMountSimple("sd",sd);
     available = mounted;
     const char *root = "sd:/_xulub7";
     if (available && mkdir(root,0777) && errno != EEXIST) available = false;
-    if (!available) puts("No SD cache. Full B7 check.");
+    if (!available) XULU_STEP("No SD cache. Full B7 check.");
 #else
     const char *root = "fat:/dsystem";
 #endif
@@ -47,7 +47,7 @@ static bool verify_repairs(uint32_t *map, uint32_t *copies, struct xulu_native_m
         // No disk cache is published until the physical repairs pass.
         cache->key = key;
         miss = NULL;
-        puts("B7 recheck");
+        XULU_STEP("Rechecking B7...");
     } else if (!cache) miss = "no memory";
     else if (available) {
         FILE *in = fopen(file, "rb");
@@ -66,7 +66,7 @@ static bool verify_repairs(uint32_t *map, uint32_t *copies, struct xulu_native_m
                     imported = true;
                     cache->key = key;
                     miss = NULL;
-                    puts("B7 verified copy");
+                    XULU_STEP("B7 verified copy");
                 }
             }
         } else if (errno != ENOENT) {
@@ -83,9 +83,9 @@ static bool verify_repairs(uint32_t *map, uint32_t *copies, struct xulu_native_m
             if ((prior & ~1u) != b7_tag(map[i])) ++moved;
             if (prior != b7_tag(map[i])) ++total;
         }
-        printf("B7 fast %u/%lu\nMoved %u\n", total, (unsigned long)key.chunks, moved);
+        XULU_COUNT("B7 fast %u/%lu\n", total, (unsigned long)key.chunks);
     } else {
-        printf("B7 full: %s\n", miss);
+        XULU_COUNT("B7 full: %s\n", miss);
         if (cache) cache->key = key;
     }
     for (unsigned i = 0; ok && i < key.chunks; ++i) {
@@ -93,7 +93,7 @@ static bool verify_repairs(uint32_t *map, uint32_t *copies, struct xulu_native_m
         bool split = map[i] == UINT32_MAX;
         if (!split && !miss && cache->tag[i] == tag) continue;
         if (miss && !(i % 128)) {
-            printf("\rB7 check %u/%lu", i, (unsigned long)key.chunks);
+            XULU_COUNT("B7 check %u/%lu\n", i, (unsigned long)key.chunks);
             fflush(stdout);
         }
         unsigned sector = 0, before = used;
@@ -116,6 +116,7 @@ static bool verify_repairs(uint32_t *map, uint32_t *copies, struct xulu_native_m
             }
             puts("Repair limit or read error");
         }
+        if (result == B7_OK) XULU_PROGRESS();
         if (result != B7_OK) {
             const char *reason[] = {"OK", "ROM read", "ROM ECC", "No ECC majority",
                                     "FIX read", "No matching FIX", "FIX ECC"};
@@ -129,8 +130,8 @@ static bool verify_repairs(uint32_t *map, uint32_t *copies, struct xulu_native_m
         }
     }
     free(buf);
-    printf("\nB7 redirects %u copies %lu\n", used, (unsigned long)fix->entries);
     if (ok && (!plan || !plan->count) && cache && (miss || moved || imported || rebuild) && available && can_store) {
+        XULU_STEP("Saving B7 cache...");
         cache->checksum = b7_checksum(cache,key.chunks);
 #ifndef XULU_STANDALONE_TWL
         // DS writes go through a separate FAT driver. Even a failed write
@@ -140,7 +141,7 @@ static bool verify_repairs(uint32_t *map, uint32_t *copies, struct xulu_native_m
         FILE *out = fopen(file, "wb");
         bool saved = out && fwrite(cache, 1, size, out) == size;
         if (out && fclose(out)) saved = false;
-        puts(saved ? "B7 cache saved" : "Cache write failed");
+        if (!saved) puts("Cache write failed");
     }
 #ifdef XULU_STANDALONE_TWL
     if (mounted) fatUnmount("sd:");

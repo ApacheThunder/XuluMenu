@@ -37,7 +37,7 @@ def replay(image, sym, expected, keys=0, usb=False, fat=True, dsi=False, files=(
         elif pc == sym["keysDown"]:
             assert not dsi, "DSi startup should enter the browser without waiting for A"
             result = A
-        elif pc in (sym["_Z7InitGUIv"], sym["puts"], sym["swiWaitForVBlank"]):
+        elif pc in (sym["_Z7InitGUIb"], sym["puts"], sym["swiWaitForVBlank"]):
             result = 0
         elif pc == sym["xulu_mount_twl_cart"]:
             events.append("DSi mount")
@@ -54,10 +54,10 @@ def replay(image, sym, expected, keys=0, usb=False, fat=True, dsi=False, files=(
             result = fat
         elif pc == sym["access"]:
             result = 0 if path(emu) in files else 0xffffffff
-        elif pc in (sym["_Z11FileBrowserv"], sym["_Z14RecoveryPromptv"],
+        elif pc in (sym["_Z11FileBrowserv"], sym["_Z14RecoveryPromptb"],
                     sym["runSRLbinary"], sym["runNdsFile"]):
             events.append({sym["_Z11FileBrowserv"]: "browser",
-                           sym["_Z14RecoveryPromptv"]: "recovery",
+                           sym["_Z14RecoveryPromptb"]: "mount failure" if r0 else "shortcut",
                            sym["runSRLbinary"]: f"payload {r0}",
                            sym["runNdsFile"]: "override"}[pc])
             if pc == sym["runNdsFile"]:
@@ -90,8 +90,8 @@ if __name__ == "__main__":
     replay(image, sym, normal + ["/boot.nds"], files=("/boot.nds", "/udisk.nds", *autoruns))
     replay(image, sym, normal + ["/udisk.nds"], files=("/udisk.nds", *autoruns))
     replay(image, sym, normal + ["browser"], keys=B, usb=True, files=("/boot.nds", *autoruns))
-    replay(image, sym, normal + ["recovery"], fat=False)
-    replay(image, sym, ["recovery"], keys=L | R, fat=False, usb=True, files=("/boot.nds",))
+    replay(image, sym, normal + ["mount failure"], fat=False)
+    replay(image, sym, ["shortcut"], keys=L | R, fat=False, usb=True, files=("/boot.nds",))
     replay(image, sym, ["payload 1"], keys=L | R | A | B | UP, fat=False)
     replay(image, sym, ["USB probe", "payload 2"], usb=True)
     replay(image, sym, normal + ["payload 0"], keys=SELECT, usb=True)

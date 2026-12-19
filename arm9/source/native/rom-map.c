@@ -1,3 +1,4 @@
+#include "launch-spinner.h"
 #include "rom-map.h"
 
 #include <string.h>
@@ -24,6 +25,7 @@ static bool cluster_to_map(void *context, uint32_t lba, uint32_t sectors)
     for (uint32_t at = 0; at < sectors; at += SECTORS_PER_MAP_ENTRY) {
         if (m->count == m->needed) return false;
         m->map[m->count++] = lba + at;
+        XULU_PROGRESS();
     }
     return true;
 }
@@ -112,6 +114,7 @@ enum nrio_launch_chain_result xulu_resolve_with_copies(xulu_physical_sector phys
             }
         }
         map[entry] = first;
+        XULU_PROGRESS();
     }
 
     // Hash the actual little-endian map words, not host-endian storage.

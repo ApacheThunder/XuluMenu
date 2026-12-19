@@ -55,6 +55,7 @@ static bool read_slot_page(void *context, uint32_t address, uint32_t *data, uint
     nrio_read_nand_spare(spare);
     for (unsigned i = 0; i < 4 && !nrio_bus_fault; ++i)
         nrio_read_nand_sector(data + i * 128, i);
+    if (!nrio_bus_fault) XULU_PROGRESS();
     return !nrio_bus_fault;
 }
 
@@ -331,7 +332,7 @@ static uint32_t prepare_b7_map(const char *path, const struct stat *st, bool mou
     unsigned created = 0;
     struct b7_cache *carry = NULL;
 rebuild: ;
-    if (banked) { puts("RC12 reading FAT"); fflush(stdout); }
+    XULU_STEP("Reading N-Card FAT...");
     struct xulu_native_map result = {0};
     const nrio_launch_read read = mounted_nrio ? read_linked_nrio
                                 : disk && disk->readSectors ? read_sector : NULL;
@@ -373,7 +374,7 @@ rebuild: ;
             puts("NRIO read differs from file.");
             goto done;
         }
-        if (banked) { printf("Map %lu FIX %lu\n",(unsigned long)result.entries,(unsigned long)fix.entries); fflush(stdout); }
+        XULU_STEP("Mapping ROM...");
         struct b7_plan plan = {0};
         uint32_t *logical = NULL;
         if (banked) {
@@ -385,8 +386,7 @@ rebuild: ;
             memcpy(logical, map, result.entries*sizeof(*logical));
             plan.logical = logical;
             status = b7_discover(map,&result,physical_sector,equal_pending_pages);
-            puts("\nMap scanned");
-            fflush(stdout);
+            if (status == NRIO_LAUNCH_CHAIN_OK) XULU_STEP("Checking repairs...");
         } else status = xulu_resolve_rom_map(physical_sector,equal_pending_pages,NULL,map,&result);
         if (status == NRIO_LAUNCH_CHAIN_OK) {
             struct b7_key key = {B7_MAGIC, b7_hash(header, sizeof(header)), bytes,
@@ -410,12 +410,12 @@ rebuild: ;
                     free(plan.data);
                     goto done;
                 }
-                printf("Adding %u chunks to %s\n",plan.count,fix.entries?"FX2":"FIX");
+                XULU_COUNT("Adding %u chunks to %s\n",plan.count,fix.entries?"FX2":"FIX");
                 unsigned padded = b7_pad(&plan);
                 bool ok = xulu_write_fix(fix_name,plan.data,padded*BANK_CHUNK);
                 free(plan.data);
                 if (!ok) { puts("Could not verify new .FIX"); goto done; }
-                puts("FIX saved. Rechecking map.");
+                XULU_STEP("Rechecking repairs...");
                 created = fix.entries + padded;
                 second = false;
                 goto rebuild;
@@ -435,6 +435,7 @@ rebuild: ;
             // Keep the regular NRIO card timing used by the mounted DSi driver.
             // In DS mode, match the stock XMenu raw map transactions.
             nrio_use_stock_map_transfers(!isDSiMode());
+            XULU_STEP("Preparing B7 map...");
             stock_slot = publish_game_map(map, result.entries);
             if (!stock_slot) puts("No usable B7 map slot.");
             nrio_use_stock_map_transfers(false);
@@ -506,7 +507,9 @@ bool xulu_select_twl_rom_map(const char *path, uint32_t bytes, unsigned save_typ
     struct stat st;
     if (!map_file_stat(path, &st) || (uint32_t)st.st_size != bytes) return false;
     const uint32_t slot = prepare_b7_map(path, &st, true, overlay);
-    if (!slot || !activate_retail_map(slot, save_type, overlay)) return false;
+    if (!slot) return false;
+    XULU_STEP("Activating B7 map...");
+    if (!activate_retail_map(slot, save_type, overlay)) return false;
     if (enhanced) {
         // Keep the verified DSi-enhanced launch sequence.
         u32 reply;
@@ -567,6 +570,7 @@ void xulu_launch_homebrew(const char *path, int argc, const char **argv)
         // Don't silently let an updater use a stale mapping.
         if (!slot && !confirm_launch_without_b7()) return;
     }
+    XULU_STEP("Starting homebrew...");
     const eRunNdsRetCode result = slot ? runNdsFileB7(path, argc, argv, slot)
                                     : runNdsFile(path, argc, argv);
     if (result != RUN_NDS_OK) {
@@ -592,6 +596,7 @@ void xulu_launch_native_game(const char *path)
     const bool wasArm7 = (REG_EXMEMCNT & ARM7_OWNS_CARD) != 0;
     uint32_t header_hash = 0;
     unsigned save_type = 0;
+    XULU_STEP("Reading game header...");
     if (!game_header_hash(path, &header_hash, &save_type)) goto prompt;
     struct stat st;
     if (!map_file_stat(path, &st)) {
@@ -606,9 +611,11 @@ void xulu_launch_native_game(const char *path)
         // Stock selects the verified map and final save mode on ARM9,
         // then the ARM7 loader reads the table and opens the raw ROM path.
         sysSetCardOwner(BUS_OWNER_ARM9);
+        XULU_STEP("Activating B7 map...");
         if (activate_retail_map(stock_slot, save_type, overlay)) {
             do { swiWaitForVBlank(); scanKeys(); } while (keysHeld() & KEY_A);
             swiWaitForVBlank();
+            xulu_start_status(save_type, overlay);
             runNativeRetail(stock_slot, bytes, header_hash);
         }
         puts("Could not activate retail map.");

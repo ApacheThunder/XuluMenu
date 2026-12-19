@@ -1,0 +1,21 @@
+#!/bin/sh
+# Invoke after the normal DS build so the generated asset headers exist.
+set -eu
+cd "$(dirname "$0")/.."
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+build() {
+    "${CXX:-g++}" -std=c++17 -Itests/browser-host -Iarm9/source -Iarm9/build \
+        -Wall -Wextra -Werror -fsanitize=address,undefined -no-pie "$@"
+}
+build tests/browser-state.cpp arm9/source/browser-state.cpp -o "$tmp/state"
+build tests/browser-host.cpp arm9/source/browser-state.cpp -o "$tmp/host"
+build tests/ui-font.cpp -o "$tmp/ui"
+build tests/browser-art.cpp -o "$tmp/art"
+build tests/browser-frame.cpp -o "$tmp/frame"
+mkdir "$tmp/data" "$tmp/mock"
+(cd "$tmp/data"; ../state)
+(cd "$tmp/mock"; ../host)
+"$tmp/ui"
+"$tmp/art" "$@"
+"$tmp/frame" "$@"

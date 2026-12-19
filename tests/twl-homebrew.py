@@ -20,10 +20,15 @@ def replay(file):
     image=Path('xulumenu.dsi').read_bytes()
     off,_,base,n=struct.unpack_from('<4I',image,32)
     u.mem_write(base,image[off:off+n])
+    # Direct entry skips crt0. The ITCM load image initially overlaps .bss.
+    start = s["__bss_start__"]
+    u.mem_write(start, bytes(s["__bss_end__"] - start))
     u.mem_write(0x023ef000,path[5:])
     u.reg_write(UC_ARM_REG_R0,0x023ef000)
     u.reg_write(UC_ARM_REG_SP,0x023e0000)
     cursor=0
+    steps=[]
+    reads=[]
     def hook(cpu,pc,size,name):
         nonlocal cursor
         a,b,c,d=[cpu.reg_read(i) for i in (UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2,UC_ARM_REG_R3)]
@@ -34,17 +39,28 @@ def replay(file):
         elif name=='fseek':cursor=len(rom) if c==2 else b
         elif name=='ftell':result=cursor
         elif name=='fread':
+            reads.append((cursor,b*c))
             data=rom[cursor:cursor+b*c];u.mem_write(a,data);cursor+=len(data);result=len(data)//b
         elif name=='getcwd':u.mem_write(a,b'fat:/\0');result=a
         elif name=='snprintf':
             assert u.mem_read(d,6)==b'fat:/\0'
             u.mem_write(a,path);result=len(path)-1
-        elif name=='puts':raise AssertionError(bytes(u.mem_read(a,50)))
+        elif name=='puts':
+            steps.append(bytes(u.mem_read(a,50)).split(b'\0',1)[0])
         cpu.reg_write(UC_ARM_REG_R0,result)
         cpu.reg_write(UC_ARM_REG_PC,cpu.reg_read(UC_ARM_REG_LR))
     handles=[u.hook_add(UC_HOOK_CODE,hook,k,begin=s[k],end=s[k]) for k in
         ('fopen','fread','fclose','ftell','fseek','swiWaitForVBlank','DC_FlushRange','DC_InvalidateRange','snprintf','getcwd','puts')]
+    stop=0x023ef800
+    u.reg_write(UC_ARM_REG_LR,stop|1)
+    if rom[0x12]==3:
+        u.emu_start(s['xulu_launch_twl_homebrew']|1,stop,count=30000000)
+        assert u.reg_read(UC_ARM_REG_PC)==stop and steps[-1].startswith(b'DSi-only header.')
+        assert reads==[(0,4096)]
+        print(file.name,'DSi-only header stopped before staging')
+        return
     u.emu_start(s['xulu_launch_twl_homebrew']|1,s['runNativeTwlRetail'],count=30000000)
+    assert steps==[b'\x1b[2JLoading homebrew...',b'\x1b[2JStarting homebrew...'],steps
     assert u.reg_read(UC_ARM_REG_PC)==s['runNativeTwlRetail'],hex(u.reg_read(UC_ARM_REG_PC))
     args=[u.reg_read(i) for i in (UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2,UC_ARM_REG_R3)]
     assert args[:2]==[1,len(rom)] and args[3]==0
@@ -62,12 +78,19 @@ def replay(file):
     a=s['prepare_dsi_nds_peripherals']
     u.hook_add(UC_HOOK_CODE,lambda c,*_:c.reg_write(UC_ARM_REG_PC,c.reg_read(UC_ARM_REG_LR)),begin=a,end=a)
     src,entry,dest,n,src7,entry7,dest7,n7=struct.unpack_from('<8I',rom,32)
+    assert reads==[(0,4096),(src,n),(src7,n7)],reads
     u.emu_start(s['main']|1,entry7,count=65000000)
     assert u.reg_read(UC_ARM_REG_PC)==entry7,hex(u.reg_read(UC_ARM_REG_PC))
     assert u.mem_read(dest7,n7)==rom[src7:src7+n7]
     assert word(0x023ffe24)==entry and word(0x023ffe70)==0x5f617267
     assert u.mem_read(word(0x023ffe74),word(0x023ffe78))==path
-    d=dest+rom.index(b'\xed\xa5\x8d\xbf Chishm')-src
+    assert u.mem_read(0x023ffe12,1)==rom[0x12:0x13]
+    slot=rom.find(b'\xed\xa5\x8d\xbf Chishm',src,src+n)
+    if slot<0:
+        assert u.mem_read(dest,n)==rom[src:src+n]
+        print(file.name,'DS entry, ARM7, unmodified slotless ARM9 and argv passed')
+        return
+    d=dest+slot-src
     assert word(d+64)==d and u.mem_read(d+96,4)==b'NRIO' and word(d+100)==0x123
     assert word(d+0x70)==d+0xe9 and u.mem_read(d+15,1)==rom[d-dest+src+15:d-dest+src+16]
     assert u.mem_read(dest,d-dest)==rom[src:src+d-dest]

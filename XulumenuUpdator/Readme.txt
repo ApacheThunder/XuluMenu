@@ -1,13 +1,21 @@
-Ensure new update bin is multiple of 0x20000 (prior to marker insertion). Pad file to fill the final 0x20000 block near end of file when needed.
-After marker insertion, remove any additional zero data the marker tool might have added then make sure last byte is changed to 0x00 instead of 0xFF.
+Build Update File in nrioTool reads nrioFiles/update.bin and creates
+nrioFiles/update_converted.bin. It pads the raw image to a multiple of
+0x20000 bytes and appends three ECC bytes per 512-byte sector. Each packed
+allocation occupies 0x20300 bytes. Do not edit ECC or the final byte by hand.
 
-Any markers present in 0xFF padding should be 0xFF filled as well.
+ARM9 file offset 0x794 is the write verification retry limit. It is 7 in
+arm9.bin and 8 in arm9_bootleg.bin and arm9_dummymkr.bin. Do not change it
+to match the payload size. The loop at 0x744 resets the attempt count for
+each address. The success path at 0x864 consumes one 0x20000-byte allocation.
+After exhausted retries the physical address advances without consuming data.
+The bootleg variant starts at 0x40000. The others start at 0x80000. These
+are different layouts. A successful offline decode does not establish that
+a firmware image can be installed on a particular card.
 
-Note that in arm9 binaries of this version of udisk Updator defines the max allowed update size at offset 0x794 in the bin file.
-
-This is a multiple of 0x20000. It is recommended to increase/decrease the max block count to match the block count your update bin takes up.
-
-For example a file just over 1MB tends to require 9 blocks so change the value to 09.
+nrioTool's generator caps the packed file at 2 MiB (15 whole allocations).
+The custom uDisk installer takes a raw compact .nds of up to 8 allocations.
+The nrioTool bundle builder caps the DS XuluMenu image at 6 allocations.
+Use the raw .nds for those installers and the converted payload for NitroFS.
 
 As for NitroFS data structure, file name for update can be anything as long as it has an extension (like NDS or BIN for example).
 Though filenames of excessive length may bug out UI. A file with no extension is reserved for UI to use as a "version" string.

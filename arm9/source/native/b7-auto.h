@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "rom-map.h"
+#include "launch-status.h"
 
 enum { MAX_REPAIRS = 64 };
 struct b7_plan {
@@ -22,7 +23,7 @@ static inline enum nrio_launch_chain_result b7_discover(uint32_t *map,
 {
     for (unsigned i=0; i<out->entries; ++i) {
 #ifdef ARM9
-        if (!(i%512)) { iprintf("\rMapping %u/%lu",i,(unsigned long)out->entries); fflush(stdout); }
+        if (!(i%512)) { XULU_COUNT("Mapping %u/%lu\n",i,(unsigned long)out->entries); fflush(stdout); }
 #endif
         struct xulu_native_map part = {.entries=1};
         enum nrio_launch_chain_result status =

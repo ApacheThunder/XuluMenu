@@ -46,7 +46,14 @@ def main():
         original = decode_lz10(args.input.read_bytes())
     except (IndexError, ValueError) as exc:
         parser.error(f"{args.input}: malformed LZ10 payload ({exc})")
-    args.output.write_bytes(struct.pack("<I", len(original)) + zlib.compress(original, 9))
+    # Different DEFLATE block boundaries can save a sector in the compact
+    # build. Both candidates use the same zlib stream format on the DS.
+    encoder = zlib.compressobj(level=9, memLevel=7)
+    candidate = encoder.compress(original) + encoder.flush()
+    packed = min(zlib.compress(original, 9), candidate, key=len)
+    if zlib.decompress(packed) != original:
+        parser.error("recovery payload did not round-trip")
+    args.output.write_bytes(struct.pack("<I", len(original)) + packed)
 
 
 if __name__ == "__main__":
