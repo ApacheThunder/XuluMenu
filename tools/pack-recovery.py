@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Repack an existing Nintendo LZ10 payload as length-prefixed zlib data."""
+"""Repack an existing Nintendo LZ10 payload or a raw loader as length-prefixed zlib data."""
 import argparse
 from pathlib import Path
 import struct
@@ -41,9 +41,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--raw", action="store_true", help="Input is an uncompressed loader")
     args = parser.parse_args()
     try:
-        original = decode_lz10(args.input.read_bytes())
+        data = args.input.read_bytes()
+        original = data if args.raw else decode_lz10(data)
     except (IndexError, ValueError) as exc:
         parser.error(f"{args.input}: malformed LZ10 payload ({exc})")
     # Different DEFLATE block boundaries can save a sector in the compact
@@ -60,10 +62,19 @@ def main():
             chunks.append(encoder.compress(original[start:start+24576]))
             chunks.append(encoder.flush(zlib.Z_BLOCK))
         choices.append(b"".join(chunks) + encoder.flush())
+    # Optional host-side compression. Both variants use the same DS decoder.
+    try:
+        from zopfli.zlib import compress
+    except ImportError:
+        pass
+    else:
+        choices.append(compress(original, numiterations=12))
     packed = min(choices, key=len)
     if zlib.decompress(packed) != original:
         parser.error("recovery payload did not round-trip")
-    args.output.write_bytes(struct.pack("<I", len(original)) + packed)
+    result = struct.pack("<I", len(original)) + packed
+    if not args.output.exists() or args.output.read_bytes() != result:
+        args.output.write_bytes(result)
 
 
 if __name__ == "__main__":

@@ -84,8 +84,9 @@ ifeq ($(ROLE),BRIDGE)
 PNGFILES :=
 CPPFILES := $(filter-out args.cpp file_browse.cpp iconTitle.cpp,$(CPPFILES))
 CFILES := $(filter-out menu-audio.c launch-spinner.c,$(CFILES))
-BINFILES := load.bin udiskloader.bin recovery_udisk.bin recovery_stage2.bin recovery_nriousb.bin
+BINFILES := load.bin bridge_loader.bin udiskloader.bin recovery_udisk.bin recovery_stage2.bin recovery_nriousb.bin
 else
+CPPFILES := $(filter-out bridge.cpp,$(CPPFILES))
 CFILES := $(filter-out nrio_detect.itcm.c,$(CFILES))
 BINFILES := menu_dsi.bin load.bin
 endif

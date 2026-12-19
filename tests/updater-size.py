@@ -89,14 +89,15 @@ def replay(binary, payload, expected, failures, first):
 
 def main():
     nrio=Path(sys.argv[1]).resolve()
-    rom=(ROOT/'udisk-bridge.nds').read_bytes()
+    rom=(ROOT/'XuluDisk.nds').read_bytes()
     assert 0<len(rom)<=6*UNIT and struct.unpack_from('<II',rom,128)==(len(rom),512)
     with tempfile.TemporaryDirectory() as tmp:
         work=Path(tmp)
         exe=make_packer(nrio,work)
         packed={}
-        for count in (6,7,8,9,15):
-            raw=rom if count==6 else rom.ljust((count-1)*UNIT+1,b'\x55')
+        units=(len(rom)+UNIT-1)//UNIT
+        for count in sorted({units,6,7,8,9,15}):
+            raw=rom if count==units else rom.ljust((count-1)*UNIT+1,b'\x55')
             f=work/'input'
             f.write_bytes(raw)
             packed[count]=subprocess.check_output([exe,f])
@@ -107,8 +108,8 @@ def main():
             retries=binary[0x794]
             first=0x40000 if file.stem=="arm9_bootleg" else 0x80000
             assert retries in (7,8)
-            replay(binary,packed[6],rom.ljust(6*UNIT,b"\xff"),0,first)
+            replay(binary,packed[units],rom.ljust(units*UNIT,b"\xff"),0,first)
             replay(binary,packed[9],None,retries,first)
             print('PASS',file.name,hex(first),'decoded launcher, walked 9 allocations with',retries,'failed attempts on first address')
-        print(len(rom),'raw bytes,',len(packed[6]),'packed bytes,',6*UNIT-len(rom),'bytes spare')
+        print(len(rom),'raw bytes,',len(packed[units]),'packed bytes,',units,'allocations,',units*UNIT-len(rom),'bytes spare')
 if __name__=='__main__': main()

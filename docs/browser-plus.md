@@ -26,8 +26,8 @@ including attempts that fail after leaving the browser. The list does
 not imply that a game reached its title screen.
 
 The browser remembers selections in up to 12 folders per session. A
-separate 12-entry banner cache lasts until the browser closes. Holding
-B at cart startup still bypasses stock autorun. **Start at** chooses
+separate 12-entry banner cache lasts until the browser closes. With XuluDisk installed,
+holding B at startup opens its built-in file browser. **Start at** chooses
 between the browser root and highlighting the last requested title. It
 does not change firmware boot order or auto-launch a game.
 

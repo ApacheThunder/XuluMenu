@@ -47,5 +47,7 @@ for mode in ds dsi; do
     if [ "$mode" = dsi ]; then flags=-DXULU_STANDALONE_TWL; fi
     build $flags "$test/b7-cache.c" -o cache-test
     ./cache-test > result.txt
+    grep -q "B7 manual 4352/4392" result.txt
+    grep -q "B7 check 4352/4392" result.txt
     grep -o "PASS .*" result.txt
 done

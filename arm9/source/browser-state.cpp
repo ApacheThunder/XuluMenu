@@ -38,7 +38,13 @@ bool splitLocation(const char *path,Path &folder,const char *&leaf) {
     return true;
 }
 void readState() {
-    for (int kind=0;kind<=1;++kind) {
+    // Recovery only needs settings. Never allocate shelves or scan the library.
+#ifdef XULU_BRIDGE
+    constexpr int first=1;
+#else
+    constexpr int first=0;
+#endif
+    for (int kind=first;kind<=1;++kind) {
         FILE *f=fopen(files[kind][0],"rb");
         if (!f) f=fopen(files[kind][2],"rb");
         if (!f) continue;

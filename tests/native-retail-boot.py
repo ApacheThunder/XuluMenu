@@ -202,6 +202,12 @@ def run(code, addresses, rom, ecc, wrong_header=False, stock=None, from_dsi=Fals
     else:
         reference = None
 
+    # In DS mode libnds input at 02fff00c aliases the SDK title cache at
+    # 027ff00c. Seed the transfer region last, after any reference replay.
+    stale=bytearray(b"\xa5"*0x160)
+    struct.pack_into("<I",stale,12,0xffff)
+    if not from_dsi:
+        u.mem_write(0x02ffeffc,b"left"+bytes(stale)+b"next")
     stop = BASE + 0x1fc00
     u.reg_write(UC_ARM_REG_SP, BASE + 0x1f800)
     u.reg_write(UC_ARM_REG_LR, stop)
@@ -211,6 +217,9 @@ def run(code, addresses, rom, ecc, wrong_header=False, stock=None, from_dsi=Fals
     else:
         u.emu_start(addresses["load_native_retail"] | 1, stop, count=120000000)
     assert reading_game
+    if not from_dsi:
+        expected_cache=stale if wrong_header else bytes(len(stale))
+        assert u.mem_read(0x02ffeffc,0x168)==b"left"+expected_cache+b"next", "stale DS header cache or adjacent writes"
     if reference is not None:
         assert len(commands) == len(reference), (len(commands), len(reference))
         for i, (current, original) in enumerate(zip(commands, reference)):

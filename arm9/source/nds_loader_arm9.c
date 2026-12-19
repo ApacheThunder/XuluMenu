@@ -31,6 +31,7 @@
 #include "load_bin.h"
 #ifdef XULU_BRIDGE
 #include "udiskloader_bin.h"
+#include "bridge_loader_bin.h"
 #include <zlib.h>
 #include "recovery_nriousb_bin.h"
 #include "recovery_stage2_bin.h"
@@ -251,7 +252,7 @@ bool patchStagedHomebrew(u8 *image, u32 size, u32 target) {
 #ifdef XULU_BRIDGE
 /* The legacy loader expects an uncompressed SRL at TMP_DATA. Only the
  * build-time packing differs from the original recovery path. */
-int runSRLbinary(int srlType)
+static int unpackSRL(int srlType, uint8_t *destination)
 {
 	const uint8_t *payload;
 	size_t size;
@@ -274,9 +275,27 @@ int runSRLbinary(int srlType)
 	                       (u32)payload[2] << 16 | (u32)payload[3] << 24;
 	uLongf unpacked = declared;
 	if (declared < 0x200 || declared > 0x100000 ||
-	    uncompress((Bytef *)TMP_DATA, &unpacked, payload + 4, size - 4) != Z_OK ||
+	    uncompress(destination, &unpacked, payload + 4, size - 4) != Z_OK ||
 	    unpacked != declared)
 		return -1;
+	return (int)unpacked;
+}
+
+// Use a separate buffer during diagnostics. Never enter the bootloader,
+// claim VRAM D, or overwrite the reset staging area during this test.
+int checkSRLbinary(int srlType)
+{
+	uint8_t *scratch = malloc(0x100000);
+	if (!scratch) return -2;
+	int result = unpackSRL(srlType, scratch);
+	free(scratch);
+	return result;
+}
+
+int runSRLbinary(int srlType)
+{
+	int unpacked = unpackSRL(srlType, (uint8_t *)TMP_DATA);
+	if (unpacked < 0) return -1;
 	DC_FlushRange((const void *)TMP_DATA, unpacked);
 
 	// Start Bootloader
@@ -464,7 +483,23 @@ eRunNdsRetCode runNdsFileB7(const char *filename, int argc, const char **argv, u
 	
 	installBootStub(havedsiSD);
 
+#ifdef XULU_BRIDGE
+	// Decompress in RAM before changing IRQ or VRAM state. The generated
+	// raw size is independent of the compressed image's length prefix.
+	if (bridge_loader_bin_size < 4 || readAddr((data_t *)bridge_loader_bin,0) != load_bin_size)
+		return RUN_NDS_LOADER_FAILED;
+	u8 *loader = malloc(load_bin_size);
+	if (!loader) return RUN_NDS_LOADER_FAILED;
+	uLongf length = load_bin_size;
+	eRunNdsRetCode result = RUN_NDS_LOADER_FAILED;
+	if (uncompress(loader, &length, bridge_loader_bin + 4, bridge_loader_bin_size - 4) == Z_OK &&
+	    length == load_bin_size)
+		result = runNds(loader, length, st.st_ino, true, true, argc, argv, b7Slot);
+	free(loader);
+	return result;
+#else
 	return runNds (load_bin, load_bin_size, st.st_ino, true, true, argc, argv, b7Slot);
+#endif
 }
 
 eRunNdsRetCode runNdsFile(const char *filename, int argc, const char **argv)

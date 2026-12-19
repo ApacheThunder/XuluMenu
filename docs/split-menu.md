@@ -1,26 +1,45 @@
-# File-based XuluMenu prototype
+# File-based XuluMenu setup
 
-Build the two browser launchers with `make`. Only `make split` also builds the bridge as part of the set.
-The optional bridge is a separate development build. Keep the currently
-installed uDisk for initial tests.
+Use the N-Card's root `xmenu.dat` for normal play. Leave working hidden
+uDisk firmware in place. The default `make` builds the two menu files.
+`make split` also builds the optional XuluDisk firmware.
 
-## Try the menu without changing hidden NAND
+## Install with nrioTool
 
-1. Back up the cart files and finish any pending save with the known-good menu.
-2. For a DSi test, copy the new xmenu.dat to the console SD as Xulu-File.dsi.
-   Use a DSi-mode homebrew launcher with the N-Card inserted.
-3. For a DS test on an existing XuluMenu uDisk replacement, put the same
-   binary on the N-Card as boot.nds. Preserve any existing boot.nds off-card
-   before replacing it. Keep the stock xmenu.dat in place.
-4. Check that the browser opens once. Start a known DS game, save, reboot
-   and confirm progress. Repeat with a known 4 Mbit DS title. Verify a
-   second launch and the return to the original game after switching titles.
-5. Remove the test boot.nds and restore the previous one if applicable.
+1. Back up the cart files and finish any pending save with a known-good
+   menu. If progress is missing, preserve the save memory and pending
+   record before launching another title.
+2. Launch nrioTool from the DSi SD and choose **Utility Menu → Install
+   XuluMenu (file)**. Wait for verification.
+3. Check the N-Card root. The installer can rename a matching test
+   `boot.nds` to `XULU.BOT`. An already-installed result leaves overrides
+   alone. Preserve any other launcher before moving it out of the boot
+   order. Leave the console SD's boot files alone.
+4. On an older XuluMenu uDisk replacement, enable **Auto XMenu**.
+   Boot normally and check that the intended menu opens.
 
-Normal save writeback and filesystem updates still occur. These tests do
-not install a replacement uDisk or demonstrate long-term NAND endurance.
+For standalone DSi use, launch `xulumenu.dsi` from the console SD with
+the N-Card inserted.
 
-## Test the stock menu slot separately
+## Diamond save writeback
+
+On an N-Card running an older XuluMenu uDisk replacement, launching the
+menu as `boot.nds` reproduced a rollback in Pokémon Diamond even when
+reopening the same game immediately. Before reboot, the pending record
+pointed to Diamond and SRAM held a newer, checksum-valid save. After a
+normal boot to the browser, the record was gone while the save file,
+backup, banks and SRAM were unchanged. Replaying the pre-boot snapshot
+through the current writeback code on a host updated the save correctly.
+The component responsible for the on-cart failure remains unconfirmed.
+
+With the same working firmware left in place and the menu installed as
+`xmenu.dat` without the override, both checks passed on hardware.
+
+- Save in Diamond, power off, reboot and confirm the new location and time.
+- Save again, launch Phantom Hourglass, then return to Diamond and confirm
+  the newer progress.
+
+## Manual installation
 
 Preserve the original stock xmenu.dat off-card and copy it to
 DSYSTEM/XMENU.BAK on the N-Card. Verify that the copy matches before
@@ -38,16 +57,18 @@ boot on the actual card. If it fails, restore the original root file using
 nrioTool from the console SD. Do not reflash to diagnose a file launch.
 After successful validation, routine updates replace only xmenu.dat.
 
-## Optional bridge
+## Optional XuluDisk firmware
 
-udisk-bridge.nds omits the browser and retail game launcher. It retains
+See [XuluDisk controls and reports](bridge.md) for the recovery screen.
+
+XuluDisk.nds omits the full browser and retail game launcher. It retains
 recovery, USB and pending-save protection for legacy launches. It checks
 boot.nds, udisk.nds and numbered slots before the menu. Stock uDisk still
 handles numbered slots and stock XMenu. Auto XMenu applies to stock XMenu.
 A recognized XUFM menu is the browser itself and starts even with Auto
-XMenu off. Hold B to skip overrides and try the file browser. Without
-a usable menu the bridge stops. L+R still opens recovery before mounting.
-The bridge checks file length and section bounds for XUFM, not every byte
+XMenu off. Hold B at startup to open the built-in file browser directly,
+even with a valid XuluMenu installed. L+R opens recovery before mounting.
+XuluDisk checks file length and section bounds for XUFM, not every byte
 of the payload. Verify copies independently.
 
 ## Offline checks
@@ -58,7 +79,7 @@ the repository root with the existing host test prerequisites.
 ```
 python3 tests/boot-routing.py --split
 python3 tests/bank-arm9.py /path/to/original/xmenu.dat --split
-python3 tests/updater-size.py /path/to/nrioTool --bridge
+python3 tests/updater-size.py /path/to/nrioTool
 ```
 
 The boot simulation runs linked ARM9 entry points with mocked hardware.

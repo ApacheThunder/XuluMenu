@@ -32,7 +32,7 @@ int main() {
     for (uint16_t word:tiles) assert(!word);
     assert(c.x==6 && c.y==ui::statusInset);
     for (const char *msg:{"Loading...", "Reading game header...", "Checking save files...",
-                          "Mapping ROM...", "B7 check 16384/16384", "Starting game..."}) {
+                          "Mapping ROM...", "B7 check 16384/16384", "B7 manual 16384/16384", "Starting game..."}) {
         c.clear();
         feed(msg);
         assert(c.y==ui::statusInset);

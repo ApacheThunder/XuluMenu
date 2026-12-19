@@ -36,8 +36,7 @@
 #include "iconTitle.h"
 #include "menu-audio.h"
 #else
-#include <initializer_list>
-#include "nrio_detect.h"
+int bridgeBoot();
 #endif
 #include "browser-state.h"
 #include "ui-font.h"
@@ -166,45 +165,6 @@ int FileBrowser() {
 	}
 }
 
-#else
-int RecoveryPrompt(bool mountFailed) {
-	InitGUI(true);
-	puts("Stock uDisk recovery");
-	puts(mountFailed ? "N-Card filesystem did not mount.\n" : "L + R held at startup.\n");
-	puts("A Boot built-in uDisk\n");
-	puts("Hold START + SELECT with A\nfor uDisk's format menu.");
-	for (;;) {
-		swiWaitForVBlank();
-		scanKeys();
-		if (keysDown() & KEY_A) {
-			if (runSRLbinary(0) < 0)
-				puts("\nCould not unpack stock uDisk.");
-		}
-	}
-}
-
-// Only our own file menu is a known homebrew target. Stock XMenu and
-// numbered slots require the mapper and save commands in stock uDisk.
-enum class FileMenu { Missing, Stock, Xulu, Invalid };
-static FileMenu identifyMenu() {
-	struct stat st;
-	if (stat("/xmenu.dat",&st)) return errno==ENOENT ? FileMenu::Missing : FileMenu::Invalid;
-	if (!S_ISREG(st.st_mode) || st.st_size<0x214) return FileMenu::Invalid;
-	FILE *file=fopen("/xmenu.dat","rb");
-	if (!file) return FileMenu::Invalid;
-	uint32_t header[0x214/4];
-	bool read=fread(header,1,sizeof(header),file)==sizeof(header);
-	if (fclose(file) || !read) return FileMenu::Invalid;
-	if (memcmp(header,"XULUMENU",8)) return FileMenu::Stock;
-	if (memcmp(header+3,"XUFM01\2",7) || header[0x210/4]!=(uint32_t)st.st_size)
-		return FileMenu::Invalid;
-	for (int i : {0x20,0x30,0x1c0,0x1d0}) {
-		const uint32_t *section=header+i/4;
-		if (section[0]<0x4000 || section[0]>=header[0x210/4] || !section[3] ||
-		    section[3]>header[0x210/4]-section[0]) return FileMenu::Invalid;
-	}
-	return FileMenu::Xulu;
-}
 #endif
 
 int main(void) {
@@ -229,48 +189,6 @@ int main(void) {
 	puts("N-Card setup failed.");
 	for (;;) swiWaitForVBlank();
 #else
-	// Keep the recovery and Slot-2 paths ahead of the filesystem.
-	scanKeys();
-	u32 KeysHeld = keysHeld();
-	if ((KeysHeld & KEY_L) && (KeysHeld & KEY_R) && (KeysHeld & KEY_A) && (KeysHeld & KEY_B) && (KeysHeld & KEY_UP)) {
-		return runSRLbinary(1); // Recovery option if need to boot stage2. (only accessible if XuluMenu boots before stage2. Aka, N-Cards setup as bootleg games)
-	} else if ((KeysHeld & KEY_L) && (KeysHeld & KEY_R)) {
-		return RecoveryPrompt(false); // Recovery option if FAT init hangs
-	}
-	nrio_usb_type_t usb = nrio_usb_detect();
-	if (!(KeysHeld & KEY_SELECT) && !(KeysHeld & KEY_B) && (usb.board_type != 0)) {
-		return runSRLbinary(2); // New open source version of uDisk with better performance/Linux compatiblity. Courtasy of asiekierka
-	}
-	// Retail uses the same cart setup commands as stock uDisk.
-	const bool ready=xulu_stock_browser_init();
-	if (!fatInitDefault()) return RecoveryPrompt(true);
-	browser::readState();
-	const bool bypass=KeysHeld & KEY_B;
-	const char *target=nullptr;
-	bool stock=false;
-	if (!bypass) {
-		if (!access("/boot.nds", F_OK)) target="/boot.nds";
-		else if (!access("/udisk.nds", F_OK)) target="/udisk.nds";
-		else stock=!access("/autorun1.nds", F_OK) || !access("/autorun2.nds", F_OK) ||
-			!access("/autorun3.nds", F_OK);
-	}
-	bool fileMenu=false;
-	if (!target && !stock) {
-		const FileMenu menu=identifyMenu();
-		fileMenu=menu==FileMenu::Xulu;
-		if (fileMenu) target="/xmenu.dat";
-		stock=!bypass && menu==FileMenu::Stock && browser::prefs.value[browser::AutoXMenu];
-	}
-	InitGUI(true);
-	if (!target && !stock) puts("Check xmenu.dat or Auto XMenu.");
-	// The new menu commits the pending save itself on both DS and DSi.
-	else if (!ready || (!fileMenu && !xulu_finish_pending_native_save())) puts("Save or cart check failed.");
-	else {
-		if (target) runNdsFile(target,0,NULL);
-		else runSRLbinary(0);
-		puts("Could not start menu.");
-	}
-	puts("L+R at boot for recovery.");
-	for (;;) swiWaitForVBlank();
+	return bridgeBoot();
 #endif
 }

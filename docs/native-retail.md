@@ -36,7 +36,7 @@ the replacement with explicit `FF` spare data.
 ## Verification
 
 The hardware-tested development build launched retail games directly on
-the project carts. Only the optional bridge includes the three recovery payloads. Retest the final candidate on hardware before publishing it
+the project carts. Only XuluDisk includes the three recovery payloads. Retest the final candidate on hardware before publishing it
 as a stable release.
 
 The commands below assume a completed `make split` build, Python with Unicorn installed,
@@ -49,7 +49,7 @@ python3 tests/twl-packaging.py xulumenu.dsi arm9/xulumenu-twl.elf arm7/xulumenu-
 python3 tests/native-twl-handoff.py bootloader/load.elf data/load.bin enhanced-game.nds
 python3 tests/native-browser-init.py arm9/xulumenu-twl.elf xmenu.dat
 python3 tests/native-save-stripe.py arm9/xulumenu-twl.elf xmenu.dat
-python3 tests/recovery-payloads.py arm9/xulu-bridge.elf udisk-bridge.nds
+python3 tests/recovery-payloads.py arm9/xulu-bridge.elf XuluDisk.nds
 python3 tests/native-map-program-bus.py stock-xmenu.dat arm9/xulumenu-twl.elf xmenu.dat
 python3 tests/native-retail-boot.py bootloader/load.elf data/load.bin game.nds stock-xmenu.dat
 ```
@@ -60,6 +60,6 @@ python3 tests/native-retail-boot.py bootloader/load.elf data/load.bin game.nds s
 - The recovery test stages each original payload from the built application
   and checks that a malformed compressed stream stops before reset.
 - On hardware, test an existing save and a fresh save by switching between
-  two games and rebooting. Verify one homebrew launch. Test recovery and USB only on the optional bridge. Try native launch
+  two games and rebooting. Verify one homebrew launch. Test recovery and USB only on XuluDisk. Try native launch
   with `xmenu.dat` renamed and no root autoboot override to rule out a
   stock handoff. There is no need to format or recopy a working ROM.

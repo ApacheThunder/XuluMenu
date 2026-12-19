@@ -4,7 +4,12 @@
 namespace ui {
 constexpr int lineHeight=16;
 constexpr int statusInset=4, statusHeight=lineHeight+2*statusInset;
+constexpr uint16_t diskBackground=0x8000 | 1 | (1<<5) | (1<<10);
+#ifdef XULU_BRIDGE
+constexpr uint16_t statusBackground=diskBackground;
+#else
 constexpr uint16_t statusBackground=0x8000 | 2 | (7<<5) | (14<<10);
+#endif
 enum Align { Left, Center, Right };
 
 inline const uint8_t *glyph(unsigned c) {

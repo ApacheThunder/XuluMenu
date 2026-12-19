@@ -13,7 +13,7 @@ BASE, STAGING, STOP = 0x02000000, 0x02300000, 0x022f0000
 ASSETS = ("udisk", "stage2", "nriousb")
 
 
-def replay(image, symbols, selector, expected, corrupt=False):
+def replay(image, symbols, selector, expected, corrupt=False, check=False):
     off, _, dest, size = struct.unpack_from("<4I", image, 0x20)
     assert dest == BASE
     cpu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
@@ -31,7 +31,7 @@ def replay(image, symbols, selector, expected, corrupt=False):
     # Recovery must still stage every payload with no filesystem available.
     file_calls = {symbols[name] for name in ("fopen", "fread", "access", "fatInitDefault")
                   if name in symbols}
-    heap = 0x02200000
+    heap = 0x02100000
     flushed = False
     reset = False
 
@@ -52,7 +52,7 @@ def replay(image, symbols, selector, expected, corrupt=False):
         elif pc == symbols["free"]:
             pass
         elif pc == symbols["DC_FlushRange"]:
-            assert not corrupt and r0 == STAGING
+            assert not check and not corrupt and r0 == STAGING
             assert emu.reg_read(UC_ARM_REG_R1) == len(expected)
             assert emu.mem_read(STAGING, len(expected)) == expected
             flushed = True
@@ -66,7 +66,12 @@ def replay(image, symbols, selector, expected, corrupt=False):
         emu.reg_write(UC_ARM_REG_PC, emu.reg_read(UC_ARM_REG_LR))
 
     cpu.hook_add(UC_HOOK_CODE, hook)
-    cpu.emu_start(symbols["runSRLbinary"] | 1, STOP, count=80_000_000)
+    cpu.emu_start(symbols["checkSRLbinary" if check else "runSRLbinary"] | 1, STOP, count=80_000_000)
+    if check:
+        assert not reset and not flushed and cpu.reg_read(UC_ARM_REG_PC)==STOP
+        assert cpu.reg_read(UC_ARM_REG_R0)==(0xffffffff if corrupt else len(expected))
+        assert not any(cpu.mem_read(STAGING,len(expected)))
+        return
     if corrupt:
         assert not reset and not flushed and cpu.reg_read(UC_ARM_REG_R0) == 0xffffffff
     else:
@@ -89,4 +94,6 @@ if __name__ == "__main__":
         original = decode(path.read_bytes())
         replay(image, symbols, i, original)
         replay(image, symbols, i, original, corrupt=True)
+        replay(image, symbols, i, original, check=True)
+        replay(image, symbols, i, original, corrupt=True, check=True)
         print(f"{asset}: all {len(original)} original bytes staged, bad stream rejected.")

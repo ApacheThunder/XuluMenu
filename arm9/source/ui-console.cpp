@@ -5,11 +5,17 @@
 #include "browser-state.h"
 #include "native/launch-spinner.h"
 
+#ifdef XULU_BRIDGE
+namespace bridge { void logText(const char *,size_t); }
+#endif
+
 namespace ui {
 static Console console;
 static ssize_t writeConsole(struct _reent *,void *,const char *data,size_t len) {
 #ifndef XULU_BRIDGE
     browser::traceText(data,len);
+#else
+    bridge::logText(data,len);
 #endif
     for (size_t i=0;i<len;++i) console.put(uint8_t(data[i]));
     return len;

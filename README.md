@@ -16,26 +16,33 @@ If a launch stalls, record the last step and any displayed counts.
 
 ## Install
 
+Use `xmenu.dat` in the N-Card root for normal play. On a cart with an older
+XuluMenu uDisk replacement, Pokémon Diamond lost progress through the
+[`boot.nds` override](docs/split-menu.md#diamond-save-writeback).
+
 1. Back up the cart files and finish any pending game save.
 2. On DSi, use a build of nrioTool with **Utility Menu → Install XuluMenu
    (file)**. It preserves stock XMenu and installs the file menu. For manual
    installation see [file-based setup](docs/split-menu.md).
-3. Boot the cart normally. For standalone use, launch `xulumenu.dsi` from
+3. Check for higher-priority launchers on the cart. Back up and move aside
+   any leftover test override before booting the cart normally.
+4. For standalone use, launch `xulumenu.dsi` from
    the console SD with the N-Card inserted.
 
 Keep working uDisk firmware installed. Both menu files open the browser
 directly. A mount failure displays an error. Recovery and USB startup
-shortcuts belong to the optional bridge.
+shortcuts belong to the optional XuluDisk firmware.
 
-### Startup order on the optional bridge
+### Startup order on the optional XuluDisk firmware
 
 1. `boot.nds`
 2. `udisk.nds`
 3. `autorun1.nds`, `autorun2.nds`, then `autorun3.nds`
 4. The file-based XuluMenu, or stock `xmenu.dat` when **Auto XMenu** is on.
 
-**B** skips the overrides and looks for the XuluMenu file. Without a
-usable file menu the bridge displays an error. Stock uDisk handles numbered
+Hold **B** at boot to open XuluDisk’s built-in file browser directly.
+This skips settings, USB autoboot, overrides and `xmenu.dat`. A missing or malformed
+XuluMenu file opens the fallback DS homebrew browser when FAT is available. Stock uDisk handles numbered
 slots and stock XMenu. See [settings](docs/browser-plus.md) for controls.
 
 ## Saves and compatibility
@@ -79,16 +86,18 @@ route. Small homebrew with no complete B7-readable sector and programs
 on other devices keep the standard loader. Startup overrides and stock
 numbered autoruns keep their existing paths.
 
-## Recovery and USB on the optional bridge
+## Recovery and USB on the optional XuluDisk firmware
 
-The text-only recovery screen identifies whether the shoulder-button shortcut was
-held or the N-Card filesystem failed to mount. If it appears unexpectedly
-when chainloading, record that line and the launch method before retrying.
+The [XuluDisk preview](docs/bridge.md) has a separate recovery
+panel and a six-row fallback file browser. Press **Down** in recovery
+to browse files. Hold **L + R** at boot to enter it before mounting the N-Card.
+Hold **X** instead for a live trace of normal startup. The main menu
+and nrioTool installer do not include XuluDisk.
 
-- Hold **L + R** at boot to open the recovery prompt. **A** starts built-in
-  stock uDisk 1.45, even without a mounted filesystem. Hold **START + SELECT**
-  while pressing **A** only if you want uDisk's format menu. The built-in
-  stock menu path still needs `xmenu.dat` if you want it to open stock XMenu.
+- Press **X** in recovery to check the embedded tools, cart files and save
+  metadata. Use **L / R** to read the reports. In recovery, **B** starts full XuluMenu.
+- **A** starts built-in stock uDisk 1.45. Holding **START + SELECT** while
+  pressing **A** requests its format menu. Formatting can erase cart data.
 - The original **L + R + A + B + Up** stage-2 shortcut is retained for carts
   that boot XuluMenu before safe mode. Slot-2 USB support is still bundled.
   Hold **SELECT** at boot to skip automatic USB detection handoff.
@@ -102,7 +111,7 @@ when chainloading, record that line and the launch method before retrying.
 Run `make` from the repository root with devkitARM, the project's legacy
 non-Calico libnds and libfat, devkitPro's `nds-zlib` portlib, Python 3,
 `grit`, `ndstool`, and `dlditool` available. The default outputs are `xmenu.dat` and `xulumenu.dsi`.
-Use `make udisk-bridge.nds` only for the experimental bridge, or `make split`
+Use `make XuluDisk.nds` for the experimental firmware, or `make split`
 for all three outputs.
 The reference build used libnds `04ff07c` and libfat `fef8efe`. Override
 `LIBNDS` and `PORTLIBS` on the make command line if those libraries are in
@@ -246,7 +255,7 @@ compare both icon sizes over 600 ticks. The animation format follows
 
 ## Build checks
 
-The optional bridge fits six uDisk allocations. Run
+XuluDisk v0.3 fits five 128 KiB uDisk allocations. Run
 `python3 tests/updater-size.py /path/to/nrioTool` after building to check the
 header, round-trip through the generator, and replay the original updater
 loops in Unicorn with simulated writes. See [updater notes](XulumenuUpdator/Readme.txt).
@@ -267,7 +276,7 @@ The audio bank holds a losslessly compressed copy of the original 44.1 kHz
 plays 24,252 bytes. No external audio file is needed on the cart.
 
 Select, back, launch and error are the existing HBMenu Deluxe samples
-(ntr-hb-menu deluxe, dcca7c9, arm9/audio). Both browser launchers use 24 kHz ADPCM. The bridge has no UI audio. To regenerate both banks run
+(ntr-hb-menu deluxe, dcca7c9, arm9/audio). Both browser launchers use 24 kHz ADPCM. XuluDisk has no UI audio. To regenerate both banks run
 `python3 tools/pack-menu-audio.py /path/to/HBMenuDeluxe/arm9/audio /path/to/xmenu.dat`
 with FFmpeg and Python audioop available. Normal builds use the prebuilt
 banks. To check the initial selection and linked audio playback routines,

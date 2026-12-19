@@ -1,0 +1,136 @@
+#pragma once
+#include "bridge-view.h"
+#include <errno.h>
+#include <sys/stat.h>
+#include <sys/statvfs.h>
+#include <zlib.h>
+extern "C" {
+#include "native/save-record.h"
+}
+
+namespace bridge {
+enum class FileMenu { Missing, Stock, Xulu, Invalid };
+inline FileMenu identifyMenu(const char *path="fat:/xmenu.dat") {
+    struct stat st;
+    if (stat(path,&st)) return errno==ENOENT ? FileMenu::Missing : FileMenu::Invalid;
+    if (!S_ISREG(st.st_mode) || st.st_size<0x214) return FileMenu::Invalid;
+    FILE *file=fopen(path,"rb");
+    if (!file) return FileMenu::Invalid;
+    uint32_t header[0x214/4];
+    bool read=fread(header,1,sizeof(header),file)==sizeof(header);
+    if (fclose(file) || !read) return FileMenu::Invalid;
+    if (memcmp(header,"XULUMENU",8)) return FileMenu::Stock;
+    if (memcmp(header+3,"XUFM01\2",7) || header[0x210/4]!=(uint32_t)st.st_size)
+        return FileMenu::Invalid;
+    const unsigned fields[]={0x20,0x30,0x1c0,0x1d0};
+    for (unsigned i:fields) {
+        const uint32_t *section=header+i/4;
+        if (section[0]<0x4000 || section[0]>=header[0x210/4] || !section[3] ||
+            section[3]>header[0x210/4]-section[0]) return FileMenu::Invalid;
+    }
+    return FileMenu::Xulu;
+}
+
+inline const char *kind(FileMenu menu) {
+    switch (menu) {
+        case FileMenu::Xulu: return "XuluMenu";
+        case FileMenu::Stock: return "Other / stock";
+        case FileMenu::Missing: return "Missing";
+        default: return "Invalid / I/O";
+    }
+}
+
+inline void sizeRow(Report &r,int page,int row,const char *label,const char *path) {
+    struct stat st;
+    if (stat(path,&st)) {
+        bool absent=errno==ENOENT;
+        r.set(page,row,label,absent?"Absent":"Stat failed",absent?muted:coral);
+    } else if (!S_ISREG(st.st_mode) || st.st_size<=0) r.set(page,row,label,"Invalid",coral);
+    else {
+        char value[32];
+        snprintf(value,sizeof(value),"%lu B",(unsigned long)st.st_size);
+        r.set(page,row,label,value);
+    }
+}
+
+inline bool readCrc(FILE *f,unsigned offset,unsigned bytes,uint32_t &crc) {
+    static unsigned char buffer[2048];
+    if (fseek(f,offset,SEEK_SET)) return false;
+    crc=0;
+    while (bytes) {
+        unsigned n=bytes<sizeof(buffer)?bytes:sizeof(buffer);
+        if (fread(buffer,1,n,f)!=n) return false;
+        crc=crc32(crc,buffer,n);
+        bytes-=n;
+    }
+    return true;
+}
+
+// Compare only the resources consumed by bank_try_patch. No NAND commands,
+// save writeback, cleanup of empty journals or configuration changes here.
+inline void resources(Report &r) {
+    FILE *f=fopen("fat:/DSYSTEM/XMENU.BAK","rb");
+    if (!f) {
+        r.set(Saves,1,"4 Mbit resources",errno==ENOENT?"No backup":"Open failed",amber);
+        return;
+    }
+    uint32_t sum;
+    bool ok=readCrc(f,0x4559c,0x314,sum) && sum==0x39f3fd0c &&
+            readCrc(f,0x88e50,0x1f4,sum) && sum==0xa6926f0e &&
+            readCrc(f,0x891d8,0x1960,sum) && sum==0x8c36de51;
+    if (fclose(f)) ok=false;
+    r.set(Saves,1,"4 Mbit resources",ok?"3 CRCs OK":"Check failed",ok?lime:coral);
+}
+
+inline void journal(Report &r) {
+    static uint8_t data[XULU_SAVE_RECORD_BYTES];
+    static char name[XULU_SAVE_PATH_BYTES];
+    const char *status="Absent";
+    Pixel color=muted;
+    FILE *f=fopen("fat:/DSYSTEM/LASTSAVE.SDB","rb");
+    if (f) {
+        size_t n=fread(data,1,sizeof(data),f);
+        bool ok=!ferror(f);
+        if (fclose(f)) ok=false;
+        bool banked=false;
+        size_t i=0;
+        while (i<n && !data[i]) ++i;
+        if (!ok) { status="Read error"; color=coral; }
+        else if ((n==0 || n==512) && i==n) status="Clear";
+        else if (xulu_parse_record(data,n,name,&banked)) {
+            status=banked?"Banked pending":"Pending";
+            color=amber;
+            const char *leaf=strrchr(name,'/');
+            r.set(Saves,5,"Save file",leaf?leaf+1:name);
+        } else { status="Unrecognized"; color=coral; }
+    } else if (errno!=ENOENT) { status="Open failed"; color=coral; }
+    r.set(Saves,4,"LASTSAVE.SDB",status,color);
+}
+
+inline void scanFiles(Report &r) {
+    const char *paths[]={"fat:/boot.nds","fat:/udisk.nds","fat:/autorun1.nds",
+                         "fat:/autorun2.nds","fat:/autorun3.nds"};
+    for(int i=0;i<5;++i) sizeRow(r,Files,i,paths[i]+5,paths[i]);
+    auto menu=identifyMenu();
+    r.set(Files,5,"xmenu.dat",kind(menu),menu==FileMenu::Xulu?lime:amber);
+    struct stat st;
+    uint32_t sum;
+    bool ok=false;
+    if (!stat("fat:/xmenu.dat",&st) && S_ISREG(st.st_mode) && st.st_size>0 && st.st_size<=0x200000) {
+        FILE *f=fopen("fat:/xmenu.dat","rb");
+        if (f) {
+            ok=readCrc(f,0,st.st_size,sum);
+            if (fclose(f)) ok=false;
+        }
+    }
+    char value[32];
+    snprintf(value,sizeof(value),"%08lX",(unsigned long)(ok?sum:0));
+    r.set(Files,6,"Menu CRC32",ok?value:"Unavailable",ok?ink:amber);
+    sizeRow(r,Saves,0,"XMENU.BAK","fat:/DSYSTEM/XMENU.BAK");
+    resources(r);
+    sizeRow(r,Saves,2,"SAVETYPE.SDB","fat:/DSYSTEM/SAVETYPE.SDB");
+    sizeRow(r,Saves,3,"SYSTEM.SDB","fat:/DSYSTEM/SYSTEM.SDB");
+    r.data[Saves][5]={};
+    journal(r);
+}
+}

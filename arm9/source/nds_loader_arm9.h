@@ -34,6 +34,7 @@ typedef enum {
 	RUN_NDS_STAT_FAILED,
 	RUN_NDS_GETCWD_FAILED,
 	RUN_NDS_PATCH_DLDI_FAILED,
+	RUN_NDS_LOADER_FAILED,
 } eRunNdsRetCode;
 
 #define LOAD_DEFAULT_NDS 0
@@ -43,6 +44,7 @@ void runNativeRetail(uint32_t slot, uint32_t size, uint32_t headerHash);
 void runNativeTwlRetail(uint32_t slot, uint32_t size, uint32_t headerHash, bool enhanced);
 #ifdef XULU_BRIDGE
 int runSRLbinary(int srlType);
+int checkSRLbinary(int srlType);
 #endif
 
 eRunNdsRetCode runNdsFileB7(const char *filename, int argc, const char **argv, u32 b7Slot);
