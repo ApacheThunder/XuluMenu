@@ -180,37 +180,6 @@ inline bool bitmap(FILE *f, Pixel *out) {
     return ok;
 }
 
-enum ThemePart { Settings=1, Upper=2, Lower=4, Alternate=8 };
-// The same paths are used by stock XMenu. FAT lookup is case insensitive.
-inline unsigned loadTheme(Skin &skin,const char *folder) {
-    const char *files[]={"GLOBAL.INI","C_FILE.BMP","DESKTOP.BMP","DESKTOP2.BMP"};
-    unsigned loaded=0;
-    for (int i=0;i<4;++i) {
-        char path[160];
-        int n=snprintf(path,sizeof(path),"%s/%s",folder,files[i]);
-        if (n<0 || n>=int(sizeof(path))) continue;
-        FILE *f=fopen(path,"rb");
-        if (!f) continue;
-        if (!i) {
-            skin.readColors(f);
-            if (skin.legacy) loaded|=Settings;
-        } else if (i==3) {
-            // Allocate only when DESKTOP2.BMP exists. A bad optional image
-            // must never damage the primary backdrop or break navigation.
-            Pixel *extra=(Pixel *)malloc(sizeof(skin.bottom));
-            if (extra && bitmap(f,extra)) {
-                skin.alternate=extra;
-                loaded|=Alternate;
-            } else free(extra);
-        } else if (bitmap(f,i==1?skin.top:skin.bottom)) {
-            skin.useXMenu();
-            loaded|=i==1?Upper:Lower;
-        }
-        fclose(f);
-    }
-    return loaded;
-}
-
 // DS banner offsets and DSi sequence tokens follow GBATEK, DS Cartridge Icon/Title.
 inline uint16_t bannerCRC(const uint8_t *p, unsigned length) {
     uint16_t crc=0xffff;
@@ -255,7 +224,12 @@ struct Banner {
         memcpy(gameCode,header+12,sizeof(gameCode));
         uint32_t off=dword(header+0x68);
         if (!off) { damaged=false; return; }
-        if (off<0x200 || off>0x7fff0000 || fseek(f,off,SEEK_SET) ||
+        if (off<0x200 || off>0x7fff0000) return;
+        readBanner(f,off);
+    }
+    // Caller resets the banner first. Theme files start directly at byte zero.
+    void readBanner(FILE *f,uint32_t off) {
+        if (fseek(f,off,SEEK_SET) ||
             fread(base,1,sizeof(base),f)!=sizeof(base)) return;
         unsigned version=word(base);
         if (version!=1 && version!=2 && version!=3 && version!=0x103) return;
@@ -327,4 +301,41 @@ struct Banner {
         return n?0x8000|word(pal+2*n):transparent;
     }
 };
+
+enum ThemePart { Settings=1, Upper=2, Lower=4, Alternate=8, Icons=16 };
+// The same paths are used by stock XMenu. FAT lookup is case insensitive.
+inline unsigned loadTheme(Skin &skin,const char *folder,Banner *icons=nullptr) {
+    const char *files[]={"GLOBAL.INI","C_FILE.BMP","DESKTOP.BMP","DESKTOP2.BMP",
+                         "FOLDER.BIN","PLACEHOLDER.BIN","INVALID.BIN"};
+    unsigned loaded=0;
+    for (int i=0;i<(icons?7:4);++i) {
+        if (i>=4) icons[i-4].reset(false);
+        char path[160];
+        int n=snprintf(path,sizeof(path),"%s/%s",folder,files[i]);
+        if (n<0 || n>=int(sizeof(path))) continue;
+        FILE *f=fopen(path,"rb");
+        if (!f) continue;
+        if (i>=4) {
+            Banner &icon=icons[i-4];
+            icon.readBanner(f,0);
+            if (icon.valid) loaded|=Icons;
+        } else if (!i) {
+            skin.readColors(f);
+            if (skin.legacy) loaded|=Settings;
+        } else if (i==3) {
+            // Allocate only when DESKTOP2.BMP exists. A bad optional image
+            // must never damage the primary backdrop or break navigation.
+            Pixel *extra=(Pixel *)malloc(sizeof(skin.bottom));
+            if (extra && bitmap(f,extra)) {
+                skin.alternate=extra;
+                loaded|=Alternate;
+            } else free(extra);
+        } else if (bitmap(f,i==1?skin.top:skin.bottom)) {
+            skin.useXMenu();
+            loaded|=i==1?Upper:Lower;
+        }
+        fclose(f);
+    }
+    return loaded;
+}
 }

@@ -63,6 +63,9 @@ Keep the original C_FILE.BMP, DESKTOP.BMP and GLOBAL.INI filenames.
 Add DESKTOP2.BMP beside DESKTOP.BMP for alternating page backgrounds.
 The second image is optional. Use an uncompressed 256×192 BMP.
 
+Themes can also include FOLDER.BIN, PLACEHOLDER.BIN and INVALID.BIN.
+See the [theme icon guide](xmenu-colors.md#custom-icons) for formats and fallbacks.
+
 The browser, library and settings poll the console for power status every
 30 frames. The battery gauge shows the level reported by the console. Green
 with a plus indicates external power or charging. On older hardware the

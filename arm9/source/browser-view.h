@@ -22,6 +22,18 @@ struct Picker {
 struct View {
     Skin skin;
     Banner entries[rows];
+    Banner icons[3]{};
+    // Keep entry metadata independent of the artwork, including during preview.
+    int overrideFor(int row) const {
+        const Banner &b=entries[row];
+        if (b.valid) return -1;
+        int k=b.folder?0:(b.damaged && icons[2].valid?2:1);
+        return icons[k].valid?k:-1;
+    }
+    const Banner &artwork(int row) const {
+        int k=overrideFor(row);
+        return k<0?entries[row]:icons[k];
+    }
     Pixel *top, *bottom;
     int active=0, count=0, nameY=0;
     uint64_t freeBytes=unknownSpace;
@@ -76,21 +88,23 @@ struct View {
     // Reconstruct the pixels behind every frame from the original skin.
     // A transparent texel can uncover four different pixels in the preview.
     void rowIcon(int row,bool backgroundReady=false,bool settled=true) {
+        const Banner &art=artwork(row);
         Pixel ink=settled && row==active?skin.colors[Box]:navy;
         for (int j=0;j<32;++j) {
             int at=(rowTop+row*rowStep+3+j)*width+11;
             for (int i=0;i<32;++i,++at) {
-                Pixel p=entries[row].pixel(i,j);
+                Pixel p=art.pixel(i,j);
                 if (p!=transparent) bottom[at]=p;
                 else if (!backgroundReady) bottom[at]=skin.legacy?skin.desktop[at]:tinted(skin.desktop[at],ink);
             }
         }
     }
     void previewIcon() {
+        const Banner &art=artwork(active);
         for (int j=0;j<32;++j) {
             int at=(30+2*j)*width+96;
             for (int i=0;i<32;++i,at+=2) {
-                Pixel p=entries[active].pixel(i,j);
+                Pixel p=art.pixel(i,j);
                 if (p==transparent) {
                     top[at]=skin.top[at];
                     top[at+1]=skin.top[at+1];
@@ -104,7 +118,12 @@ struct View {
     }
     unsigned animate(bool settled=true) {
         unsigned changed=0;
-        for (int i=0;i<count;++i) if (entries[i].tick()) {
+        // A shared animation advances once per frame, regardless of row count.
+        bool advanced[3];
+        for (int k=0;k<3;++k) advanced[k]=icons[k].tick();
+        for (int i=0;i<count;++i) {
+            int k=overrideFor(i);
+            if (!(k<0?entries[i].tick():advanced[k])) continue;
             changed|=1u<<i;
             rowIcon(i,false,settled);
             if (i==active) previewIcon();

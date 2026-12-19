@@ -1,6 +1,7 @@
 #include "../arm9/source/browser-view.h"
 #include <cassert>
 #include <vector>
+#include <unistd.h>
 using namespace browser;
 
 static FILE *fixture(const void *data,size_t n) {
@@ -130,6 +131,41 @@ int main(int argc,char **argv) {
     }
     v.skin.legacy=false;
     const int at=30*width+96, cell=(rowTop+3)*width+11;
+    char dir[]="/tmp/xulu-icons-XXXXXX";
+    assert(mkdtemp(dir));
+    auto writeIcon=[&](const char *name,unsigned bytes) {
+        char path[128];
+        snprintf(path,sizeof(path),"%s/%s",dir,name);
+        if (!bytes) { assert(!remove(path)); return; }
+        FILE *out=fopen(path,"wb");
+        assert(out && fwrite(p,1,bytes,out)==bytes && !fclose(out));
+    };
+    put(p,0x103);
+    writeIcon("FOLDER.BIN",0x23c0);
+    put(p,1);
+    writeIcon("PLACEHOLDER.BIN",0x840);
+    writeIcon("INVALID.BIN",0x840);
+    v.count=4;
+    for (int i=0;i<4;++i) v.entries[i].reset(i<2);
+    v.entries[3].damaged=true;
+    v.entries[3].unit=2;
+    assert(loadTheme(v.skin,dir,v.icons)==Icons);
+    assert(v.overrideFor(2)==1 && v.overrideFor(3)==2);
+    assert(!v.entries[3].title[0][0] && !strcmp(v.entries[3].platform(),"DSi-E"));
+    assert(!v.animate() && v.animate()==3);
+    assert(upper[at]==rgb(0,31,0) && lower[cell]==upper[at] && lower[cell+rowStep*width]==upper[at]);
+    v.entries[2].valid=true;
+    assert(v.overrideFor(2)==-1);
+    p[32]^=1;
+    writeIcon("INVALID.BIN",0x840);
+    writeIcon("FOLDER.BIN",12);
+    assert(loadTheme(v.skin,dir,v.icons)==Icons);
+    assert(v.overrideFor(0)==-1 && v.overrideFor(3)==1 && !v.animate());
+    for (auto name:{"FOLDER.BIN","PLACEHOLDER.BIN","INVALID.BIN"}) writeIcon(name,0);
+    assert(!loadTheme(v.skin,dir,v.icons) && v.overrideFor(3)==-1);
+    assert(!rmdir(dir));
+    p[32]^=1;
+    puts("PASS shared theme animation, metadata, placeholder, corrupt files and reset");
     v.count=1;
     b.reset(true);
     assert(b.pixel(0,0)==transparent && b.pixel(10,10)==white);

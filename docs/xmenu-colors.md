@@ -13,6 +13,29 @@ selection in `DSYSTEM/XULU.INI`. B in Settings cancels changes.
 The **DSYSTEM** option loads the files directly under `DSYSTEM/`.
 **Built-in** ignores external skin files.
 
+## Custom icons
+
+Put any of these optional XuluMenu extensions beside the theme's GLOBAL.INI.
+They also work in a theme folder on their own. The DSYSTEM option reads
+them directly from DSYSTEM. Built-in ignores them.
+
+| File | Used for | If missing or invalid |
+| --- | --- | --- |
+| `FOLDER.BIN` | Directories | Gold folder |
+| `PLACEHOLDER.BIN` | Files with no banner | Document |
+| `INVALID.BIN` | Damaged or unsupported banners | PLACEHOLDER.BIN, then the warning cartridge |
+
+Use a raw DS or DSi banner starting at byte zero, including its version
+and checksums. A standalone bitmap or a complete ROM will fail validation.
+A version 1 banner is 2,112 bytes. An animated version 0x0103 banner is
+9,152 bytes. Palette index zero is transparent. The browser takes only
+the artwork and keeps the original filename, type and status.
+
+The list uses the 32×32 icon and the top preview doubles it to 64×64.
+A broken animation falls back to the valid static image. Turn off
+Animations to keep the first frame still. All folders share one animation.
+Reopen the browser after editing a theme to reload its icons.
+
 ## Alternating touchscreen backgrounds
 
 For XuluMenu, put `DESKTOP2.BMP` next to `DESKTOP.BMP` in the same theme

@@ -201,6 +201,9 @@ loader opens its files read-only.
 | `C_FILE.BMP` | Upper background |
 | `DESKTOP.BMP` | Lower touchscreen background |
 | `DESKTOP2.BMP` | Optional alternate lower background for XuluMenu |
+| `FOLDER.BIN` | Raw banner for directories |
+| `PLACEHOLDER.BIN` | Raw banner for missing or damaged icons |
+| `INVALID.BIN` | Optional separate raw banner for damaged icons |
 | `GLOBAL.INI` | Visual settings, including the loading dots |
 
 Each folder starts with the primary background. Crossing a page boundary
@@ -246,7 +249,7 @@ The DS build keeps the six-allocation nrioTool bundle budget. Run
 header, round-trip through the generator, and replay the original updater
 loops in Unicorn with simulated writes. See [updater notes](XulumenuUpdator/Readme.txt).
 
-An amber warning cartridge identifies a truncated, unsupported or CRC-invalid
+By default, an amber warning cartridge identifies a truncated, unsupported or CRC-invalid
 DS banner. A missing banner keeps its document icon. If only the DSi animation
 is damaged, the valid static icon remains. These checks only affect browsing.
 

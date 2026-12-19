@@ -97,8 +97,8 @@ static bool loadSkin(const char *name) {
     if (strcmp(name,".")) {
         if (*name) snprintf(folder,sizeof(folder),"fat:/DSYSTEM/THEMES/%.95s",name);
         else strcpy(folder,"fat:/DSYSTEM");
-        loaded=loadTheme(s,folder);
-    }
+        loaded=loadTheme(s,folder,view->icons);
+    } else for (auto &icon:view->icons) icon.reset(false);
     if (!(loaded&browser::Upper)) decompress(hbmenu_bannerBitmap,s.top,LZ77);
     if (!(loaded&browser::Lower)) decompress(consolebgBitmap,s.bottom,LZ77);
     xulu_spinner_colors(s.wait);
