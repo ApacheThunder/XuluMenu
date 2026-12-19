@@ -108,6 +108,7 @@ with tempfile.TemporaryDirectory() as tmp:
         if stale:
             sdb.write_bytes(c.fs[SDB])
         lib.initialize(128)
+        prior_prompts = lib.prompt_count()
         menu = rootdir / "xmenu.dat"
         menu.rename(rootdir / "hidden")
         assert lib.stage_route() == -1 and not record.exists() and lib.changes() == 0
@@ -115,7 +116,17 @@ with tempfile.TemporaryDirectory() as tmp:
         db.write_bytes(c.fs[TYPES][:-8])
         assert lib.stage_route() == -1 and not record.exists() and lib.changes() == 0
         db.write_bytes(c.fs[TYPES])
+        assert lib.prompt_count() == prior_prompts, "hard errors must not offer a bypass"
+        lib.choose_unpatched(0)
+        original_files = {p:p.read_bytes() for p in rootdir.rglob("*") if p.is_file()}
+        assert lib.stage_route() == -2 and lib.changes() == 0
+        assert original_files == {p:p.read_bytes() for p in rootdir.rglob("*") if p.is_file()}
+        assert lib.prompt_count() == prior_prompts + 1
+        lib.choose_unpatched(1)
         assert lib.stage_route() == 0 and record.read_bytes() == c.fs[LAST]
+        assert lib.prompt_count() == prior_prompts + 2
+        lib.choose_unpatched(0)
+        print("PASS unsupported layout cancel without writes, explicit launch and hard errors")
         assert sdb.exists() == stale
         if stale:
             assert sdb.read_bytes() == b"old overlay"

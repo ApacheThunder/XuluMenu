@@ -11,6 +11,9 @@ int main() {
     assert(ui::measure("Size  1023.9 MiB")<=118);
     assert(ui::measure("Free  1023.9 MiB")<=118);
     assert(ui::measure("Writing previous save...")<=244);
+    for (auto line:{"4 Mbit ARM7 patch unavailable.", "This game may launch, but",
+                    "saving may not work.", "A  Launch anyway", "B  Return to browser"})
+        assert(ui::measure(line)<=244);
     const char *s="é™…";
     assert(ui::next(s)==233 && ui::next(s)==0x2122 && ui::next(s)==0x2026 && !*s);
     for (unsigned i=0;i<196;++i) {
@@ -31,7 +34,7 @@ int main() {
     feed("\x1b[2J");
     for (uint16_t word:tiles) assert(!word);
     assert(c.x==6 && c.y==ui::statusInset);
-    for (const char *msg:{"Loading...", "Reading game header...", "Checking save files...",
+    for (const char *msg:{"Loading...", "Unsupported save layout", "Reading game header...", "Checking save files...",
                           "Mapping ROM...", "B7 check 16384/16384", "B7 manual 16384/16384", "Starting game..."}) {
         c.clear();
         feed(msg);

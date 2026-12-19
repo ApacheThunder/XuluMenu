@@ -76,6 +76,11 @@ def replay(image, sym, rom, save_ok):
         cpu.hook_add(UC_HOOK_CODE, hook, begin=address, end=address)
     cpu.emu_start(sym["xulu_launch_twl"] | 1, STOP, count=25_000_000)
     assert cpu.reg_read(UC_ARM_REG_PC) == STOP
+    if save_ok == 2:
+        assert cpu.reg_read(UC_ARM_REG_R0) == 1
+        assert messages == [b"\x1b[2JReading game header..."] and events == ["header", "save"]
+        print("PASS DSi cancel returned without map or error message")
+        return
     failure = b"Could not prepare game map." if save_ok else b"Could not prepare game save."
     assert messages == [b"\x1b[2JReading game header...", failure], messages
     assert events == (["header", "save", "map"] if save_ok else ["header", "save"])
@@ -90,4 +95,5 @@ if __name__ == "__main__":
     image, rom = build.read_bytes(), game.read_bytes()
     replay(image, symbols, rom, save_ok=True)
     replay(image, symbols, rom, save_ok=False)
+    replay(image, symbols, rom, save_ok=2)
     print("DS browser restores the save and selects the map without bulk ROM reads.")

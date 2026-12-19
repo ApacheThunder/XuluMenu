@@ -1,0 +1,12 @@
+code,revision,title,console,cart,firmware,route,mode,save,build,boot,persistence,notes
+ADAE,13,Pokémon Diamond,DSi,2 GB N-Card,legacy XuluMenu uDisk,xmenu.dat,DS,4 Mbit,db8d6d7,pass,pass,Cold reboot and Phantom Hourglass round trip passed
+ADAE,13,Pokémon Diamond,DSi,2 GB N-Card,Autoboot Compact,boot.nds,DS,4 Mbit,DiaFix,pass,fail,Legacy homebrew startup moved the banked journal in replay
+AZEP,0,Phantom Hourglass,DSi,2 GB N-Card,legacy XuluMenu uDisk,xmenu.dat,DS,4 Mbit,db8d6d7,pass,untested,Switch target in Diamond test. No new Zelda save checked on this build
+AZEP,0,Phantom Hourglass,DSi,2 GB N-Card,unknown,unknown,DS,4 Mbit,earlier,pass,pass,Inventory retained after relaunch
+YC2P,0,SimCity Creator,DSi,2 GB N-Card,unknown,unknown,DS,4 Mbit,RC5,pass,fail,Game reported corruption after saving
+YC2P,0,SimCity Creator,DSi,2 GB N-Card,unknown,unknown,DS,4 Mbit,post-RC5,pass,pass,Retest succeeded after the paired diagnostics
+IPKE,unknown,Pokémon HeartGold,DSi,2 GB N-Card,unknown,unknown,DS,4 Mbit,RC11,partial,untested,Black screen with audio after character shrinks. Cause unconfirmed
+CDGE,0,Disgaea DS,DSi,2 GB N-Card,unknown,unknown,DS,4 Mbit,RC11,fail,untested,B7 repair verification failed before game entry
+ADAE,13,Pokémon Diamond,DSi,2 GB N-Card,Autoboot Compact,nrioVerify.nds from SD,DS,4 Mbit,aa11aabb77bb,pass,pass,New location persisted after reboot
+YC2P,0,SimCity Creator,DSi,2 GB N-Card,Autoboot Compact,nrioVerify.nds from SD,DS,4 Mbit,aa11aabb77bb,pass,pass,Freeplay road extension persisted after reboot
+ADAE,13,Pokémon Diamond,DSi,2 GB N-Card,Autoboot Compact,nrioSound.nds from SD,DS,4 Mbit,6a2d23e20429,pass,untested,Menu audio and Diamond music confirmed after nrioTool isolated the cartridge header

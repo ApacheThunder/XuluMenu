@@ -7,3 +7,8 @@ bool bank_open(struct bank_device *dev)
     assert(0);
     return false;
 }
+bool xulu_confirm_unpatched(void)
+{
+    assert(0);
+    return false;
+}

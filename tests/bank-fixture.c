@@ -96,11 +96,23 @@ int stage(const uint8_t *active)
     return xulu_stage_native_save(active ? NULL : "fat:/test.nds", &bus, active ? 0 : 4);
 }
 
+static unsigned prompts;
+static bool allow_unpatched;
+void choose_unpatched(int allow) { allow_unpatched = allow != 0; }
+unsigned prompt_count(void) { return prompts; }
+bool xulu_confirm_unpatched(void)
+{
+    ++prompts;
+    return allow_unpatched;
+}
+
 int stage_route(void)
 {
     struct xulu_sram_bus bus = {NULL, transfer, NULL};
     unsigned overlay = 0xffff;
-    if (!xulu_stage_launch_save("fat:/test.nds", &bus, 4, false, &overlay)) return -1;
+    enum xulu_stage_result result=xulu_stage_launch_save("fat:/test.nds", &bus, 4, false, &overlay);
+    if (result==XULU_STAGE_CANCELLED) return -2;
+    if (result!=XULU_STAGE_READY) return -1;
     return overlay ? 1 : 0;
 }
 
@@ -108,6 +120,6 @@ int stage_city(void)
 {
     struct xulu_sram_bus bus = {NULL, transfer, NULL};
     unsigned overlay = 0;
-    return xulu_stage_launch_save("fat:/BANKTEST/BYC2P.NDS", &bus, 4, false, &overlay)
+    return xulu_stage_launch_save("fat:/BANKTEST/BYC2P.NDS", &bus, 4, false, &overlay)==XULU_STAGE_READY
            && overlay != 0;
 }

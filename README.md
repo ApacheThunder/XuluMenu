@@ -47,12 +47,16 @@ slots and stock XMenu. See [settings](docs/browser-plus.md) for controls.
 
 ## Saves and compatibility
 
-- Standard saves use the same `.SAV` filenames and on-cart journal as XMenu.
-  The cart keeps the running game's save in SRAM. Launch another retail game
-  from XuluMenu to write it back to NAND before removing the battery or copying
-  the save to another device. If a launch reports a save error, keep the
-  existing save and journal so the pending data can still be recovered.
-- DS and DSi-enhanced games launch in DS mode. The cart's retail map supports
+Check the [hardware matrix and game results](docs/compatibility.md) for
+the specific build and boot route. If progress is missing, use the
+[read-only snapshot guide](docs/save-recovery.md) before rebooting the cart.
+
+- Standard saves use the stock XMenu filenames and pending record.
+  The browser checks for pending writeback on entry. Wait for it to
+  finish before copying a save or removing the battery. Keep the
+  original files and journal if the browser reports an error.
+- The DS route launches DS and compatible DSi-enhanced games in DS mode.
+  Native enhanced execution from the DSi launcher excludes 4 Mbit saves. The cart's retail map supports
   up to 256 MiB. DSi-exclusive and NAND-save titles remain unsupported.
   [Experimental selector-4 support](BANKED-SAVES.md) requires existing stock
   bank metadata and a matching DS-mode ARM7 layout. GodMode9Nrio goes through
@@ -255,7 +259,7 @@ compare both icon sizes over 600 ticks. The animation format follows
 
 ## Build checks
 
-XuluDisk v0.3 fits five 128 KiB uDisk allocations. Run
+The current XuluDisk v0.3 build uses six 128 KiB uDisk allocations. Run
 `python3 tests/updater-size.py /path/to/nrioTool` after building to check the
 header, round-trip through the generator, and replay the original updater
 loops in Unicorn with simulated writes. See [updater notes](XulumenuUpdator/Readme.txt).

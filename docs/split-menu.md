@@ -30,7 +30,26 @@ pointed to Diamond and SRAM held a newer, checksum-valid save. After a
 normal boot to the browser, the record was gone while the save file,
 backup, banks and SRAM were unchanged. Replaying the pre-boot snapshot
 through the current writeback code on a host updated the save correctly.
-The component responsible for the on-cart failure remains unconfirmed.
+The installed image matched **Autoboot Compact**. Its 785,984-byte
+payload had SHA-256
+`57b535ff2c09e9bd2fc5577eac2acd05f01421ff00c5f69aedd8bd0f2b17be49`.
+The remaining 448 bytes of the SRL dump were FF padding. The installer
+file on the SD was a different build.
+
+This version routes a root `boot.nds` through its homebrew launcher.
+Before mapping the file, it checks the journal with an older decoder
+that accepts ordinary slash-prefixed paths. The backslash marking a
+banked save triggers its unmatched-save recovery. It verifies a 256 KiB
+`sram.bin` and moves `LASTSAVE.SDB` into `DSYSTEM/xulu-recovery-NNN/`.
+The file menu then finds no active journal and cannot commit the new half.
+Preserve those folders. A single SRAM file is only half of a 4 Mbit save.
+
+The linked startup replay confirmed the route. Host replay of the matching
+source with two Diamond captures reproduced the missing record and unchanged
+disk save for both bank positions. With the record intact, current writeback
+produced the expected 512 KiB each time. The hardware snapshots did not
+capture the recovery directories. This finding applies to this legacy
+build and does not establish that every boot override has this behavior.
 
 With the same working firmware left in place and the menu installed as
 `xmenu.dat` without the override, both checks passed on hardware.

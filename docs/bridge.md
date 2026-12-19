@@ -95,3 +95,18 @@ python3 tests/bridge-loader.py
 python3 tests/recovery-payloads.py arm9/xulu-bridge.elf XuluDisk.nds
 python3 tests/updater-size.py /path/to/nrioTool
 ```
+
+## Size and wear review
+
+The current v0.3 build occupies 656,448 raw bytes. Six 128 KiB allocations
+leave 129,984 bytes free. The packed update
+uses 791,040 bytes including sector metadata. Check each new build with
+`python3 tests/updater-size.py /path/to/nrioTool`. The generator tests
+round-trip 6, 7, 8, 9 and 15 units and reject a byte beyond 15. That
+format limit does not establish how many units a particular cart can
+safely use. The current bridge size test enforces a six-unit ceiling.
+
+Keep working firmware installed during routine browser updates. Replacing
+the root menu file avoids programming the hidden boot region. The software
+tests simulate writes and retries. They cannot establish erase-cycle life
+or the remaining endurance of an individual NAND chip.

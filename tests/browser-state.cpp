@@ -95,6 +95,13 @@ int main(){
     assert(readFile("fat:/DSYSTEM/XULU.LOG")=="Launch Title.nds\n");
     traceFinish();
     assert(readFile("fat:/DSYSTEM/XULU.LOG")=="Launch Title.nds\nLoading...");
+    std::string tail(4096,'x');
+    traceStart("Next.nds");
+    traceText("discarded",9);
+    traceText(tail.data(),tail.size());
+    traceFinish();
+    assert(readFile("fat:/DSYSTEM/XULU.LOG")=="Launch Next.nds\n"+tail);
+    puts("PASS default-off logging, delayed write, replacement and 4 KiB tail");
     TouchGesture pen;
     int index=0;
     bool open=false;

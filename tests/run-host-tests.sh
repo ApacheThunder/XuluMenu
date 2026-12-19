@@ -15,6 +15,8 @@ build() {
 }
 
 sh tests/driver-ecc.sh
+sh tests/save-interruption.sh
+python3 tests/save-integrity.py
 build "$test/native-retail-slot.c" "$src/retail-slot.c" -o "$tmp/retail-slot"
 build "$test/native-rom-map.c" "$src/rom-map.c" "$src/launch-check.c" -o "$tmp/rom-map"
 build "$test/native-save-session.c" "$src/save-session.c" -o "$tmp/save-session"

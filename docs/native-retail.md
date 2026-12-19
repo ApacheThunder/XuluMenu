@@ -17,8 +17,7 @@ loads both executables from mapped NAND on ARM7. DSi-enhanced games
 use four staged binaries and a B7 sample check.
 
 The DSi build needs a DSi-mode entry and a compatible memory-bank
-layout for DSi-enhanced games. The installed uDisk build still starts
-through the cart's DS boot path. DSi-exclusive games and DSiWare are
+layout for DSi-enhanced games. The root file menu starts through the cart’s DS boot path. DSi-exclusive games and DSiWare are
 outside this launch path.
 
 ## NAND map publication
@@ -60,6 +59,5 @@ python3 tests/native-retail-boot.py bootloader/load.elf data/load.bin game.nds s
 - The recovery test stages each original payload from the built application
   and checks that a malformed compressed stream stops before reset.
 - On hardware, test an existing save and a fresh save by switching between
-  two games and rebooting. Verify one homebrew launch. Test recovery and USB only on XuluDisk. Try native launch
-  with `xmenu.dat` renamed and no root autoboot override to rule out a
-  stock handoff. There is no need to format or recopy a working ROM.
+  two games and rebooting. Verify one homebrew launch. Test recovery and USB only on XuluDisk. For a normal cart test, keep `xmenu.dat`
+  in place and check that no higher-priority test override is active. There is no need to format or recopy a working ROM.

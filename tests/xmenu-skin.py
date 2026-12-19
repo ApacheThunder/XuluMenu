@@ -220,6 +220,9 @@ with tempfile.TemporaryDirectory() as tmp:
         for n in ("GLOBAL.INI", "C_FILE.BMP", "DESKTOP.BMP")
     ]
     check(folder, exe, "starter 8-bit", iniFile, upper, lower)
+    guide = (root / "docs/xmenu-colors.md").read_text()
+    example = guide.split("```ini\n", 1)[1].split("```", 1)[0].replace("\n", "\r\n")
+    check(folder, exe, "documented GLOBAL.INI", example.encode(), upper, lower)
     fat = struct.unpack_from("<I", stock, 0x48)[0]
     raw = [stock[a:b] for a, b in struct.iter_unpack("<II", stock[fat : fat + 24])]
     check(folder, exe, "internal 24-bit", raw[2], raw[0], raw[1])
