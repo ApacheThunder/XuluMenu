@@ -108,50 +108,39 @@ def replay(image, sym, expected, keys=0, usb=False, fat=True, dsi=False, files=(
 
 
 if __name__ == "__main__":
-    elf, nds = sys.argv[1:3]
-    sym = {}
-    for line in subprocess.check_output(["arm-none-eabi-nm", elf], text=True).splitlines():
-        fields = line.split()
-        if len(fields) == 3:
-            sym[fields[-1]] = int(fields[0], 16)
-    image = Path(nds).read_bytes()
-    normal = ["USB probe", "retail init", "mount"]
-    replay(image, sym, normal + ["save check", "payload 0"], files=("/xmenu.dat",))
-    autoruns = ("/autorun1.nds", "/autorun2.nds", "/autorun3.nds")
-    for path in autoruns:
-        replay(image, sym, normal + ["save check", "payload 0"], files=(path, "/xmenu.dat"))
-    replay(image, sym, normal + ["save check", "/boot.nds"], files=("/boot.nds", "/udisk.nds", *autoruns))
-    replay(image, sym, normal + ["save check", "/udisk.nds"], files=("/udisk.nds", *autoruns))
-    replay(image, sym, normal + ["browser"], keys=B, usb=True, files=("/boot.nds", *autoruns))
-    replay(image, sym, normal + ["mount failure"], fat=False)
-    replay(image, sym, ["shortcut"], keys=L | R, fat=False, usb=True, files=("/boot.nds",))
-    replay(image, sym, ["payload 1"], keys=L | R | A | B | UP, fat=False)
-    replay(image, sym, ["USB probe", "payload 2"], usb=True)
-    replay(image, sym, normal + ["save check", "payload 0"], keys=SELECT, usb=True, files=("/xmenu.dat",))
-    replay(image, sym, normal + ["browser"])
-    replay(image, sym, normal + ["browser"], auto=False, files=("/xmenu.dat",))
-    for path in autoruns:
-        replay(image, sym, normal + ["save check", "payload 0"], auto=False, files=(path,))
-    for path in (*autoruns, "/boot.nds", "/udisk.nds", "/xmenu.dat"):
-        replay(image, sym, normal + ["save check", "blocked"], saved=False, files=(path,))
-        replay(image, sym, normal + ["blocked"], ready=False, files=(path,))
-    replay(image, sym, ["DSi mount", "browser"], dsi=True)
-    print("Boot browser, overrides, USB, safe mode, and no-filesystem recovery passed.")
+    def linked(elf):
+        lines = subprocess.check_output(["arm-none-eabi-nm", elf], text=True).splitlines()
+        return {w[2]:int(w[0],16) for line in lines if len(w:=line.split())==3}
+
+    ms = linked("arm9/xulumenu-twl.elf")
+    recovery = {"runSRLbinary", "recovery_udisk_bin", "recovery_stage2_bin",
+                "recovery_nriousb_bin", "udiskloader_bin", "_Z14RecoveryPromptb", "nrio_usb_detect"}
+    browser = {"_Z11FileBrowserv", "bank_try_patch", "xulu_launch_native_game",
+               "hbmenu_bannerBitmap", "consolebgBitmap", "menu_dsi_bin", "xulu_spinner_step"}
+    assert browser <= ms.keys() and not recovery & ms.keys()
+    for name, signature in (("xulumenu.dsi", b"XUTW01\x03"), ("xmenu.dat", b"XUFM01\x02")):
+        menu = Path(name).read_bytes()
+        assert menu[12:19] == signature and b"Stock uDisk recovery" not in menu
+        replay(menu, ms, ["retail init","mount","browser"], keys=L|R, usb=True,
+               files=("/boot.nds","/xmenu.dat"))
+        replay(menu, ms, ["DSi mount","browser"], dsi=True, keys=L|R)
+        replay(menu, ms, ["retail init","mount","blocked"], fat=False)
+        replay(menu, ms, ["retail init","blocked"], ready=False)
+        print("PASS", name, "browser only, mount errors stop without recovery")
 
     if "--split" in sys.argv:
-        def linked(elf):
-            lines = subprocess.check_output(["arm-none-eabi-nm", elf], text=True).splitlines()
-            return {w[2]:int(w[0],16) for line in lines if len(w:=line.split())==3}
-        menu = Path("xmenu.dat").read_bytes()
         bridge = Path("udisk-bridge.nds").read_bytes()
-        ms = linked("arm9/xulu-menu.elf")
         bs = linked("arm9/xulu-bridge.elf")
-        assert menu[12:19] == b"XUFM01\x02" and len(bridge)<=0xc0000
-        assert "runSRLbinary" not in ms and "recovery_udisk_bin" not in ms
-        assert not {"_Z11FileBrowserv", "bank_try_patch", "xulu_launch_native_game"} & bs.keys()
-        replay(menu, ms, ["retail init","mount","browser"], files=("/boot.nds","/xmenu.dat"))
-        replay(menu, ms, ["DSi mount","browser"], dsi=True)
-        replay(menu, ms, ["retail init","mount","blocked"], fat=False)
+        assert len(bridge)<=0xc0000 and b"Stock uDisk recovery" in bridge
+        assert recovery <= bs.keys() and not (browser | {"menu_ds_bin"}) & bs.keys()
+        normal = ["USB probe", "retail init", "mount"]
+        autoruns = ("/autorun1.nds", "/autorun2.nds", "/autorun3.nds")
+        replay(bridge, bs, normal+["mount failure"], fat=False)
+        replay(bridge, bs, ["payload 1"], keys=L|R|A|B|UP, fat=False)
+        replay(bridge, bs, normal+["save check","/udisk.nds"], files=("/udisk.nds", *autoruns))
+        replay(bridge, bs, normal+["/xmenu.dat"], keys=SELECT, usb=True, menu=menu)
+        for path in autoruns:
+            replay(bridge, bs, normal+["save check","payload 0"], auto=False, files=(path,))
         replay(bridge, bs, normal+["/xmenu.dat"], menu=menu)
         replay(bridge, bs, normal+["/xmenu.dat"], menu=menu, files=("/boot.nds",), keys=B)
         replay(bridge, bs, normal+["save check","/boot.nds"], menu=menu, files=("/boot.nds",))

@@ -75,8 +75,8 @@ with tempfile.TemporaryDirectory() as tmp:
             bad=ct.create_string_buffer(image)
             bad[pos+sites[0]] = b'\0'
             assert lib.bank_try_patch(bad,bank)!=2
-            for suffix,elf in [('nds','xulumenu.elf'),('dsi','xulumenu-twl.elf')]:
-                linked((root/('xulumenu.'+suffix)).read_bytes(),str(root/'arm9'/elf),
+            for name in ['xmenu.dat','xulumenu.dsi']:
+                linked((root/name).read_bytes(),str(root/'arm9'/'xulumenu-twl.elf'),
                        menu.read_bytes(),image,pages,overlay,diagnostic=True)
             cart=stock.Cart(arm,pages)
             cart.launch()

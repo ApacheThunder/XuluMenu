@@ -45,7 +45,7 @@ def run(rom, elf, raw, image, pages, expected, diagnostic=False, fallback=False)
             assert a < 0x1000
             result = 0x02251000
         elif name == "fopen":
-            path = b"fat:/DSYSTEM/XMENU.BAK" if "xulu-menu" in elf and not opened else b"fat:/xmenu.dat"
+            path = b"fat:/DSYSTEM/XMENU.BAK" if not opened else b"fat:/xmenu.dat"
             assert bytes(cpu.mem_read(a, len(path)+1)) == path + b"\0"
             opened.append(path)
             result = int(not fallback or len(opened)>1)
@@ -82,9 +82,8 @@ if __name__ == "__main__":
     p = Path(sys.argv[1])
     arm = arm9(p, XMENU)
     for name, elf in [
-        ("xulumenu.nds", "arm9/xulumenu.elf"),
+        ("xmenu.dat", "arm9/xulumenu-twl.elf"),
         ("xulumenu.dsi", "arm9/xulumenu-twl.elf"),
-        *([("xmenu.dat", "arm9/xulu-menu.elf")] if "--split" in sys.argv else []),
     ]:
         for mut in [dispatch(arm, i) for i in range(5)] + [thumb_fixture(arm)]:
             h, w = fixture(arm)

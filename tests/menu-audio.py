@@ -4,12 +4,13 @@ from unicorn import Uc,UC_ARCH_ARM,UC_MODE_ARM,UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_PC,UC_ARM_REG_LR,UC_ARM_REG_SP,UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2,UC_ARM_REG_R3
 import subprocess,struct,hashlib
 
-for mode,suffix,rate in [('ds','',14000),('dsi','-twl',24000)]:
-    rom=Path('xulumenu.'+('nds' if mode=='ds' else 'dsi')).read_bytes()
-    elf='arm9/xulumenu'+suffix+'.elf'
+for mode in ('xmenu.dat','xulumenu.dsi'):
+    rate=24000
+    rom=Path(mode).read_bytes()
+    elf='arm9/xulumenu-twl.elf'
     nm=subprocess.check_output(['arm-none-eabi-nm',elf],text=True)
     syms={t[2]:int(t[0],16) for line in nm.splitlines() if len(t:=line.split())==3}
-    bank=Path('arm9/audio/menu_'+mode+'.bin').read_bytes()
+    bank=Path('arm9/audio/menu_dsi.bin').read_bytes()
     freq,*offsets=struct.unpack_from('<7I',bank)
     assert freq==rate and offsets[0]==28 and offsets[-1]==len(bank)
     u=Uc(UC_ARCH_ARM,UC_MODE_ARM)

@@ -24,7 +24,7 @@ void menuCue(MenuCue cue){
 }
 void xulu_spinner_colors(const uint16_t*){}
 void ui::clearConsole(){}
-void ui::consoleInk(uint16_t,uint16_t){}
+void ui::consoleInk(uint16_t,uint16_t,uint16_t){}
 static int queries;
 XuluNdsKind xuluNdsKind(const char *){ ++queries; return XULU_NDS_RETAIL; }
 extern "C" unsigned xulu_launch_selector(const char *,const uint8_t *){return 4;}

@@ -1,11 +1,11 @@
 #!/bin/sh
-# Invoke after the normal DS build so the generated asset headers exist.
+# Invoke after the normal menu build so the generated asset headers exist.
 set -eu
 cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 build() {
-    "${CXX:-g++}" -std=c++17 -Itests/browser-host -Iarm9/source -Iarm9/build \
+    "${CXX:-g++}" -std=c++17 -Itests/browser-host -Iarm9/source -Iarm9/build-menu \
         -Wall -Wextra -Werror -fsanitize=address,undefined -no-pie "$@"
 }
 build tests/browser-state.cpp arm9/source/browser-state.cpp -o "$tmp/state"

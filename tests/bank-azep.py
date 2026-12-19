@@ -33,7 +33,7 @@ for pages in (64, 128):
     finally:
         stock.new = original
     assert result == 0 and len(b"".join(writes)) == stock.HALF
-    for name, elf in [("xulumenu.nds", "arm9/xulumenu.elf"),
+    for name, elf in [("xmenu.dat", "arm9/xulumenu-twl.elf"),
                       ("xulumenu.dsi", "arm9/xulumenu-twl.elf")]:
         run(Path(name).read_bytes(), elf, menu.read_bytes(), header + window, pages, b"".join(writes))
         print(name, pages, "pages, forced AZEP overlay matches corrected reference")

@@ -1,6 +1,6 @@
 # File-based XuluMenu prototype
 
-Build with `make split`. Normal `make all dsi` targets are still available.
+Build the two browser launchers with `make`. Only `make split` also builds the bridge as part of the set.
 The optional bridge is a separate development build. Keep the currently
 installed uDisk for initial tests.
 
@@ -52,11 +52,11 @@ of the payload. Verify copies independently.
 
 ## Offline checks
 
-Build all four outputs with `make all dsi split`. Run the following from
+Build all three outputs with `make split`. Run the following from
 the repository root with the existing host test prerequisites.
 
 ```
-python3 tests/boot-routing.py arm9/xulumenu.elf xulumenu.nds --split
+python3 tests/boot-routing.py --split
 python3 tests/bank-arm9.py /path/to/original/xmenu.dat --split
 python3 tests/updater-size.py /path/to/nrioTool --bridge
 ```
