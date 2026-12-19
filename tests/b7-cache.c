@@ -43,6 +43,7 @@ enum nrio_launch_chain_result xulu_resolve_rom_map(xulu_physical_sector p,
     return NRIO_LAUNCH_CHAIN_OK;
 }
 #ifdef XULU_STANDALONE_TWL
+#define isDSiMode() true
 typedef int DISC_INTERFACE;
 static const int *get_io_dsisd(void) {static int d; return missing ? NULL : &d;}
 #define fatMountSimple(name,sd) true

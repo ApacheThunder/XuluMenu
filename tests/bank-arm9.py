@@ -1,4 +1,4 @@
-"""Compare both linked ARM9 patchers with stock overlay bytes. Stub files and allocation."""
+"""Compare linked ARM9 patchers with stock overlay bytes. Stub files and allocation."""
 
 import struct, subprocess, sys
 from pathlib import Path
@@ -14,8 +14,8 @@ from unicorn.arm_const import (
 from trace_banked import arm9, XMENU, BANKS, HALF, dispatch, thumb_fixture, fixture, overlay
 
 
-def run(rom, elf, raw, image, pages, expected, diagnostic=False):
-    if not diagnostic:
+def run(rom, elf, raw, image, pages, expected, diagnostic=False, fallback=False):
+    if not diagnostic and expected is not None:
         from expected_worker import corrected
         expected=corrected(expected)
     syms = {
@@ -35,6 +35,7 @@ def run(rom, elf, raw, image, pages, expected, diagnostic=False):
     stop = 0x023F4000
     u.reg_write(UC_ARM_REG_LR, stop | 1)
     cursor = 0
+    opened = []
 
     def hook(cpu, addr, size, name):
         nonlocal cursor
@@ -44,8 +45,13 @@ def run(rom, elf, raw, image, pages, expected, diagnostic=False):
             assert a < 0x1000
             result = 0x02251000
         elif name == "fopen":
-            assert bytes(cpu.mem_read(a, 14)) == b"fat:/xmenu.dat"
-            result = 1
+            path = b"fat:/DSYSTEM/XMENU.BAK" if "xulu-menu" in elf and not opened else b"fat:/xmenu.dat"
+            assert bytes(cpu.mem_read(a, len(path)+1)) == path + b"\0"
+            opened.append(path)
+            result = int(not fallback or len(opened)>1)
+        elif name == "__errno":
+            result = 0x02254000
+            cpu.mem_write(result,struct.pack("<I",2))
         elif name == "fseek":
             assert c == 0
             cursor = b
@@ -54,14 +60,19 @@ def run(rom, elf, raw, image, pages, expected, diagnostic=False):
             cursor += b * c
             result = c
         elif name == "puts":
-            raise AssertionError(bytes(cpu.mem_read(a, 40)))
+            assert expected is None, bytes(cpu.mem_read(a, 40))
         cpu.reg_write(UC_ARM_REG_R0, result)
         cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
 
-    for key in ["malloc", "fopen", "fseek", "fread", "fclose", "free", "puts"]:
+    for key in ["__errno", "malloc", "fopen", "fseek", "fread", "fclose", "free", "puts"]:
         u.hook_add(UC_HOOK_CODE, hook, key, begin=syms[key], end=syms[key])
     u.emu_start(syms["bank_try_patch"] | 1, stop, count=8000000)
-    assert u.reg_read(UC_ARM_REG_PC) == stop and u.reg_read(UC_ARM_REG_R0) == 2
+    assert u.reg_read(UC_ARM_REG_PC) == stop
+    assert len(opened) == (2 if fallback else 1)
+    if expected is None:
+        assert u.reg_read(UC_ARM_REG_R0) == 0
+        return
+    assert u.reg_read(UC_ARM_REG_R0) == 2
     assert bytes(u.mem_read(0x02200000, HALF)) == expected
 
 
@@ -73,6 +84,7 @@ if __name__ == "__main__":
     for name, elf in [
         ("xulumenu.nds", "arm9/xulumenu.elf"),
         ("xulumenu.dsi", "arm9/xulumenu-twl.elf"),
+        *([("xmenu.dat", "arm9/xulu-menu.elf")] if "--split" in sys.argv else []),
     ]:
         for mut in [dispatch(arm, i) for i in range(5)] + [thumb_fixture(arm)]:
             h, w = fixture(arm)
@@ -80,3 +92,9 @@ if __name__ == "__main__":
             expected = b"".join(overlay(arm, mut)[3])
             run(Path(name).read_bytes(), elf, p.read_bytes(), bytes(h + w), 64, expected)
         print(name, "matched all six corrected overlays")
+        if name=="xmenu.dat":
+            run(Path(name).read_bytes(), elf, p.read_bytes(), bytes(h+w), 64, expected, fallback=True)
+            corrupt = bytearray(p.read_bytes())
+            corrupt[0x88fd8+0x200] ^= 1
+            run(Path(name).read_bytes(), elf, bytes(corrupt), bytes(h+w), 64, None)
+            print("PASS stock root fallback and refusal of damaged backup")

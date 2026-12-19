@@ -23,6 +23,8 @@ If a launch stalls, record the last step and any displayed counts.
 3. Boot the cart. Select a file and press **A**. Hold **B** at boot to skip any
    root `boot.nds` or `udisk.nds` override and open the browser.
 
+See the [file-based menu prototype](docs/split-menu.md) for the optional `make split` build and reversible test procedure.
+
 ### Startup order
 
 When installed as the DS uDisk replacement, XuluMenu checks the N-Card

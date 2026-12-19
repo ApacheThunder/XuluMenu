@@ -89,7 +89,7 @@ def replay(binary, payload, expected, failures, first):
 
 def main():
     nrio=Path(sys.argv[1]).resolve()
-    rom=(ROOT/'xulumenu.nds').read_bytes()
+    rom=(ROOT/('udisk-bridge.nds' if '--bridge' in sys.argv else 'xulumenu.nds')).read_bytes()
     assert 0<len(rom)<=6*UNIT and struct.unpack_from('<II',rom,128)==(len(rom),512)
     with tempfile.TemporaryDirectory() as tmp:
         work=Path(tmp)
