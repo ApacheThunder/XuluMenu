@@ -4,10 +4,12 @@
 #include <strings.h>
 
 namespace browser {
-enum Option { Volume, Motion, Twelve, Touch, Resume, Chime, Logging, SaveDetails, Options };
+enum Option { Volume, Motion, Twelve, Touch, Resume, Chime, Logging, SaveDetails, AutoXMenu, Options };
+constexpr const char *settingKeys[]={"Volume","Motion","Clock12","Touch","Resume","Chime","Logging","SaveDetails","AutoXMenu"};
 struct Preferences {
-    int value[Options]={4,1,0,1,1,1,0,0};
-    char theme[96]={};
+    int value[Options]={4,1,0,1,1,1,0,0,1};
+    char theme[96]="Default";
+    bool firstTheme=true;
 };
 constexpr int pathSize=512;
 using Path=char[pathSize];

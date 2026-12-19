@@ -13,7 +13,6 @@
 namespace browser {
 Preferences prefs;
 Shelf favorites={},recent={};
-static const char *keys[]={"Volume","Motion","Clock12","Touch","Resume","Chime","Logging","SaveDetails"};
 static const char *files[][3]={
     {"fat:/DSYSTEM/XULU.LST","fat:/DSYSTEM/XULU.LNW","fat:/DSYSTEM/XULU.LBK"},
     {"fat:/DSYSTEM/XULU.INI","fat:/DSYSTEM/XULU.CNW","fat:/DSYSTEM/XULU.CBK"}
@@ -51,8 +50,11 @@ void readState() {
             *value++=0;
             if (kind) {
                 if (!strcasecmp(line,"Theme") && strlen(value)<sizeof(prefs.theme) &&
-                    !strpbrk(value,"/\\:") && !strstr(value,"..")) strcpy(prefs.theme,value);
-                for (int j=0;j<Options;++j) if (!strcasecmp(keys[j],line) &&
+                    !strpbrk(value,"/\\:") && !strstr(value,"..")) {
+                    strcpy(prefs.theme,value);
+                    prefs.firstTheme=false;
+                }
+                for (int j=0;j<Options;++j) if (!strcasecmp(settingKeys[j],line) &&
                     value[0]>='0' && value[0]<=(j==Volume?'4':'1') && !value[1])
                     prefs.value[j]=value[0]-'0';
             } else if (!strcmp(line,"Favorite") || !strcmp(line,"Recent")) {
@@ -93,7 +95,7 @@ static bool records(FILE *f,bool settings,bool verify) {
     for (int i=0;i<count;i++) {
         int n;
         if (settings && i<Options)
-            n=snprintf(line,sizeof(line),"%s=%d\n",keys[i],prefs.value[i]);
+            n=snprintf(line,sizeof(line),"%s=%d\n",settingKeys[i],prefs.value[i]);
         else if (settings) n=snprintf(line,sizeof(line),"Theme=%s\n",prefs.theme);
         else if (i<favorites.count) n=snprintf(line,sizeof(line),"Favorite=%s\n",favorites.items[i]);
         else n=snprintf(line,sizeof(line),"Recent=%s\n",recent.items[i-favorites.count]);

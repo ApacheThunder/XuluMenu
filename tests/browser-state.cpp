@@ -17,6 +17,17 @@ static std::string readFile(const char *name) {
 int main(){
     assert(!mkdir("fat:",0777));
     assert(!mkdir("fat:/DSYSTEM",0777));
+    readState();
+    assert(prefs.firstTheme && !strcmp(prefs.theme,"Default"));
+    FILE *custom=fopen("fat:/DSYSTEM/XULU.INI","wb");
+    assert(custom); fputs("AutoXMenu=0\n",custom); fclose(custom);
+    readState();
+    assert(prefs.firstTheme && !strcmp(prefs.theme,"Default"));
+    custom=fopen("fat:/DSYSTEM/XULU.INI","wb");
+    assert(custom); fputs("Theme=\n",custom); fclose(custom);
+    readState();
+    assert(!prefs.firstTheme && !prefs.theme[0]);
+    prefs={};
     FILE *old=fopen("fat:/DSYSTEM/XULU.INI","wb");
     assert(old); fputs("Volume=4\nTheme=Sea\n",old); fclose(old);
     readState();
@@ -43,6 +54,8 @@ int main(){
     assert(!updateLibrary(favorites,0));
     assert(favorites.count==16 && saved==readFile("fat:/DSYSTEM/XULU.LST"));
     assert(!rmdir("fat:/DSYSTEM/XULU.LNW"));
+    assert(prefs.value[AutoXMenu]);
+    prefs.value[AutoXMenu]=0;
     strcpy(prefs.theme,"My theme");
     prefs.value[Twelve]=1;
     prefs.value[SaveDetails]=1;
@@ -60,6 +73,7 @@ int main(){
     assert(!remove("fat:/DSYSTEM/XULU.INI"));
     prefs={};favorites={};recent={};
     readState();
+    assert(!prefs.value[AutoXMenu]);
     assert(prefs.value[SaveDetails] && !strcmp(prefs.theme,"My theme") && prefs.value[Twelve] && prefs.value[Volume]==4);
     assert(favorites.count==16 && favorites.find("fat:/B/Title=1.nds")==15);
     assert(recent.count==16 && recent.find("fat:/roms/Title 10.nds")==0);

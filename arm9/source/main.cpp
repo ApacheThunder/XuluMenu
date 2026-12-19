@@ -79,7 +79,6 @@ extern "C" void xulu_bank_check(const char *rom);
 
 int FileBrowser() {
 	InitGUI();
-	browser::readState();
     menuVolume(browser::prefs.value[browser::Chime]?browser::prefs.value[browser::Volume]:0);
     menuCue(MENU_BOOT);
     menuVolume(browser::prefs.value[browser::Volume]);
@@ -173,7 +172,10 @@ int RecoveryPrompt(bool mountFailed) {
 int main(void) {
 	// The DSi entry mounts the N-Card directly through the linked driver.
 	if (isDSiMode()) {
-		if (xulu_mount_twl_cart()) return FileBrowser();
+		if (xulu_mount_twl_cart()) {
+			browser::readState();
+			return FileBrowser();
+		}
 		InitGUI(true);
 		puts(xulu_twl_mount_error());
 		puts("Power off to exit.");
@@ -192,14 +194,26 @@ int main(void) {
 		return runSRLbinary(2); // New open source version of uDisk with better performance/Linux compatiblity. Courtasy of asiekierka
 	}
 	// Retail uses the same cart setup commands as stock uDisk.
-	(void)xulu_stock_browser_init();
+	const bool ready=xulu_stock_browser_init();
 	if (!fatInitDefault()) return RecoveryPrompt(true);
+	browser::readState();
 	if (!(KeysHeld & KEY_B)) {
-		if (access("/boot.nds", F_OK) == 0) return runNdsFile("/boot.nds", 0, NULL);
-		if (access("/udisk.nds", F_OK) == 0) return runNdsFile("/udisk.nds", 0, NULL);
-		// Let stock uDisk handle the numbered autoruns and xmenu.dat. It
-		// sets each slot's SRAM mode and B7 map before handing off.
-		if (runSRLbinary(0) >= 0) return 0;
+		const char *overridePath = !access("/boot.nds", F_OK) ? "/boot.nds" :
+			!access("/udisk.nds", F_OK) ? "/udisk.nds" : nullptr;
+		// Stock uDisk selects the first numbered slot and programs its
+		// matching SRAM mode and B7 map. Never chainload xmenu.dat as NDS.
+		if (overridePath || !access("/autorun1.nds", F_OK) ||
+		    !access("/autorun2.nds", F_OK) || !access("/autorun3.nds", F_OK) ||
+		    (browser::prefs.value[browser::AutoXMenu] && !access("/xmenu.dat", F_OK))) {
+			InitGUI(true);
+			if (!ready || !xulu_finish_pending_native_save()) {
+				puts(ready ? "Save pending. Autoboot stopped." : "Cart init failed. Boot stopped.");
+				puts("Hold B at boot for browser.");
+				for (;;) swiWaitForVBlank();
+			}
+			if (overridePath) return runNdsFile(overridePath, 0, NULL);
+			if (runSRLbinary(0) >= 0) return 0;
+		}
 	}
 	return FileBrowser();
 }

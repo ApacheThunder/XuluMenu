@@ -52,7 +52,16 @@ used to store browser preferences.
 | Chime | 1 | Startup sound |
 | Logging | 0 | Optional launch diagnostics |
 | SaveDetails | 0 | Show the retail save profile and on-disk size |
-| Theme | empty | Empty selects DSYSTEM, a single dot selects built-in, otherwise the subfolder name |
+| AutoXMenu | 1 | Try xmenu.dat after the overrides and numbered slots on DS cart boot |
+| Theme | Default, then built-in | Empty selects DSYSTEM, a single dot selects built-in, otherwise the subfolder name |
+
+In nrioTool on DSi, open **Utility Menu → XuluMenu settings**.
+Press Left or Right to change a value, START to save, or B to cancel.
+This edits the N-Card copy and leaves theme selection to XuluMenu.
+AutoXMenu applies on the next boot of the updated DS uDisk replacement.
+Existing installations need the new DS binary to honor the switch.
+The standalone DSi browser and nrioTool's explicit Boot XMenu action
+remain independent of this option.
 
 Place each optional theme in its own folder under `DSYSTEM/THEMES/`.
 The selector lists up to 30 custom folders. Choose Theme, press Left or

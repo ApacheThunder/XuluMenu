@@ -25,14 +25,25 @@ If a launch stalls, record the last step and any displayed counts.
 
 ### Startup order
 
-On a normal boot, XuluMenu tries `boot.nds` and then `udisk.nds` at the
-root of the flashcart. You can copy AKMenu or another DS launcher to
-`boot.nds` directly. No nrioTool forwarder is needed.
+When installed as the DS uDisk replacement, XuluMenu checks the N-Card
+root in this order after USB and recovery shortcuts.
 
-Without either override, XuluMenu enters built-in stock uDisk 1.45. It
-tries `autorun1.nds`, then `autorun2.nds`, then `autorun3.nds`, then
-`xmenu.dat`. This keeps stock's per-slot save mode and B7 map setup.
-Hold **B** to bypass both root overrides and the stock autorun route.
+1. `boot.nds`
+2. `udisk.nds`
+3. `autorun1.nds`, `autorun2.nds`, then `autorun3.nds`
+4. `xmenu.dat` if **Auto XMenu** is on (the default)
+5. XuluMenu browser
+
+The last two file routes use built-in stock uDisk 1.45 for the numbered
+slots and XMenu. It sets up the matching SRAM mode and B7 map.
+Before normal autoboot, XuluMenu checks cart initialization and finishes
+any pending retail save. A failure stops the handoff. Keep the journal
+and save files if this happens.
+
+Hold **B** at boot to open the browser. Press **START**, change **Auto
+XMenu** and press **START** to save. Turning it off leaves the numbered
+autoruns and both root overrides active. The DSi launcher always opens
+the browser. See [settings](docs/browser-plus.md) for nrioTool controls.
 
 Installing XuluMenu does not require reformatting an existing compatible
 filesystem or moving game files. On a DS or DS Lite with a Slot-2 USB writer,
@@ -153,7 +164,9 @@ All other source code files are licensed under the 0BSD license.
 Press START for settings, SELECT for the library and Y to star a file.
 The browser remembers the last launch request by default. Its optional
 theme selector reads subdirectories of `fat:/DSYSTEM/THEMES` without
-overwriting XMenu's own theme files.
+overwriting XMenu's own theme files. With no saved theme, the browser tries
+`DSYSTEM/THEMES/Default/` and falls back to built-in artwork. Choose
+**DSYSTEM** in Settings to use the stock root skin.
 
 Up and Down select files. Left and Right move by four entries. A opens the
 selection and B moves up one directory. The upper screen doubles the

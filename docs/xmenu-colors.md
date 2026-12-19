@@ -10,6 +10,9 @@ touchscreen if desired. Use 256 × 192 uncompressed 8-bit indexed or
 Press START, highlight **Theme**, choose **Blue** with Left or Right and
 press A for a preview. Press a key to leave the preview. START saves the
 selection in `DSYSTEM/XULU.INI`. B in Settings cancels changes.
+Without a saved Theme key, XuluMenu tries `DSYSTEM/THEMES/Default/` first.
+If no assets load, the browser uses **Built-in**. An explicit empty
+`Theme=` keeps the legacy **DSYSTEM** selection.
 The **DSYSTEM** option loads the files directly under `DSYSTEM/`.
 **Built-in** ignores external skin files.
 

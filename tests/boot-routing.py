@@ -12,7 +12,7 @@ BASE, STOP = 0x02000000, 0x023f0000
 A, B, SELECT, UP, L, R = 1, 2, 4, 64, 512, 256
 
 
-def replay(image, sym, expected, keys=0, usb=False, fat=True, dsi=False, files=()):
+def replay(image, sym, expected, keys=0, usb=False, fat=True, dsi=False, files=(), auto=True, ready=True, saved=True):
     offset, _, base, size = struct.unpack_from("<4I", image, 32)
     assert base == BASE
     cpu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
@@ -37,6 +37,10 @@ def replay(image, sym, expected, keys=0, usb=False, fat=True, dsi=False, files=(
         elif pc == sym["keysDown"]:
             assert not dsi, "DSi startup should enter the browser without waiting for A"
             result = A
+        elif pc == sym["swiWaitForVBlank"] and (not saved or not ready):
+            events.append("blocked")
+            emu.emu_stop()
+            return
         elif pc in (sym["_Z7InitGUIb"], sym["puts"], sym["swiWaitForVBlank"]):
             result = 0
         elif pc == sym["xulu_mount_twl_cart"]:
@@ -48,7 +52,13 @@ def replay(image, sym, expected, keys=0, usb=False, fat=True, dsi=False, files=(
             result = r0
         elif pc == sym["xulu_stock_browser_init"]:
             events.append("retail init")
-            result = 1
+            result = ready
+        elif pc == sym["_ZN7browser9readStateEv"]:
+            emu.mem_write(sym["_ZN7browser5prefsE"]+8*4, struct.pack("<I", auto))
+            result = 0
+        elif pc == sym["xulu_finish_pending_native_save"]:
+            events.append("save check")
+            result = saved
         elif pc == sym["fatInitDefault"]:
             events.append("mount")
             result = fat
@@ -83,17 +93,24 @@ if __name__ == "__main__":
             sym[fields[-1]] = int(fields[0], 16)
     image = Path(nds).read_bytes()
     normal = ["USB probe", "retail init", "mount"]
-    replay(image, sym, normal + ["payload 0"], files=("/xmenu.dat",))
+    replay(image, sym, normal + ["save check", "payload 0"], files=("/xmenu.dat",))
     autoruns = ("/autorun1.nds", "/autorun2.nds", "/autorun3.nds")
     for path in autoruns:
-        replay(image, sym, normal + ["payload 0"], files=(path, "/xmenu.dat"))
-    replay(image, sym, normal + ["/boot.nds"], files=("/boot.nds", "/udisk.nds", *autoruns))
-    replay(image, sym, normal + ["/udisk.nds"], files=("/udisk.nds", *autoruns))
+        replay(image, sym, normal + ["save check", "payload 0"], files=(path, "/xmenu.dat"))
+    replay(image, sym, normal + ["save check", "/boot.nds"], files=("/boot.nds", "/udisk.nds", *autoruns))
+    replay(image, sym, normal + ["save check", "/udisk.nds"], files=("/udisk.nds", *autoruns))
     replay(image, sym, normal + ["browser"], keys=B, usb=True, files=("/boot.nds", *autoruns))
     replay(image, sym, normal + ["mount failure"], fat=False)
     replay(image, sym, ["shortcut"], keys=L | R, fat=False, usb=True, files=("/boot.nds",))
     replay(image, sym, ["payload 1"], keys=L | R | A | B | UP, fat=False)
     replay(image, sym, ["USB probe", "payload 2"], usb=True)
-    replay(image, sym, normal + ["payload 0"], keys=SELECT, usb=True)
+    replay(image, sym, normal + ["save check", "payload 0"], keys=SELECT, usb=True, files=("/xmenu.dat",))
+    replay(image, sym, normal + ["browser"])
+    replay(image, sym, normal + ["browser"], auto=False, files=("/xmenu.dat",))
+    for path in autoruns:
+        replay(image, sym, normal + ["save check", "payload 0"], auto=False, files=(path,))
+    for path in (*autoruns, "/boot.nds", "/udisk.nds", "/xmenu.dat"):
+        replay(image, sym, normal + ["save check", "blocked"], saved=False, files=(path,))
+        replay(image, sym, normal + ["blocked"], ready=False, files=(path,))
     replay(image, sym, ["DSi mount", "browser"], dsi=True)
     print("Boot browser, overrides, USB, safe mode, and no-filesystem recovery passed.")

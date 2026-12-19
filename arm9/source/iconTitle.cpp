@@ -118,6 +118,13 @@ bool browserInit() {
     if (statvfs("fat:/",&fs)==0)
         view->freeBytes=availableBytes(fs.f_blocks,fs.f_bavail,fs.f_frsize?fs.f_frsize:fs.f_bsize);
     missingTheme=!loadSkin(prefs.theme);
+    // An absent Theme key must never opt into another launcher's DSYSTEM skin.
+    if (prefs.firstTheme && missingTheme) {
+        // loadSkin already restored both built-in backgrounds.
+        strcpy(prefs.theme,".");
+        missingTheme=false;
+    }
+    prefs.firstTheme=false;
     ui::clearConsole();
     return true;
 }
@@ -235,11 +242,11 @@ static void drawMenu(const char *heading,const char *footer,const char *notice) 
     if (notice) view->notice(notice);
 }
 static void option(int row,const char *label,const char *value,bool current) {
-    int pitch=value?17:19;
+    int pitch=value?15:19;
     int y=22+row*pitch;
     if (current) View::rect(view->lower,4,y,248,pitch,browser::rgb(4,15,24));
-    ui::label(view->lower,10,y+1,value?109:235,label,current?white:ice);
-    if (value) ui::label(view->lower,119,y+1,125,value,current?gold:ice,ui::Right);
+    ui::label(view->lower,10,y+!value,value?109:235,label,current?white:ice);
+    if (value) ui::label(view->lower,119,y,125,value,current?gold:ice,ui::Right);
 }
 static int input() {
     present(Frame::all<<Frame::strips);
@@ -281,7 +288,7 @@ void browserSettings() {
     Preferences original=prefs;
     const bool wasAlternate=view->skin.desktop==view->skin.alternate;
     int current=0,theme=scanThemes();
-    const char *labels[]={"Volume","Animations","Clock","Touch","Start at","Startup sound","Launch log","Save details","Theme"};
+    const char *labels[]={"Volume","Animations","Clock","Touch","Start at","Startup sound","Launch log","Save details","Auto XMenu","Theme"};
     const char *volume[]={"Muted","25%","50%","75%","100%"};
     const char *note=nullptr;
     for (;;) {
