@@ -55,15 +55,6 @@ stack reservation. Increasing the ARM9 array alone would leave both
 constraints in place. Larger maps would also require evidence that the
 cart can address later chunks during gameplay.
 
-## Startup check for DSi-enhanced games
-
-For standard enhanced images whose ARM9 begins at 0x4000, the launcher
-checks the NTR startup area before preparing this game's save or ROM map.
-An original on-card CRC without the expected ready marker produces
-**Unsupported NTR secure area**. Switching launch modes does not resolve
-that input condition. A read failure has a separate message. The check
-does not modify the image. Passing it does not establish game compatibility.
-
 ## NAND map publication
 
 The 1 MiB map window at `0x300000–0x3FFFFF` has eight slots spaced
