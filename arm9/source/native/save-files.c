@@ -2,6 +2,10 @@
 #include "banked.h"
 #include "city-integrity.h"
 #include "diamond-integrity.h"
+#ifdef XULU_IRAI_PREVIEW
+#include "bw-integrity.h"
+#define IRAI_TRIAL "IRAI.dsi.SAV"
+#endif
 #include "save-record.h"
 #include "save-session.h"
 
@@ -489,12 +493,28 @@ static bool finish_banked(struct save_context *c)
     }
     bool present;
     ok=same_record(c) && recover_previous(path,&present);
+#ifdef XULU_IRAI_WRITE
+    const char *leaf=strrchr(path,'/');
+    const bool trial=leaf && !strcasecmp(leaf+1,IRAI_TRIAL);
+    if (trial && (!ok || !present || !irai_named_save(data))) {
+        puts("DSi save incomplete. Kept.");
+        ok=false;
+        goto done;
+    }
+#endif
     if (ok && present) {
         struct stat st;
         ok=!stat(path,&st) && st.st_size==BANK_SAVE_BYTES &&
             read_save_prefix(path,check,BANK_SAVE_BYTES) &&
             matches_file(path,check,BANK_SAVE_BYTES,NULL);
         if (ok && memcmp(check,data,BANK_SAVE_BYTES)) {
+#ifdef XULU_IRAI_WRITE
+            if (trial && !irai_newer(check,data)) {
+                puts("DSi save conflict. Kept.");
+                ok=false;
+                goto done;
+            }
+#endif
             // The stock record must stay live until both the backup and
             // the replacement are verified. Do not publish an erased half
             // over an existing populated one.
@@ -550,6 +570,157 @@ static bool read_bank_image(const char *rom, uint8_t *image)
     if (f && fclose(f)) ok=false;
     return ok;
 }
+
+#ifdef XULU_IRAI_PREVIEW
+#include "irai-preview.h"
+
+bool irai_preview_storage(const char *path, const struct xulu_sram_bus *bus,
+                          uint8_t *image, int *active)
+{
+    // Only accept the browser's leaf filename. The DS session must have
+    // already committed its journal before the native preview starts.
+    size_t len=strlen(path);
+    if (len<=4 || len>=XULU_SAVE_PATH_BYTES || strcasecmp(path+len-4,".nds") ||
+        strpbrk(path,"/:\\")) return false;
+    char save[XULU_SAVE_PATH_BYTES];
+    memcpy(save,path,len-4);
+    strcpy(save+len-4,".SAV");
+    struct bank_device d;
+    struct bank_pair pair;
+    bool present;
+    if (!regular_or_missing(journal,&present) || present ||
+        !regular_or_missing(JOURNAL_PATH ".xulu-old",&present) || present ||
+        !open_banks(&d,&pair) || !verified_overlay(&pair) ||
+        !read_bank_image(path,image) || memcmp(image+12,"IRAI",4) ||
+        bank_try_patch(image,&pair)!=BANK_PATCH_READY) return false;
+    // Only the first 16 KiB will be mapped from SYSTEM.SDB.
+    FILE *f=fopen(BANK_OVERLAY,"rb");
+    if (!f) return false;
+    uint8_t *copy=malloc(BANK_SAVE_BYTES);
+    bool ok=copy && fread(copy,1,BANK_CHUNK,f)==BANK_CHUNK && !ferror(f);
+    if (fclose(f) || !ok) {
+        free(copy);
+        return false;
+    }
+    bool same_overlay=!memcmp(copy,image,BANK_CHUNK);
+    const char *source=save;
+#ifdef XULU_IRAI_WRITE
+    if (strcasecmp(path,"IRAI.nds") || !regular_or_missing(IRAI_TRIAL,&present)) ok=false;
+    if (ok && present) {
+        source=IRAI_TRIAL;
+        // A different title can own both banks or just the SRAM window.
+        // Never restore a missing, damaged or unrelated save.
+        uint8_t *saved=malloc(BANK_SAVE_BYTES);
+        ok=saved && read_save_prefix(source,saved,BANK_SAVE_BYTES) &&
+           matches_file(source,saved,BANK_SAVE_BYTES,NULL) && irai_named_save(saved);
+        if (ok && same_overlay) {
+            int resident;
+            ok=bank_snapshot(&d,&pair,bus,copy,&resident);
+            if (ok && memcmp(saved,copy,BANK_SAVE_BYTES)) {
+                // Never discard newer coherent progress from this trainer.
+                if (irai_named_save(copy) && irai_same_trainer(saved,copy) &&
+                    bw_count(copy)>=bw_count(saved)) ok=false;
+                same_overlay=false;
+            }
+        }
+        free(saved);
+        if (ok && !same_overlay) {
+            *active=IRAI_RESTORE;
+            free(copy);
+            return true;
+        }
+    }
+#endif
+    if (!same_overlay) ok=false;
+    int first=-1;
+    for (int i=0;i<2 && ok;i++) {
+        ok=bank_snapshot(&d,&pair,bus,copy,active) &&
+           matches_file(source,copy,BANK_SAVE_BYTES,NULL) && irai_named_save(copy);
+        if (!i) first=*active;
+        else if (first!=*active) ok=false;
+    }
+    free(copy);
+    if (!ok) puts("Check IRAI save and banks.");
+    return ok;
+}
+
+#ifdef XULU_IRAI_WRITE
+// Reuse the ordinary bank restore checks after the selected ARM7 image
+// has passed staging. A failed restore never publishes a new journal.
+bool irai_restore_banks(const uint8_t *image)
+{
+    struct bank_device d;
+    struct bank_pair pair,confirmed;
+    bool found;
+    if (!image || !regular_or_missing(journal,&found) || found ||
+        !regular_or_missing(JOURNAL_PATH ".xulu-old",&found) || found ||
+        !regular_or_missing(IRAI_TRIAL ".xulu-old",&found) || found ||
+        !regular_or_missing(IRAI_TRIAL ".xulu-new",&found) || found ||
+        !open_banks(&d,&pair) || !verified_overlay(&pair) ||
+        memcmp(image+12,"IRAI",4) ||
+        xulu_twl_word(image+0x204)!=pair.addr[0] ||
+        xulu_twl_word(image+0x208)!=pair.addr[1] ||
+        xulu_twl_word(image+0x20c)!=pair.pages) return false;
+    uint8_t *save=malloc(BANK_SAVE_BYTES), *check=malloc(BANK_SAVE_BYTES);
+    bool ok=save && check && read_save_prefix(IRAI_TRIAL,save,BANK_SAVE_BYTES) &&
+        matches_file(IRAI_TRIAL,save,BANK_SAVE_BYTES,NULL) && irai_named_save(save) &&
+        read_save_prefix("IRAI.SAV",check,BANK_SAVE_BYTES) &&
+        matches_file("IRAI.SAV",check,BANK_SAVE_BYTES,NULL) && irai_named_save(check) &&
+        irai_same_trainer(check,save);
+    if (ok) {
+        enum bank_state a=bank_read(&d,&pair,0,check);
+        enum bank_state b=bank_read(&d,&pair,1,check+BANK_BYTES);
+        ok=a!=BANK_INVALID && b!=BANK_INVALID && (a==BANK_DATA || b==BANK_DATA);
+    }
+    if (ok) ok=publish_file(BANK_OVERLAY,image,BANK_BYTES,false) &&
+        matches_file(BANK_OVERLAY,image,BANK_BYTES,NULL) &&
+        open_banks(&d,&confirmed) && !memcmp(&pair,&confirmed,sizeof(pair)) &&
+        verified_overlay(&confirmed) && matches_file(IRAI_TRIAL,save,BANK_SAVE_BYTES,NULL) &&
+        regular_or_missing(journal,&found) && !found;
+    if (ok) {
+        XULU_STEP("Restoring IRAI.dsi.SAV...");
+        ok=bank_restore(&d,&pair,save,check);
+    }
+    free(save);
+    free(check);
+    return ok;
+}
+
+// Called only after staging, matching the bank image and verifying the shim.
+// Use a separate long filename and refuse interrupted transactions.
+bool irai_trial_begin(const char *cwd)
+{
+    char target[XULU_SAVE_PATH_BYTES+4],name[XULU_SAVE_PATH_BYTES];
+    if (!cwd) return false;
+    if (!strncasecmp(cwd,"fat:/",5)) cwd+=4;
+    if (*cwd!='/') return false;
+    int n=snprintf(target,sizeof(target),"fat:%s%s%s",cwd,
+                   cwd[strlen(cwd)-1]=='/'?"":"/",IRAI_TRIAL);
+    if (n<0 || (size_t)n>=sizeof(target)) return false;
+    strcpy(name,target+4);
+    uint8_t record[XULU_SAVE_RECORD_BYTES];
+    size_t bytes=xulu_bank_record(name,record);
+    bool found;
+    if (!bytes || !regular_or_missing(IRAI_TRIAL ".xulu-old",&found) || found ||
+        !regular_or_missing(IRAI_TRIAL ".xulu-new",&found) || found ||
+        !regular_or_missing(target,&found)) return false;
+    uint8_t *ds=malloc(BANK_SAVE_BYTES), *twl=malloc(BANK_SAVE_BYTES);
+    bool ok=ds && twl && read_save_prefix("IRAI.SAV",ds,BANK_SAVE_BYTES) &&
+        matches_file("IRAI.SAV",ds,BANK_SAVE_BYTES,NULL) && irai_named_save(ds);
+    if (ok && !found) {
+        ok=publish_file(target,ds,BANK_SAVE_BYTES,false) &&
+           matches_file(target,ds,BANK_SAVE_BYTES,NULL);
+    } else if (ok) {
+        ok=read_save_prefix(target,twl,BANK_SAVE_BYTES) &&
+           matches_file(target,twl,BANK_SAVE_BYTES,NULL) &&
+           irai_named_save(twl) && irai_same_trainer(ds,twl);
+    }
+    free(twl);
+    free(ds);
+    return ok && create_record(record,bytes);
+}
+#endif
+#endif
 
 #ifdef XULU_BANK_CHECK
 #include "save-type.h"

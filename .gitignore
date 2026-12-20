@@ -63,3 +63,8 @@ __pycache__/
 /arm9/build-bridge/
 /arm7/build-twl/
 /arm9/build-twl/
+
+/XuluRead.dsi
+/arm9/build-irai/
+/XuluWrite.dsi
+/arm9/build-irai-write/

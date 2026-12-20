@@ -34,6 +34,12 @@ endif
 ifneq ($(ROLE),)
 CFLAGS += -DXULU_$(ROLE)
 endif
+ifeq ($(TARGET),irai-write)
+CFLAGS += -DXULU_IRAI_PREVIEW -DXULU_IRAI_WRITE
+endif
+ifeq ($(TARGET),irai-preview)
+CFLAGS += -DXULU_IRAI_PREVIEW
+endif
 CXXFLAGS := $(CFLAGS) -fno-rtti -fno-exceptions
 ASFLAGS  := -g $(ARCH)
 LDFLAGS   = -specs=ds_arm9.specs -g $(ARCH) -Wl,-Map,$(notdir $*.map)

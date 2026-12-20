@@ -36,6 +36,24 @@ xulumenu.dsi: arm7/xulumenu-twl.elf arm9/xulumenu-twl.elf nrio.dldi data/xulumen
 		-u 00030004 -z 80040000 -a 00000138 -p 0001
 	@dlditool nrio.dldi $@
 
+# Keep the IRAI read-only experiment out of the menu and installer builds.
+arm9/irai-preview.elf: bootloader
+	$(MAKE) -C arm9 TARGET=irai-preview BUILD=build-irai TWL_BUILD=1 ROLE=MENU
+
+XuluRead.dsi: arm7/xulumenu-twl.elf arm9/irai-preview.elf nrio.dldi data/xulumenu-banner.bin Makefile
+	@ndstool -c $@ -7 arm7/xulumenu-twl.elf -9 arm9/irai-preview.elf \
+		-t data/xulumenu-banner.bin -g XUTW 01 XULUREAD \
+		-u 00030004 -z 80040000 -a 00000138 -p 0001
+	@dlditool nrio.dldi $@
+arm9/irai-write.elf: bootloader
+	$(MAKE) -C arm9 TARGET=irai-write BUILD=build-irai-write TWL_BUILD=1 ROLE=MENU
+
+XuluWrite.dsi: arm7/xulumenu-twl.elf arm9/irai-write.elf nrio.dldi data/xulumenu-banner.bin Makefile
+	@ndstool -c $@ -7 arm7/xulumenu-twl.elf -9 arm9/irai-write.elf \
+		-t data/xulumenu-banner.bin -g XUTW 01 XULUWRITE \
+		-u 00030004 -z 80040000 -a 00000138 -p 0001
+	@dlditool nrio.dldi $@
+
 data:
 	@mkdir -p data
 
@@ -84,6 +102,8 @@ arm9/xulu-bridge.elf: bootloader udiskloader $(RECOVERY_BIN)
 	$(MAKE) -C arm9 TARGET=xulu-bridge BUILD=build-bridge ROLE=BRIDGE
 
 clean:
+	$(MAKE) -C arm9 TARGET=irai-write BUILD=build-irai-write clean
+	$(MAKE) -C arm9 TARGET=irai-preview BUILD=build-irai clean
 	rm -f xmenu.dat XuluDisk.nds udisk-bridge.nds
 	$(MAKE) -C arm9 TARGET=xulu-menu BUILD=build-menu clean
 	$(MAKE) -C arm9 TARGET=xulu-bridge BUILD=build-bridge clean
@@ -94,4 +114,4 @@ clean:
 	$(MAKE) -C bootloader clean
 	$(MAKE) -C udiskloader clean
 	rm -rf data
-	rm -f $(TARGET).nds xulumenu.dsi
+	rm -f $(TARGET).nds xulumenu.dsi XuluRead.dsi XuluWrite.dsi

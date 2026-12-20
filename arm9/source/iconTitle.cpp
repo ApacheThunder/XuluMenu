@@ -285,6 +285,26 @@ bool browserLaunchReview(const char *name) {
     auto kind=xuluNdsKind(name);
     if (kind==XULU_NDS_HOMEBREW) return true;
     if (kind==XULU_NDS_TWL_ONLY && !isDSiMode()) return true; // existing homebrew fallback
+#ifdef XULU_IRAI_PREVIEW
+    if (isDSiMode() && !memcmp(b.gameCode,"IRAI",4)) {
+#ifdef XULU_IRAI_WRITE
+        drawMenu("Native DSi save test","A  Start test    B  Back",nullptr);
+        option(0,"Italian White - IRAI",nullptr,true);
+        option(2,"Uses IRAI.dsi.SAV",nullptr,false);
+        option(3,"Restores banks if needed.",nullptr,false);
+        option(5,"Reopen XuluSwitch after saving.",nullptr,false);
+#else
+        drawMenu("Native DSi preview","A  Start preview    B  Back",nullptr);
+        option(0,"Italian White - IRAI",nullptr,true);
+        option(2,"Reads your existing DS save.",nullptr,false);
+        option(3,"Saving is disabled.",nullptr,false);
+        option(5,"Choose CONTINUA in game.",nullptr,false);
+#endif
+        int k;
+        do { k=input(); } while (!(k&(KEY_A|KEY_B)));
+        return k==KEY_A;
+    }
+#endif
     bool enhanced=kind==XULU_NDS_TWL_ENHANCED && isDSiMode() && !forceDS(name);
     const char *warning=gameWarning(view->fileBytes,kind==XULU_NDS_TWL_ONLY,b.nand,enhanced,
                                     enhanced?xulu_save_type(b.gameCode):0);
