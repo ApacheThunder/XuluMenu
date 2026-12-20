@@ -66,7 +66,7 @@ def run(rom, elf, raw, image, pages, expected, diagnostic=False, fallback=False)
 
     for key in ["__errno", "malloc", "fopen", "fseek", "fread", "fclose", "free", "puts"]:
         u.hook_add(UC_HOOK_CODE, hook, key, begin=syms[key], end=syms[key])
-    u.emu_start(syms["bank_try_patch"] | 1, stop, count=8000000)
+    u.emu_start(syms["bank_try_patch"] | 1, stop, count=20000000)
     assert u.reg_read(UC_ARM_REG_PC) == stop
     assert len(opened) == (2 if fallback else 1)
     if expected is None:

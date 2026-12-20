@@ -16,6 +16,9 @@ int main(void)
         assert(xulu_save_type(brain_age) == 3);
     }
     assert(xulu_save_type(unlisted) == 2);
+    const uint8_t white_it[] = "IRAI";
+    assert(xulu_save_type(white_it) == 4);
+    assert(xulu_launch_selector("white.nds", white_it) == 4);
     assert(xulu_launch_selector("sample.nds", unlisted) == 2);
     FILE *marker = fopen("sample.4MB", "wb");
     assert(marker && !fclose(marker));
@@ -32,6 +35,12 @@ int main(void)
     assert(file);
     assert(fwrite(override, 1, sizeof(override), file) == sizeof(override));
     assert(fclose(file) == 0);
+    assert(xulu_save_type(white_it) == 4);
+    file = fopen(path, "ab");
+    const uint8_t custom[] = {'I','R','A','I',3,0,0,0};
+    assert(file && fwrite(custom,1,sizeof(custom),file)==sizeof(custom));
+    assert(fclose(file)==0);
+    assert(xulu_save_type(white_it)==3);
     assert(xulu_save_type(sudoku) == 2);
     assert(unlink(path) == 0);
     assert(rmdir("fat:/dsystem") == 0);

@@ -10,7 +10,7 @@
 enum { BANK_CHUNK = 16384, ENTRIES = 4392 };
 static uint32_t nrio_cached_logical_page;
 static unsigned reads, fix_digest = 12;
-static bool missing, broken, swapped;
+static bool broken, swapped;
 static const unsigned damaged[] = {1243,1435,2687,2688};
 static bool read_slot_page(void *ctx, uint32_t address, uint32_t *data, uint32_t *spare)
 {
@@ -42,15 +42,14 @@ enum nrio_launch_chain_result xulu_resolve_rom_map(xulu_physical_sector p,
     fix->digest = fix_digest;
     return NRIO_LAUNCH_CHAIN_OK;
 }
-#ifdef XULU_STANDALONE_TWL
-#define isDSiMode() true
-typedef int DISC_INTERFACE;
-static const int *get_io_dsisd(void) {static int d; return missing ? NULL : &d;}
-#define fatMountSimple(name,sd) true
-#define fatUnmount(name) ((void)0)
-#define ROOT "sd:/_xulub7"
-#else
 #define ROOT "fat:/dsystem"
+#ifdef XULU_STANDALONE_TWL
+static bool writes;
+static bool xulu_browser_writes(bool enabled) {
+    bool old = writes;
+    writes = enabled;
+    return old;
+}
 #endif
 #include "native/b7-auto.h"
 static bool read_checked_chunk(uint32_t lba,void *buf) {
@@ -74,19 +73,14 @@ static void launch(bool force, unsigned checked)
     assert(reads == checked*8 + 4*8 + 6);
     for (unsigned i=0;i<4;i++) assert(map[damaged[i]]==copies[i]);
 #ifdef XULU_STANDALONE_TWL
-    assert(!refresh);
-#else
-    assert(refresh == (checked != 4));
+    assert(!writes);
 #endif
+    assert(refresh == (checked != 4));
 }
 int main(void)
 {
-#ifdef XULU_STANDALONE_TWL
-    assert(!mkdir("sd:",0777));
-#else
+    // Neither build gets an SD device in this test.
     assert(!mkdir("fat:",0777) && !mkdir(ROOT,0777));
-    (void)missing;
-#endif
     uint32_t map[ENTRIES], logical[ENTRIES], spare[4];
     for(unsigned i=0;i<ENTRIES;i++) {map[i]=BANK_CHUNK*i;logical[i]=i;}
     map[90]=UINT32_MAX;
@@ -167,8 +161,9 @@ int main(void)
     assert(fputc(last ^ 1, f) != EOF && !fclose(f));
     launch(false,ENTRIES);
     broken=true; launch(false,4); broken=false;
-#ifdef XULU_STANDALONE_TWL
-    missing=true; launch(false,ENTRIES);
-#endif
+    // No cache directory: the full verification must still succeed.
+    assert(!rename(ROOT,"fat:/offline"));
+    launch(false,ENTRIES);
+    assert(!rename("fat:/offline",ROOT));
     puts("PASS B7 cache, 4392 to 4 chunks, 6 with two moved, invalidation, manual scan and bad repair");
 }

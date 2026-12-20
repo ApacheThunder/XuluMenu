@@ -17,6 +17,9 @@
 #include "native/rom-map.h"
 #include "native/save-files.h"
 #include "native/save-type.h"
+#ifdef XULU_SDK5_SIMULATION
+#include "native/sdk5-stage.h"
+#endif
 #include "nds_loader_arm9.h"
 #include "native/compact-stdio.h"
 #include "native/launch-status.h"
@@ -272,6 +275,12 @@ static bool read_twl_stage(const char *path, struct xulu_twl_staging *stage,
              fread(target, 1, image->length, rom) == image->length;
         if (ok) {
             xulu_twl_modcrypt_apply(&crypto, image->offset, target, image->length);
+#ifdef XULU_SDK5_SIMULATION
+            if (i == 1 && !sdk5_stage_fixture(stage, image)) {
+                ok = false;
+                break;
+            }
+#endif
             stage->hashes[i] = xulu_twl_checksum(target, image->length);
             DC_FlushRange(target, image->length);
         }

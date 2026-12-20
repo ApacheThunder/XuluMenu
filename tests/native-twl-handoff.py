@@ -19,7 +19,7 @@ def checksum(data):
     return h
 
 
-def replay(loader, sym, rom, bad_sample=False, damaged_stage=False, bad_layout=False):
+def replay(loader, sym, rom, bad_sample=False, damaged_stage=False, bad_layout=False, prepare=None):
     u = Uc(UC_ARCH_ARM, UC_MODE_ARM)
     for addr, length in ((VRAM, 0x20000), (0x02000000, 0x1000000),
                          (0x037f8000, 0x18000), (IO, 0x2000), (0x04100000, 0x1000)):
@@ -33,6 +33,8 @@ def replay(loader, sym, rom, bad_sample=False, damaged_stage=False, bad_layout=F
     late = segments[2][0] & ~511
     raw_sample = rom[late:late + 512]
     images = [rom[at:at + size] for at, _, _, size in segments]
+    if prepare is not None:
+        images[1] = prepare(header, len(rom), images[1])
     hashes = [checksum(data) for data in images] + [0] * (4 - len(images))
     u.mem_write(STAGE, bytes(header) + raw_sample +
                 struct.pack("<7I", len(rom), late, *hashes, 0x5854574c))
@@ -42,6 +44,12 @@ def replay(loader, sym, rom, bad_sample=False, damaged_stage=False, bad_layout=F
             data = bytes([data[0] ^ 1]) + data[1:]
         u.mem_write(cursor, data)
         cursor = (cursor + len(data) + 3) & ~3
+    # The DS bank worker and its ready flag sit inside TWL staging.
+    # Seed only unused space so the test doesn't damage larger fixtures.
+    worker = 0x027fce00
+    if cursor <= worker:
+        u.mem_write(worker, b'\xa5' * 0x2000)
+        u.mem_write(0x027ffe7c, b'\x88\x99\xaa\x55')
     for name, value in (("retailSlot", 0x300000), ("retailSize", len(rom)),
                         ("retailHeaderHash", checksum(header[:0x160])),
                         ("dsiMode", 1)):
@@ -74,17 +82,20 @@ def replay(loader, sym, rom, bad_sample=False, damaged_stage=False, bad_layout=F
             e.mem_write(FIFO, fifo[count:count + 4])
             count += 4
 
-    u.hook_add(UC_HOOK_MEM_WRITE, send, begin=CTRL, end=CTRL + 3)
-    u.hook_add(UC_HOOK_MEM_READ, receive, begin=CTRL, end=CTRL + 3)
-    u.hook_add(UC_HOOK_MEM_READ, receive, begin=FIFO, end=FIFO + 3)
+    hooks = [u.hook_add(UC_HOOK_MEM_WRITE, send, begin=CTRL, end=CTRL + 3),
+             u.hook_add(UC_HOOK_MEM_READ, receive, begin=CTRL, end=CTRL + 3),
+             u.hook_add(UC_HOOK_MEM_READ, receive, begin=FIFO, end=FIFO + 3)]
     u.reg_write(UC_ARM_REG_SP, 0x06037700)
     u.reg_write(UC_ARM_REG_LR, STOP | 1)
     u.emu_start(sym["load_native_twl"] | 1, STOP, count=40_000_000)
     assert u.reg_read(UC_ARM_REG_PC) == STOP
+    for hook in hooks:
+        u.hook_del(hook)
     result = 0x12 if bad_layout else 0x11 if bad_sample else 0x13 if damaged_stage else 0
     assert u.reg_read(UC_ARM_REG_R0) == result
     assert len(commands) == (0 if bad_layout else 2)
     if result:
+        assert u.mem_read(0x02fd3d00,0x2300)==bytes(0x2300)
         assert u.mem_read(segments[0][2], 64) == bytes(64), "Must fail before copying"
     else:
         for (_, _, target, size), data in zip(segments, images):
@@ -94,6 +105,9 @@ def replay(loader, sym, rom, bad_sample=False, damaged_stage=False, bad_layout=F
         assert u.mem_read(0x02fffe60, 4) == struct.pack("<I", 0xb11802fe)
         assert u.mem_read(0x02ffe060, 4) == struct.pack("<I", 0xb11802fe)
         assert u.mem_read(STAGE, 4) == bytes(4)
+        assert u.mem_read(worker, 0x2000) == bytes(0x2000)
+        assert u.mem_read(0x027ffe7c, 4) == bytes(4)
+        return u
 
 
 def replay_entries(loader, sym, rom):
