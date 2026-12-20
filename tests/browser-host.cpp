@@ -3,6 +3,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <cstdio>
+#define XULU_IRAI_MENU 1
 #include "../arm9/source/iconTitle.cpp"
 #include "../arm9/source/file_browse.cpp"
 
@@ -130,6 +131,29 @@ int main(){
     assert(!gameWarning(0x10000000,false,false,false,4));
     assert(gameWarning(0x10000001,false,false,false,4));
     assert(gameWarning(1024,false,false,true,4));
+    Banner whiteGame{};
+    whiteGame.unit=2;
+    memcpy(whiteGame.gameCode,"IRAI",4);
+    assert(nativeBW("IRAI.nds",whiteGame,0x10000000));
+    assert(nativeBW("irai.NDS",whiteGame,0xc460000));
+    assert(nativeBW("Other.nds",whiteGame,0xc460000));
+    assert(!nativeBW("IRAI.nds",whiteGame,4096));
+    whiteGame.revision=1;
+    assert(!nativeBW("IRAI.nds",whiteGame,0x10000000));
+    whiteGame.revision=0;
+    whiteGame.gameCode[3]='O';
+    assert(nativeBW("White.nds",whiteGame,0x10000000));
+    whiteGame.gameCode[2]='B';
+    assert(nativeBW("Black.nds",whiteGame,0x10000000));
+    whiteGame.gameCode[2]='E';
+    assert(!nativeBW("IRAI.nds",whiteGame,0x10000000));
+    assert(!strcmp(gameWarning(0xc460000,false,false,true,4,true,"White.nds"),"Save in DS mode first"));
+    file("White.SAV",524288);
+    assert(!gameWarning(0xc460000,false,false,true,4,true,"White.nds"));
+    assert(!unlink("White.SAV"));
+    assert(gameWarning(0xc460000,false,false,true,4,false));
+    assert(gameWarning(0xc460000,false,false,true,2,true));
+    puts("PASS native White profile, filename, size, revision and selector");
     view->entries[0].nand=true;
     for (int key:{int(KEY_B),int(KEY_A|KEY_B),int(KEY_A)}) {
         events={key};

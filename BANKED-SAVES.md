@@ -1,6 +1,6 @@
 # Experimental 4 Mbit saves
 
-This build targets DS-mode retail launches with the stock N-Card 512 KiB
+DS-mode retail launches and [supported native DSi profiles](docs/browser-plus.md#native-dsi-banked-saves) use the stock N-Card 512 KiB
 save format. It uses two existing 256 KiB NAND backing areas and one
 battery-backed SRAM window. No new area is allocated. Do not edit the
 addresses in SAVETYPE.SDB or copy those records from another cart.
@@ -20,7 +20,7 @@ The checker shows the database/default profile before any .4MB override. A match
 layout independently of that profile. A result of 4 alone does not mean
 the game can use the patch. Unit 00 is DS. For an enhanced title (02)
 the patch applies only to the DS-mode cart route. Native enhanced
-execution is unsupported for selector 4.
+execution for selector 4 is limited to verified Black and White profiles.
 
 The file menu checks `DSYSTEM/XMENU.BAK` first. If it is missing,
 the original stock `xmenu.dat` at the N-Card root can supply the resources. It reads
@@ -72,8 +72,8 @@ conditions](docs/save-recovery.md#game-specific-checks-for-512-kib-saves).
   without the save patch. Progress may be lost if you proceed. Pressing
   both buttons together cancels. This choice applies to one launch.
   The menu still processes any previous game's pending save first.
-  Missing bank records, patch errors and native enhanced 4 Mbit launches
-  remain blocked.
+  Missing bank records, patch errors and other native enhanced 4 Mbit
+  titles remain blocked.
 - The raw bank restore can erase and program only the validated stock
   pair, below the physical table and filesystem. The corrected ARM7 worker
   performs its own bank switches during gameplay. A power failure,

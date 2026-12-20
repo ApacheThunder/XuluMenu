@@ -1,4 +1,4 @@
-"""Exercise the regular DS-mode overlay on a local IRAI rev 0 ROM, in RAM."""
+"""Exercise the regular DS-mode overlay on a local matching SDK5 ROM, in RAM."""
 from pathlib import Path
 from struct import pack
 import ctypes as ct
@@ -12,10 +12,13 @@ sdk = sdk5['sdk']
 menu, path, build = [Path(p).resolve() for p in sys.argv[1:4]]
 traces = Path(sys.argv[4]).resolve() if len(sys.argv)>4 else None
 stock_arm = stock.arm9(menu, stock.XMENU)
-assert __debug__ and sdk['arm_image'](path)[0]=='IRAI'
+assert __debug__
 with path.open('rb') as f:
     header = f.read(16384)
-    f.seek(0x2c8000)
+    offset=int.from_bytes(header[48:52],'little')
+    start_arm=16384+offset%16384
+    wram=start_arm+0x644
+    f.seek(offset & ~16383)
     image = header + f.read(245760)
 
 
@@ -23,12 +26,12 @@ def runtime(cart,overlay):
     u = cart.u
     u.mem_map(0x037f8000,0x18000)
     u.mem_map(0x04100000,0x1000)
-    u.mem_write(0x02380000,overlay[0x4200:0x4200+0x28f84])
+    u.mem_write(0x02380000,overlay[start_arm:start_arm+0x28f84])
     u.mem_map(0x02fe0000,0x20000)
     u.reg_write(stock.UC_ARM_REG_SP,0x0380f000)
     u.emu_start(0x02380278,0x023802e4,count=2000000)
     assert u.reg_read(stock.UC_ARM_REG_PC)==0x023802e4
-    assert u.mem_read(sdk['WRAM'],0x11414)==overlay[0x4844:0x4844+0x11414]
+    assert u.mem_read(sdk['WRAM'],0x11414)==overlay[wram:wram+0x11414]
     stock.word(u,0x0380b7c0,sdk['DESC'])
     game=sdk5['Direct'].__new__(sdk5['Direct'])
     game.cpu=u
@@ -73,14 +76,18 @@ with tempfile.TemporaryDirectory() as td:
     linked=runpy.run_path(str(root/'tests/bank-arm9.py'))['run']
     for pages in (64,128):
         pair=pack('<III',*stock.BANKS,pages)
-        for at in (12,18,30,0x4200+0x5d4,0x4844+0xf4dc,0x4200+0x28f83):
+        for at in (18,start_arm+0x5d4,wram+0xf4dc,start_arm+0x28f83):
             bad=ct.create_string_buffer(image)
             bad[at]=bytes([image[at]^1])
             assert lib.bank_try_patch(bad,pair)!=2
+        variant=bytearray(image)
+        variant[12:16]=b"TEST"
+        variant[30]=7
+        assert lib.bank_try_patch(ct.create_string_buffer(bytes(variant)),pair)==2
         buf=ct.create_string_buffer(image)
         assert lib.bank_try_patch(buf,pair)==2
         overlay=buf.raw[:-1]
-        start=0x4844+0xee40
+        start=wram+0xee40
         assert overlay[start+0x1f4:start+0x320]==adapter
         assert overlay[start+0x320:start+0x434]==image[start+0x320:start+0x434]
         reference=bytearray(overlay)
@@ -128,4 +135,4 @@ with tempfile.TemporaryDirectory() as td:
                 prior=cart.fs['/test.SAV']
                 assert prior==final
                 print('PASS trace',trace,pages,writes,flush=True)
-        print('PASS IRAI DS overlay, dispatch, bank switch and writeback',pages)
+        print(header[12:16], 'PASS SDK5 DS overlay, dispatch, bank switch and writeback',pages)

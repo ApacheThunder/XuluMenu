@@ -1,5 +1,6 @@
 #pragma once
 #include "irai-preview.h"
+#include "bw-profile.h"
 #include <string.h>
 #include "irai-preview.inc"
 
@@ -10,19 +11,25 @@ static bool irai_stage(struct xulu_twl_staging *s, const struct xulu_twl_segment
 {
     enum { WRAM_SOURCE = 0x644, READ = 0xee40, STUB = 0x320, DENY = 0x1f4 };
     _Static_assert(READ + STUB + sizeof(preview_stub) <= 0xf238, "status overlap");
-    if (active < -1 || active > 1 || s->header[30] ||
+    const struct bw_profile_info *title=bw_title(s->header+12);
+    struct xulu_twl_segment images[4];
+    if (!title || !xulu_twl_layout(s,images,true) ||
+        arm->offset!=images[1].offset || arm->staging!=images[1].staging ||
+        arm->length!=images[1].length || arm->target!=images[1].target ||
+        arm->entry!=images[1].entry || active < -1 || active > 1 || s->header[30] ||
         (s->size != 0x10000000 && s->size != 0x0c460000) ||
         xulu_twl_word(s->header+0x210) != 0x0c45d400 ||
-        xulu_twl_word(s->header+12) != 0x49415249 ||
-        xulu_twl_checksum(s->header,0x1e0) != 0xe932dde0 ||
+        xulu_twl_checksum(s->header,0x1e0) != title->header_hash ||
         arm->target != 0x02380000 || arm->length != 0x28f84 ||
-        arm->staging != XULU_TWL_STAGE_DATA+0x6f864 ||
+        arm->entry != 0x02380000 ||
         memcmp(s->header,overlay,512)) return false;
     uint8_t *image=(uint8_t *)arm->staging;
     if (xulu_twl_checksum(image,arm->length)!=0xc5798938) return false;
     uint8_t *w=image+WRAM_SOURCE;
     uint8_t *dst=w+READ;
-    const uint8_t *shim=overlay+0x4200+WRAM_SOURCE+READ;
+    const unsigned start=BANK_CHUNK+arm->offset%BANK_CHUNK;
+    if (arm->length>BANK_BYTES-start) return false;
+    const uint8_t *shim=overlay+start+WRAM_SOURCE+READ;
     if (xulu_twl_word(w+0x5e88)!=0xe92d40f8 ||
         xulu_twl_word(shim+0xa0)!=0x027fce00 ||
         xulu_twl_word(shim+0xa8)!=0x027ffe7c ||
@@ -55,7 +62,7 @@ static bool irai_stage(struct xulu_twl_staging *s, const struct xulu_twl_segment
     for(unsigned i=1;i<sizeof(calls)/sizeof(*calls);++i){
         unsigned at=calls[i][0],delta=READ+entries[i]-at-8u;
         uint32_t ins=0xeb000000u|((delta>>2)&0xffffff);
-        if(xulu_twl_word(overlay+0x4200+WRAM_SOURCE+at)!=ins)return false;
+        if(xulu_twl_word(overlay+start+WRAM_SOURCE+at)!=ins)return false;
         *(uint32_t *)(w+at)=ins;
     }
 #else

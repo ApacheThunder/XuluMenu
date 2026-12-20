@@ -285,7 +285,7 @@ bool irai_preview_prepare(const char *path, struct xulu_twl_staging *stage,
 #ifdef XULU_IRAI_WRITE
     if (ok && restore) {
         bool prior=xulu_browser_writes(true);
-        ok=irai_restore_banks(image);
+        ok=irai_restore_banks(image,path);
         xulu_browser_writes(prior);
     }
 #endif

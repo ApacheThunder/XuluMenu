@@ -1,10 +1,11 @@
 #pragma once
+#include "bw-profile.h"
 #include <stdint.h>
 #include <stddef.h>
 #include <stdbool.h>
 #include <string.h>
 
-// Conservative native recovery experiment. No assumptions about B2/W2.
+// Native White save integrity checks. Black 2 and White 2 use different layouts.
 // Layout derived from IRAI captures, cross-checked with Project Pokemon BW Save Structure.
 enum { BW_COPY=0x24000, BW_TABLE=0x23f00, BW_SIZE=0x80000 };
 static uint16_t bw16(const uint8_t *p) { return p[0] | p[1]<<8; }
@@ -58,10 +59,11 @@ static unsigned bw_profile(const uint8_t *image) {
     return 0;
 }
 
-static inline bool irai_named_save(const uint8_t *save)
+static inline bool bw_named_save(const uint8_t *save, const uint8_t *code)
 {
-    return bw_complete(save,BW_SIZE) && bw_profile(save)==2 &&
-           save[BW_PLAYER+31]==20 && save[BW_PLAYER+30]==4;
+    const struct bw_profile_info *title=bw_title(code);
+    return title && bw_complete(save,BW_SIZE) && bw_profile(save)==2 &&
+           save[BW_PLAYER+31]==title->edition && save[BW_PLAYER+30]==title->language;
 }
 
 // Both images must be verified, named profiles before this comparison.
@@ -71,10 +73,33 @@ static inline bool irai_same_trainer(const uint8_t *a, const uint8_t *b)
            a[BW_PLAYER+33]==b[BW_PLAYER+33];
 }
 
-static inline bool irai_newer(const uint8_t *old, const uint8_t *next)
+static inline bool bw_newer(const uint8_t *old, const uint8_t *next, const uint8_t *code)
 {
-    return irai_named_save(old) && irai_named_save(next) &&
+    return bw_named_save(old,code) && bw_named_save(next,code) &&
            irai_same_trainer(old,next) && bw_count(next)>bw_count(old) &&
            bw_count(next)!=UINT32_MAX &&
            !memcmp(old+2*BW_COPY,next+2*BW_COPY,BW_SIZE-2*BW_COPY);
+}
+
+// A manual restore archives the old save before replacing it. Bind the
+// one-use rollback exception to that archive and the exact selected file.
+struct irai_restore_note {
+    uint32_t magic, selected;
+    char archive[144];
+};
+static inline uint32_t irai_image_tag(const uint8_t *p)
+{
+    uint32_t h=2166136261u;
+    for (unsigned i=0;i<BW_SIZE;i++) h=(h^p[i])*16777619u;
+    return h;
+}
+static inline bool irai_note_valid(const struct irai_restore_note *note, const uint8_t *code)
+{
+    const char prefix[]="fat:/DSYSTEM/BACKUPS/";
+    return note->magic==0x31524958 && !note->archive[143] &&
+           !strncmp(note->archive,prefix,sizeof(prefix)-1) &&
+           !memcmp(note->archive+sizeof(prefix)-1,code,4) &&
+           !memcmp(note->archive+sizeof(prefix)+3,"-0-DSI-",7) &&
+           !strstr(note->archive,"..") && !strchr(note->archive+4,':') &&
+           !strchr(note->archive,'\\');
 }

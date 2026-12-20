@@ -19,6 +19,7 @@
 #include "native/save-type.h"
 #ifdef XULU_IRAI_PREVIEW
 #include "native/irai-preview.h"
+#include "native/bw-profile.h"
 #include "native/save-record.h"
 #endif
 #ifdef XULU_SDK5_SIMULATION
@@ -369,8 +370,15 @@ enum xulu_twl_result xulu_launch_twl(const char *path, bool enhanced)
         return XULU_TWL_FAILED;
     }
 #ifdef XULU_IRAI_PREVIEW
-    const bool preview = !memcmp(stage->header+12,"IRAI",4);
+    const bool preview = bw_title(stage->header+12)!=NULL;
+#ifndef XULU_IRAI_MENU
     if (preview) enhanced=true;
+#else
+    if (preview && enhanced && !bw_supported(path,stage->header+12,stage->header[30],stage->size)) {
+        puts("Unknown DSi layout. Use DS.");
+        return XULU_TWL_FAILED;
+    }
+#endif
 #endif
     if (!xulu_twl_layout(stage, images, enhanced)) {
         puts("Could not prepare game header.");
@@ -412,16 +420,16 @@ enum xulu_twl_result xulu_launch_twl(const char *path, bool enhanced)
         save_type = xulu_save_type(header + 0x0c);
 #ifdef XULU_IRAI_PREVIEW
         if (preview) {
-            XULU_STEP("Checking IRAI save...");
+            XULU_STEP("Checking 4 Mbit save...");
             if (save_type!=4 || !irai_preview_prepare(path,stage,&images[1])) {
-                puts("DSi save preview stopped.");
+                puts("Check DS save and ROM layout.");
                 return XULU_TWL_FAILED;
             }
 #ifdef XULU_IRAI_WRITE
             char cwd[XULU_SAVE_PATH_BYTES+4];
-            XULU_STEP("Preparing IRAI.dsi.SAV...");
+            XULU_STEP("Preparing DSi save...");
             const bool prior=xulu_browser_writes(true);
-            bool ready=getcwd(cwd,sizeof(cwd)) && irai_trial_begin(cwd);
+            bool ready=getcwd(cwd,sizeof(cwd)) && irai_trial_begin(cwd,path,header+12);
             xulu_browser_writes(prior);
             if (!ready) {
                 puts("DSi save setup stopped.");

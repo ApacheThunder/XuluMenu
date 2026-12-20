@@ -1,4 +1,6 @@
-"""Native IRAI save preview. Run with local menu, ROM, save and preview build."""
+"""Replay the IRAI test targets, or set IRAI_MENU=xulumenu.dsi or xmenu.dat
+to exercise regular menu images with the same save and switching traces.
+"""
 import ctypes as ct
 import os, runpy, subprocess, sys, tempfile
 from mmap import mmap, ACCESS_READ
@@ -14,7 +16,16 @@ direct,stock,sdk=(native[k] for k in ('direct','stock','sdk'))
 word=stock.word
 flag,worker,heap=(native[k] for k in ('FLAG','WORKER','HEAP'))
 menu,rompath,sav,build=[Path(p).resolve() for p in sys.argv[1:5]]
-assert __debug__ and sdk['arm_image'](rompath)[0]=='IRAI'
+assert __debug__
+with rompath.open('rb') as f: header=f.read(4096)
+code=header[12:16]
+assert code in (b'IRAI',b'IRBO',b'IRAO',b'IRAF')
+armoff=unpack_from('<I',header,48)[0]
+base=armoff & ~16383
+stem='Test '+code.decode()
+leaf=(stem+'.nds').encode()
+ds=Path(stem+'.SAV')
+dsiname=stem+'.dsi.SAV'
 raw=sav.read_bytes()
 trace=Path(sys.argv[5]).read_text().splitlines() if len(sys.argv)>5 else []
 write_test=len(sys.argv) in (7,9)
@@ -32,7 +43,11 @@ half=stock.HALF
 menuarm=stock.arm9(menu,stock.XMENU)
 loader=(build/'data/load.bin').read_bytes()
 lsym=native['symbols'](build/'bootloader/load.elf')
-if write_test:
+if write_test and os.environ.get('IRAI_MENU'):
+    sym=native['symbols'](build/'arm9/xulumenu-twl.elf')
+    binary=(build/os.environ['IRAI_MENU']).read_bytes()
+    assert b'Native DSi save test' not in binary and b'Checking 4 Mbit save' in binary
+elif write_test:
     sym=native['symbols'](build/'arm9/irai-write.elf')
     binary=(build/'XuluWrite.dsi').read_bytes()
     assert b'Native DSi save test' in binary and b'Uses IRAI.dsi.SAV' in binary
@@ -50,9 +65,9 @@ def storage(tmp):
 int preview(unsigned char *window,unsigned char *out,int *active){
     struct xulu_sram_bus bus={NULL,transfer,NULL};
     memcpy(sram,window,BANK_BYTES);
-    return irai_preview_storage("IRAI.nds",&bus,out,active);
+    return irai_preview_storage("TEST_LEAF",&bus,out,active);
 }
-''')
+'''.replace('TEST_LEAF',leaf.decode()))
     subprocess.run(['cc','-O2','-fPIC','-shared','-DXULU_IRAI_PREVIEW',*(['-DXULU_IRAI_WRITE'] if write_test else []),
         '-I',src,'-I',tests,wrapper,*[src/'native'/(f+'.c') for f in
         ('save-files','save-transport','save-session','save-record','bank-patch')],'-o',tmp/'lib.so'],check=True)
@@ -65,11 +80,11 @@ def stage(header,size,arm,overlay,index):
     off,_,base,n=unpack_from('<4I',binary,0x20)
     cpu.mem_write(base,binary[off:off+n])
     ptr=0x02600000
-    at=0x02602000+0x6f864
+    at=0x02602000+((unpack_from('<I',header,44)[0]+3)&~3)
     cpu.mem_write(ptr,bytes(header))
     word(cpu,ptr+0x1200,size)
     cpu.mem_write(at,arm)
-    cpu.mem_write(0x02300000,pack('<5I',0x2c8200,0x2380000,0x2380000,len(arm),at))
+    cpu.mem_write(0x02300000,pack('<5I',armoff,0x2380000,0x2380000,len(arm),at))
     def intercept(u,pc,n,what):
         result=0
         if what=='malloc':result=0x02200000
@@ -186,45 +201,57 @@ def switch_back(pages,trial,backup,journal):
     assert test.read_bytes()==diamond
     assert lib.preview(bytes(half),out,ct.byref(idx)) and idx.value==-2
     assert out.raw==overlay
-    assert stage(rom[:4096],len(rom),rom[0x2c8200:0x2c8200+0x28f84],overlay,-2)
+    assert stage(rom[:4096],len(rom),rom[armoff:armoff+0x28f84],overlay,-2)
     # Invalid, incomplete and conflicting data must stop before the first erase.
     trial.write_bytes(after[:-1])
-    assert not lib.irai_restore_banks(out)
+    assert not lib.irai_restore_banks(out,leaf)
     trial.write_bytes(after)
     journal.write_bytes(b'new pending owner')
-    assert not lib.irai_restore_banks(out)
+    assert not lib.irai_restore_banks(out,leaf)
     journal.unlink()
-    Path('IRAI.SAV').write_bytes(raw[:-1])
-    assert not lib.irai_restore_banks(out)
-    Path('IRAI.SAV').write_bytes(raw)
+    ds.write_bytes(raw[:-1])
+    assert not lib.irai_restore_banks(out,leaf)
+    ds.write_bytes(raw)
     lib.corrupt()
-    assert not lib.irai_restore_banks(out)
+    assert not lib.irai_restore_banks(out,leaf)
     assert lib.changes()==before and disk.read_bytes()==previous
     lib.set_half(1,diamond[half:])
-    assert lib.irai_restore_banks(out)
+    assert lib.irai_restore_banks(out,leaf)
     assert lib.changes()>before and disk.read_bytes()==overlay
     actual=ct.create_string_buffer(2*half)
     lib.fetch(actual)
     assert actual.raw==after
     before=lib.changes()
     assert lib.preview(bytes(half),out,ct.byref(idx)) and idx.value==-1
-    assert lib.irai_trial_begin(b'fat:/')
+    assert lib.irai_trial_begin(b'fat:/',leaf,code)
     assert lib.stage(bytes(half)) and not journal.exists()
     assert lib.changes()==before and test.read_bytes()==diamond
     assert trial.read_bytes()==after and backup.read_bytes()==raw
-    assert Path('IRAI.SAV').read_bytes()==raw
+    assert ds.read_bytes()==raw
     print('PASS Diamond round trip, guarded restore and unchanged backup',pages,flush=True)
 
 def writeback(cart,pages):
     journal=Path("fat:/dsystem/lastsave.sdb")
-    trial=Path('fat:/IRAI.dsi.SAV')
+    trial=Path('fat:')/dsiname
     backup=Path(str(trial)+'.xulu-4m-bak')
-    assert not lib.irai_trial_begin(b"sd:/")
-    assert lib.irai_trial_begin(b"fat:/")
+    assert not lib.irai_trial_begin(b"sd:/",leaf,code)
+    # An internally valid save of the wrong language or edition must
+    # never seed a fresh DSi file, even for the same trainer.
+    for other in (b'IRAI',b'IRAO',b'IRBO',b'IRAF'):
+        if other!=code:
+            assert not lib.irai_trial_begin(b"fat:/",leaf,other)
+            assert not trial.exists() and not journal.exists()
+    assert lib.irai_trial_begin(b"fat:/",leaf,code)
     assert trial.read_bytes()==raw and journal.exists()
-    assert not lib.irai_trial_begin(b"fat:/")
+    assert not lib.irai_trial_begin(b"fat:/",leaf,code)
     owner=journal.read_bytes()
-    assert owner.count(b'IRAI.dsi.SAV')==3
+    assert owner.count(dsiname.encode())==3
+    # A renamed or missing ROM must not silently disable native validation.
+    sibling=Path('fat:')/leaf.decode()
+    sibling.unlink()
+    assert not lib.stage(bytes(cart.sram))
+    assert journal.read_bytes()==owner and trial.read_bytes()==raw
+    sibling.symlink_to(rompath)
     lib.initialize(pages)
     for j,base in enumerate(stock.BANKS):
         parts=[cart.nand.get(base+k) for k in range(0,half,cart.block)]
@@ -238,16 +265,16 @@ def writeback(cart,pages):
     assert trial.read_bytes()==after and backup.read_bytes()==raw and not journal.exists()
     assert lib.stage(bytes(cart.sram)) and not lib.changes()
     assert trial.read_bytes()==after and backup.read_bytes()==raw
-    assert Path('IRAI.SAV').read_bytes()==raw
+    assert ds.read_bytes()==raw
     # A new boot sees the DSi copy and leaves the original save and
     # previous DSi backup untouched if the user quits without saving.
     idx=ct.c_int(-2)
     out=ct.create_string_buffer(half)
     assert lib.preview(bytes(cart.sram),out,ct.byref(idx))
-    assert lib.irai_trial_begin(b'/')
+    assert lib.irai_trial_begin(b'/',leaf,code)
     assert lib.stage(bytes(cart.sram))
     assert trial.read_bytes()==after and backup.read_bytes()==raw
-    assert not journal.exists() and Path('IRAI.SAV').read_bytes()==raw
+    assert not journal.exists() and ds.read_bytes()==raw
     if switch_test:
         # Never replace a newer valid resident save with an older disk file.
         trial.write_bytes(raw)
@@ -255,6 +282,23 @@ def writeback(cart,pages):
         assert not lib.changes() and not journal.exists()
         trial.write_bytes(after)
         switch_back(pages,trial,backup,journal)
+        if os.environ.get('IRAI_MENU') and pages==128 and not Path('picker').exists():
+            subprocess.run(['cc','-c',root/'arm9/source/native/save-record.c','-o','record.o'],check=True)
+            subprocess.run(['c++','-std=c++17','-I',root/'arm9/source',tests/'irai-library.cpp',
+                'record.o','-o','picker'],check=True)
+            (Path('fat:')/ds).symlink_to(ds.resolve())
+            subprocess.run(['./picker',leaf.decode()],check=True)
+            note=Path(dsiname+'.xulu-restore')
+            token=note.read_bytes()
+            note.write_bytes(token[:-1])
+            assert not lib.preview(bytes(cart.sram),out,ct.byref(idx))
+            note.write_bytes(token)
+            assert lib.preview(bytes(cart.sram),out,ct.byref(idx)) and idx.value==-2
+            assert lib.irai_restore_banks(out,leaf) and lib.irai_trial_begin(b'/',leaf,code)
+            assert not note.exists() and lib.stage(bytes(cart.sram))
+            assert trial.read_bytes()==raw and ds.read_bytes()==raw
+            assert not journal.exists()
+            print("PASS reject torn receipt and accept exact approved restore",flush=True)
     trial.unlink()
     backup.unlink()
 
@@ -264,16 +308,18 @@ with tempfile.TemporaryDirectory() as work:
     os.chdir(folder)
     Path('fat:/DSYSTEM').mkdir(parents=True)
     Path('fat:/xmenu.dat').symlink_to(menu)
-    Path('IRAI.nds').symlink_to(rompath)
+    Path(leaf.decode()).symlink_to(rompath)
+    (Path('fat:')/leaf.decode()).symlink_to(rompath)
+    Path(dsiname+'.xulu-restore').symlink_to(Path('fat:')/(dsiname+'.xulu-restore'))
     if switch_test:Path('fat:/test.nds').symlink_to(other_rom)
-    if write_test:Path('IRAI.dsi.SAV').symlink_to('fat:/IRAI.dsi.SAV')
-    Path('IRAI.SAV').write_bytes(raw)
+    if write_test:Path(dsiname).symlink_to(Path('fat:')/dsiname)
+    ds.write_bytes(raw)
     Path('fat:/dsystem').symlink_to('DSYSTEM')
     with rompath.open('rb') as f,mmap(f.fileno(),0,access=ACCESS_READ) as rom:
         for pages in (64,128):
             pair=pack('<III',*stock.BANKS,pages)
             Path('fat:/dsystem/savetype.sdb').write_bytes(pack('<4I',0xfeefab01,stock.BANKS[0],0xfeefab02,stock.BANKS[1]))
-            image=ct.create_string_buffer(rom[:16384]+rom[0x2c8000:0x304000])
+            image=ct.create_string_buffer(rom[:16384]+rom[base:base+245760])
             assert lib.bank_try_patch(image,pair)==2
             overlay=image.raw[:-1]
             Path('fat:/dsystem/system.sdb').write_bytes(overlay)
@@ -297,18 +343,18 @@ with tempfile.TemporaryDirectory() as work:
                 assert not lib.preview(bytes(cart.sram),out,ct.byref(idx))
                 assert journal.read_bytes()==b'pending'
                 journal.unlink()
-                Path('IRAI.SAV').write_bytes(raw[:-1])
+                ds.write_bytes(raw[:-1])
                 assert not lib.preview(bytes(cart.sram),out,ct.byref(idx))
-                Path('IRAI.SAV').write_bytes(raw)
+                ds.write_bytes(raw)
                 if i>=0:
                     assert not lib.preview(bytes(half),out,ct.byref(idx))
                 else:
                     lib.corrupt()
                     assert not lib.preview(bytes(cart.sram),out,ct.byref(idx))
                 assert not lib.changes()
-                patched=stage(rom[:4096],len(rom),rom[0x2c8200:0x2c8200+0x28f84],overlay,i)
+                patched=stage(rom[:4096],len(rom),rom[armoff:armoff+0x28f84],overlay,i)
                 cart.u=native['native']['replay'](loader,lsym,rom,prepare=lambda h,n,a:patched)
                 check(cart,patched,i)
                 if write_test:writeback(cart,pages)
-                assert Path('IRAI.SAV').read_bytes()==raw
+                assert ds.read_bytes()==raw
                 print('PASS native write' if write_test else 'PASS native preview',pages,i,flush=True)

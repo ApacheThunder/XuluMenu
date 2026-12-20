@@ -75,8 +75,8 @@ with tempfile.TemporaryDirectory() as tmp:
             assert signature[4:20] not in binary and signature[24:40] not in binary
             for pages in (64,128):
                 pair = struct.pack("<III", *BANKS, pages)
-                assert lib.bank_try_patch(ct.create_string_buffer(sample),pair) == 1  # BANK_PATCH_MISS
-            print("PASS IREO rev 0 ARM7 startup layout miss on both page counts")
+                assert lib.bank_try_patch(ct.create_string_buffer(sample),pair) == 2  # BANK_PATCH_READY
+            print("PASS IREO ARM7 layout matched independently of ROM map capacity")
     for mut in [dispatch(arm, i) for i in range(5)] + [thumb_fixture(arm)]:
         h, w = fixture(arm)
         mut(h, w)
@@ -110,7 +110,10 @@ with tempfile.TemporaryDirectory() as tmp:
             assert len(sample) == HALF and sample[12:16] == b"IREO"
             offset = struct.unpack_from("<I", sample, 0x30)[0] & ~0x3fff
             assert 0x4000 <= offset <= 0x1000000
-            c.fs["/test.nds"] = sample[:0x4000] + bytes(offset-0x4000) + sample[0x4000:]
+            # A changed dispatcher is still a miss, even for a familiar ID.
+            altered=bytearray(sample)
+            altered[0x4000+(struct.unpack_from("<I",sample,0x30)[0]&0x3fff)+0x644+0xf4dc]^=1
+            c.fs["/test.nds"] = sample[:0x4000] + bytes(offset-0x4000) + bytes(altered[0x4000:])
             c.fs[TYPES] = b"IREO" + struct.pack("<I", 4)
         if stale:
             c.fs[SDB] = b"old overlay"

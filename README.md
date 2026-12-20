@@ -56,7 +56,9 @@ the specific build and boot route. If progress is missing, use the
   finish before copying a save or removing the battery. Keep the
   original files and journal if the browser reports an error.
 - The DS route launches DS and compatible DSi-enhanced games in DS mode.
-  Native enhanced execution from the DSi launcher excludes 4 Mbit saves. The cart's retail map supports
+  Native DSi mode supports 4 Mbit saves for [verified Black and White profiles](docs/browser-plus.md#native-dsi-banked-saves)
+  with a verified DS save. Other 4 Mbit titles still require DS mode.
+  The cart's retail map supports
   up to 256 MiB. DSi-exclusive and NAND-save titles remain unsupported.
   [Experimental selector-4 support](BANKED-SAVES.md) requires existing stock
   bank metadata and a matching DS-mode ARM7 layout. GodMode9Nrio goes through

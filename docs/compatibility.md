@@ -19,27 +19,23 @@ See [cartridge NAND saves](nand-saves.md) for storage requirements and unsupport
 | Other N-Card capacities, DS and DS Lite | File menu | Untested in this series | Boot, save and recovery |
 | XuluDisk preview | Optional firmware | Software checks only | Physical recovery and USB |
 
-## Pokémon Black Version 2 save warning
+## SDK5 banked saves
 
-**Choose B to return to the browser if you need to keep progress.**
-For IREO revision 0 in DS mode, the 4 Mbit path can report
-**Unsupported save layout**. A fresh press of **A** permits an unpatched
-launch. The menu still prepares the banks and pending save record, but
-a game can change SRAM without switching banks. In replay, writeback
-then kept the older disk save. Reaching the title screen does not establish
-that new progress will persist.
+For games already configured for 4 Mbit saves, DS mode checks the ARM7
+executable independently of the game ID, filename and revision. The known
+SDK5 image is 0x28F84 bytes with CRC32 6960D3CB. The loader uses the ARM7
+offset from the ROM header and checks the startup table and each dispatcher
+call before applying the patch. A missing stock resource or invalid bank
+registration still stops launch. If you see **Unsupported save layout**,
+press **B** to protect your progress.
 
-Both local copies had a 0x28F84-byte ARM7 image with CRC32 6960D3CB.
-Neither fixed 16-byte sequence used by the startup matcher was present.
-The loader therefore cannot locate the working RAM segment and stops
-before checking the save dispatcher. This is a layout miss with verified
-stock resources. Missing resources or bank records stop preparation without
-offering the unpatched launch.
+Black, White, Black 2 and White 2 samples with that image passed the
+simulated DS dispatcher and bank tests. The 512 MiB Black 2 and White 2
+images exceed the cart's 256 MiB map limit. Neither sequel has native
+DSi save support. An ARM7 match alone does not establish game compatibility.
 
-The local replay checks 64- and 128-page geometry. It also tests a canceled
-launch, explicit acceptance, stale overlay handling and simulated writeback.
-These results cover DS-mode preparation only. Native DSi-enhanced 4 Mbit
-saving remains a separate issue.
+See [native DSi save profiles](browser-plus.md#native-dsi-banked-saves)
+for separate header, edition, language and save requirements.
 
 ## Record a result
 
