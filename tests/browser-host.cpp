@@ -55,6 +55,12 @@ int main(){
     assert(!strcmp(prefs.theme,".") && !missingTheme && !view->skin.legacy);
     assert(loadSkin("") && (view->skin.colors[Message]&31)==1);
     assert(loadSkin(prefs.theme) && !view->skin.legacy);
+    events={KEY_SELECT};
+    events.insert(events.end(),400,0);
+    events.push_back(KEY_B); events.push_back(KEY_B);
+    browserSettings();
+    assert(events.empty() && !strcmp(prefs.theme,"."));
+    puts("PASS multilingual preview, marquee and settings return");
     puts("PASS first boot Default, built-in fallback and explicit DSYSTEM skin");
     const char *names[]={"test.nds"};
     const bool dirs[]={false};
@@ -109,17 +115,40 @@ int main(){
     assert(!prefs.value[SaveDetails] && !view->profile);
     dsiHost=true;
     view->entries[0].unit=2;
-    for (auto kind:{XULU_NDS_HOMEBREW,XULU_NDS_TWL_ONLY,XULU_NDS_RETAIL}) {
-        mockKind=kind;
-        assert(browserLaunchMode(names[0]) && !forcedDS.count);
+    mockKind=XULU_NDS_HOMEBREW;
+    assert(browserLaunchMode(names[0]) && !forcedDS.count);
+    mockKind=XULU_NDS_TWL_ONLY;
+    events={KEY_A,KEY_B};
+    assert(!browserLaunchMode(names[0]) && events.empty());
+    mockKind=XULU_NDS_RETAIL;
+    events={KEY_RIGHT,KEY_A};
+    assert(browserLaunchMode(names[0]) && verboseGames.count==1 && !forcedDS.count);
+    events={KEY_START,KEY_B};
+    assert(!browserLaunchMode(names[0]) && verboseGames.count==1);
+    events={KEY_START,KEY_A};
+    assert(browserLaunchMode(names[0]) && verboseGames.count==0);
+    assert(!gameWarning(0x10000000,false,false,false,4));
+    assert(gameWarning(0x10000001,false,false,false,4));
+    assert(gameWarning(1024,false,false,true,4));
+    view->entries[0].nand=true;
+    for (int key:{int(KEY_B),int(KEY_A|KEY_B),int(KEY_A)}) {
+        events={key};
+        assert(browserLaunchReview(names[0])==(key==KEY_A));
     }
+    view->entries[0].nand=false;
+    file("test.FX2",16384);
+    assert(!strcmp(repairFiles("test.nds"),"FX2 only"));
+    file("test.FIX",65536);
+    assert(!strcmp(repairFiles("test.nds"),"FIX + FX2"));
+    assert(!unlink("test.FIX") && !unlink("test.FX2"));
+    puts("PASS game info, repair presence, NAND warning and defaults");
     mockKind=XULU_NDS_TWL_ENHANCED;
     browserShow(0,1,names,4096,false);
     assert(view->modeHint && strstr(view->modeHint,"A DSi"));
     events={KEY_LEFT,KEY_A|KEY_B};
     assert(!browserLaunchMode(names[0]) && !forcedDS.count);
     events={KEY_RIGHT,KEY_A};
-    assert(!strcmp(browserLaunchMode(names[0]),"DS mode selected") && forceDS(names[0]) && !forceDS("other.nds"));
+    assert(!strcmp(browserLaunchMode(names[0]),"Game settings saved") && forceDS(names[0]) && !forceDS("other.nds"));
     forcedDS={};
     readState();
     assert(forceDS(names[0]));
@@ -140,7 +169,7 @@ int main(){
     showSave();
     assert(!strcmp(view->saveSize,"512 KiB"));
     events={KEY_LEFT,KEY_A};
-    assert(!strcmp(browserLaunchMode(names[0]),"DSi default restored") && !forceDS(names[0]));
+    assert(!strcmp(browserLaunchMode(names[0]),"Game defaults restored") && !forceDS(names[0]));
     browserShow(0,1,names,4096,false);
     assert(!view->dsOverrides && strstr(view->modeHint,"A DSi"));
     assert(view->lower[(rowTop+21)*width+240]!=gold);

@@ -11,6 +11,21 @@ int main() {
     assert(ui::measure("Size  1023.9 MiB")<=118);
     assert(ui::measure("Free  1023.9 MiB")<=118);
     assert(ui::measure("Writing previous save...")<=244);
+    for (const char *footer:{"A Open  B Back  X Info  R Saves  Y *",
+            "A DS  X Info  R Saves  B Back","A DSi  X Info  R Saves  B Back",
+            "A Save   B Cancel   Start Reset","Up/Down  Pick   A Choose   B Back",
+            "A Preview    Start Save    B Cancel","Select Text   Start Save   B Back",
+            "<> Tab   A Locate   Y Remove   B Back"})
+        assert(ui::measure(footer)<=248);
+    for (const char *detail:{"Current save will be backed up","DS and DSi saves are separate.",
+            "Settings apply to this file only."}) assert(ui::measure(detail)<=235);
+    for (const char *profile:{"Flash 4 Mbit","EEP 64/512K"}) assert(ui::measure(profile)<=92);
+    for(const char *label:{"Montréal   España   München","Łódź   Český   İstanbul",
+                          "Ελληνικά   Αθήνα","Русский   Київ","日本語   ひらがな   カタカナ",
+                          "É  E\u0301    ガ  カ\u3099    ★  ™  €"}) {
+        assert(ui::measure(label)<=236);
+        while (*label) assert(ui::glyph(ui::next(label))!=ui::glyph(0x25a1));
+    }
     for (auto line:{"4 Mbit ARM7 patch unavailable.", "This game may launch, but",
                     "saving may not work.", "A  Launch anyway", "B  Return to browser"})
         assert(ui::measure(line)<=244);
@@ -22,6 +37,36 @@ int main() {
         unsigned end=ui::offsets[i]+3+(g[0]*(g[2]-g[1])+1)/2;
         assert(end==(i<195?ui::offsets[i+1]:sizeof(ui::atlas)));
     }
+    constexpr unsigned count=sizeof(ui::extraPoints)/sizeof(*ui::extraPoints);
+    static_assert(count==8005);
+    for (unsigned i=0;i<count;++i) {
+        auto g=ui::glyph(ui::extraPoints[i]);
+        assert(g==ui::extraAtlas+ui::extraOffsets[i]);
+        unsigned first=g[1]&127;
+        assert(g[0] && (g[1]&128) && g[2]>=first && g[2]<=16);
+        unsigned bytes=3+((g[2]-first)*g[0]*3+7)/8;
+        assert(ui::extraOffsets[i]+bytes==(i+1<count?ui::extraOffsets[i+1]:sizeof(ui::extraAtlas)));
+        ui::drawGlyph(g,0,0,[&](int x,int y,unsigned a){
+            assert(x>=0 && x<g[0] && y>=0 && y<16 && a && a<=15);
+        });
+    }
+    for (const char *text:{"Pokémon","Łódź","Ελληνικά","Русский","ポケットモンスター","日本語"}) {
+        while (*text) assert(ui::glyph(ui::next(text))!=ui::glyph(0x25a1));
+    }
+    for (const char *text:{"\xed\xa0\x80","\xf4\x90\x80\x80","\xe0\x80\x80","\xe2\x80","😀"}) {
+        assert(ui::glyph(ui::next(text))==ui::glyph(0x25a1) && !*text);
+    }
+    const char *combined="e\u0301カ\u3099";
+    assert(ui::next(combined)==0xe9 && ui::next(combined)==0x30ac && !*combined);
+    puts("PASS 8201 glyphs, 3-bit coverage, missing glyphs and UTF-8 composition");
+    uint16_t sample[256*16];
+    for (int offset=0;offset<240;offset+=3) {
+        memset(sample,0,sizeof sample);
+        ui::marquee(sample,10,0,236,"日本語 / Łódź / Ελληνικά / Москва / ガ / E\u0301.nds",offset,0xffff);
+        for (int i=0;i<256*16;i++)
+            if (i%256<10 || i%256>=246) assert(!sample[i]);
+    }
+    puts("PASS multilingual marquee clipping on both edges");
     uint16_t canvas[256*16]={};
     ui::label(canvas,227,0,29,"Pokémon™ and an intentionally long name",0xffff);
     for (int i=0;i<256*16;++i) if (i%256<227) assert(canvas[i]==0);
@@ -79,5 +124,11 @@ int main() {
     for (int i=0;i<768;++i) assert(map[i]==i+128 && panel[i]==(i<c.panelEnd?ui::Console::panelTile:0));
     c.clear();
     for (auto entry:panel) assert(!entry);
+    for (const char *text:{"\x1b[2JLoading...\n","\x1b[2JMapping ROM...\n"})
+        while (*text) c.put(*text++,true);
+    assert(c.y==ui::statusHeight+ui::lineHeight && c.x==6);
+    feed("\x1b[2JCompact again\n");
+    assert(c.y==ui::statusHeight);
+    puts("PASS verbose retains previous launch stages, compact clears them");
     puts("PASS proportional text, UTF-8, all glyph bounds, clipping, console clear/wrap/scroll");
 }

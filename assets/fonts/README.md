@@ -10,7 +10,15 @@ embedded bitmap subset are distributed under the [SIL OFL 1.1](OFL.txt).
 The copyright and license identification come from the master font's name
 table. The license body comes from the [Google Fonts M PLUS OFL text](https://github.com/google/fonts/blob/main/ofl/mplus1p/OFL.txt).
 
-Both ARM9 builds use the same checked-in bitmap atlas, with no network
-access or filesystem lookup. Run `python3 tools/build-ui-font.py` from the
+The file menu uses the original 196-glyph atlas and 8,005 additional
+glyphs in ui-extra.h with three-bit opacity. XuluDisk keeps the compact
+atlas. Both run offline without a font file lookup. Run `python3 tools/build-ui-font.py` from the
 project root to regenerate it with Pillow 13.0.0 and fontTools 4.69.1.
 Redistribute OFL.txt with the builds.
+
+Run `python3 tests/font-coverage.py` with the generator dependencies and
+a host C++ compiler to compare the menu renderer against the master.
+The check uses the font's full raster bounds, including marks with
+overhang, and compares coverage after the menu's opacity quantization.
+It also checks precomposed and decomposed spellings for identical pixels.
+It does not evaluate translations or provide shaping for all scripts.

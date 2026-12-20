@@ -103,6 +103,23 @@ int main(int argc,char **argv) {
     puts("PASS DS family labels from header, unknown unit, folder and cache reset");
     // Reuse the same slot to catch stale titles or animation frames.
     auto reload=[&](){FILE *file=fixture(rom,sizeof(rom)); b.load(file); fclose(file);};
+    uint8_t titles[6*256];
+    memcpy(titles,p+0x240,sizeof titles);
+    memset(p+0x240,0,sizeof titles);
+    put(p+0x340,' ');
+    put(p+0x240,0x65e5); put(p+0x242,0x672c); put(p+0x244,0x8a9e);
+    put(p+2,bannerCRC(p+32,0x820)); reload();
+    assert(!strcmp(b.title[0],"日本語"));
+    put(p+0x340,0xd83d);put(p+0x342,0xde00);put(p+0x344,0xdc00);
+    put(p+0x346,'X');put(p+0x348,0xd800);
+    put(p+2,bannerCRC(p+32,0x820)); reload();
+    assert(!strcmp(b.title[0],"😀\ufffdX\ufffd"));
+    for(int i=0;i<128;i++) put(p+0x340+i*2,i==127?0xd800:0x65e5);
+    put(p+2,bannerCRC(p+32,0x820)); reload();
+    assert(strlen(b.title[0])==384 && !strcmp(b.title[0]+381,"\ufffd"));
+    memcpy(p+0x240,titles,sizeof titles);
+    put(p+2,bannerCRC(p+32,0x820)); reload();
+    puts("PASS alternate title language, full UTF-16 title length and surrogate handling");
     p[0x1240]^=1; reload();
     assert(b.valid && !b.frame && !b.tick() && b.pixel(1,0)==0x8000);
     p[0x1240]^=1; reload(); assert(b.valid && b.frame);
