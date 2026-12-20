@@ -274,4 +274,8 @@ if __name__ == "__main__":
         run(code, symbols, rom, ecc, wrong_header=True)
         run(code, symbols, rom, ecc, stock=stock, from_dsi=True)
         run(code, symbols, rom, ecc, wrong_header=True, from_dsi=True)
+        if stock is None:
+            for SLOT in (0x340000, 0x380000, 0x3c0000, 0x3e0000):
+                run(code, symbols, rom, ecc, from_dsi=True)
+            print("PASS secondary map locations through the final 128 KiB slot")
     print("A mismatched physical header stopped before either executable was loaded.")

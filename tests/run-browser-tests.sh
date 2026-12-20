@@ -9,7 +9,8 @@ build() {
         -Wall -Wextra -Werror -fsanitize=address,undefined -no-pie "$@"
 }
 build tests/browser-state.cpp arm9/source/browser-state.cpp -o "$tmp/state"
-build tests/browser-host.cpp arm9/source/browser-state.cpp -o "$tmp/host"
+cc -std=c11 -c arm9/source/native/save-record.c -o "$tmp/record.o"
+build tests/browser-host.cpp arm9/source/browser-state.cpp "$tmp/record.o" -o "$tmp/host"
 build tests/ui-font.cpp -o "$tmp/ui"
 build tests/browser-art.cpp -o "$tmp/art"
 build tests/browser-frame.cpp -o "$tmp/frame"

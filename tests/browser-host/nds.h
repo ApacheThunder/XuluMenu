@@ -6,7 +6,7 @@
 #include <deque>
 #define iprintf printf
 enum { KEY_UP=1,KEY_DOWN=2,KEY_LEFT=4,KEY_RIGHT=8,KEY_A=16,KEY_B=32,KEY_START=64,
-       KEY_SELECT=128,KEY_Y=256,KEY_TOUCH=512 };
+       KEY_SELECT=128,KEY_Y=256,KEY_TOUCH=512,KEY_X=1024,KEY_R=2048 };
 enum { LZ77, LZ77Vram, MODE_4_2D, VRAM_A_MAIN_BG, VRAM_B_MAIN_SPRITE,
        VRAM_C_LCD, VRAM_D_LCD, BgType_Bmp16, BgSize_B16_256x256, FIFO_USER_02 };
 struct touchPosition { int px,py; };
@@ -32,4 +32,5 @@ inline void decompress(const unsigned *,uint16_t *p,int){ memset(p,0,98304); }
 static unsigned mockBattery=139;
 inline unsigned getBatteryLevel() {return mockBattery;}
 void fifoSendValue32(int,int enabled);
-inline bool isDSiMode(){return false;}
+static bool dsiHost;
+inline bool isDSiMode(){return dsiHost;}

@@ -1,9 +1,12 @@
-"""Replay the real mapper and copy matcher using the two trimmed local inputs."""
+"""Replay the real mapper and copy matcher with banked and ordinary titles."""
 from pathlib import Path
 import tempfile, subprocess, sys
 root=Path(__file__).resolve().parents[1]
 src=root/'arm9/source/native'
 chunk=(src/'launch.c').read_text().split('static bool read_checked_chunk',1)[1].split('#include "b7-verify.inc"',1)[0]
+launch=(src/'launch.c').read_text()
+collect=launch[launch.index('static bool collect_repairs'):launch.index('static bool read_checked_chunk')]
+prepare=launch[launch.index('static uint32_t prepare_b7_map'):launch.index('static bool activate_retail_map')]
 harness=r"""
 #include <stdio.h>
 #include <stdlib.h>
@@ -13,18 +16,24 @@ harness=r"""
 #include <errno.h>
 #include "b7-cache.h"
 #include "b7-auto.h"
-enum {BANK_CHUNK=16384, ORIGINAL=0x10000000, FIX=0x1e000000,
-      PREFIX=0x02fc4000, SUFFIX=0x02f44000, AT=0x3f4000, TRANSITION=0x3000, LBA=0x8520};
+enum {BANK_CHUNK=16384, ORIGINAL=0x10000000, FIX=0x1e000000};
+static uint32_t PREFIX, SUFFIX, AT, LBA;
+static void layout(bool vpfv){
+    PREFIX=vpfv?0x27730000:0x02fc4000;
+    SUFFIX=vpfv?0x27bb0000:0x02f44000;
+    AT=vpfv?0x16f0000:0x3f4000;
+    LBA=vpfv?0x12c480:0x8520;
+}
 static unsigned char *rom;
-static int damage, nrio_bus_fault;
+static int damage, nrio_bus_fault, selective;
 static uint32_t nrio_cached_logical_page;
 
 static bool physical_sector(void *ctx,uint32_t sector,uint32_t *out) {
-    if(sector>=0x80000 && (sector-0x80000)/32==2 && sector%32>=24){
-        *out=FIX+(sector-0x80000)*512+0x80000;
+    if(sector>=0x200000 && (sector-0x200000)/32==2 && sector%32>=24){
+        *out=FIX+(sector-0x200000)*512+0x200000;
         return true;
     }
-    if(sector>=0x80000) *out=FIX+(sector-0x80000)*512;
+    if(sector>=0x200000) *out=FIX+(sector-0x200000)*512;
     else if(sector>=LBA && sector<LBA+32)
         *out=((sector-LBA)<24?PREFIX:SUFFIX)+(sector-LBA)*512;
     else *out=ORIGINAL+(sector-LBA)*512+AT;
@@ -34,6 +43,7 @@ static bool equal_pending_pages(void *ctx,uint32_t from,uint32_t to,uint32_t n){
     return false;
 }
 static bool DLDI_ReadSectors(uint32_t lba,unsigned count,void *buf){
+    if(count==1){ assert(lba==LBA-AT/512); memcpy(buf,rom,512); return true; }
     assert(lba==LBA && count==32);
     for(unsigned i=0;i<count;i++){
         uint32_t a; physical_sector(NULL,lba+i,&a);
@@ -46,7 +56,7 @@ static bool DLDI_ReadSectors(uint32_t lba,unsigned count,void *buf){
 static bool read_slot_page(void *ctx,uint32_t address,uint32_t *out,uint32_t *spare){
     memset(spare,0,64);
     if (address<FIX) {
-        assert(address>=ORIGINAL);
+        assert(!selective && address>=ORIGINAL);
         memcpy(out,rom+address-ORIGINAL,2048);
         return true;
     }
@@ -61,22 +71,86 @@ static bool read_slot_page(void *ctx,uint32_t address,uint32_t *out,uint32_t *sp
 static int nrio_check_sector(uint8_t *data,const uint8_t *spare){return *spare;}
 static bool read_checked_chunk"""+chunk+r"""
 #include "b7-verify.inc"
+#include <sys/stat.h>
+#include <unistd.h>
+#define iprintf printf
+#define REG_EXMEMCNT 0
+#define ARM7_OWNS_CARD 1
+#define BUS_OWNER_ARM7 1
+#define BUS_OWNER_ARM9 0
+#define KEY_L 1
+#define keysHeld() 0
+#define isDSiMode() true
+#define sysSetCardOwner(x) ((void)0)
+#define nrio_use_stock_map_transfers(x) ((void)0)
+#define DLDI_Shutdown() ((void)0)
+#define DLDI_Startup() true
+#define map_overlay(...) false
+#define nrio_current_zone 38
+#define nrio_pending_page_count 102
+#define nrio_pages_per_block 128
+#define nrio_old_physical_block 46
+#define nrio_pending_physical_block 28
+typedef struct {nrio_launch_read readSectors;} DISC_INTERFACE;
+static const DISC_INTERFACE *dldiGetInternal(void){return NULL;}
+static unsigned writes,published,walks;
+static bool read_linked_nrio(void *ctx,uint32_t sector,uint8_t *buf){
+    assert(sector==LBA-AT/512);
+    memcpy(buf,rom,512);
+    return true;
+}
+#define read_sector read_linked_nrio
+static enum nrio_launch_chain_result collect(nrio_launch_read read,void *ctx,uint32_t inode,
+    uint32_t size,uint32_t *map,uint32_t capacity,struct xulu_native_map *out){
+    uint32_t start=size==65536?0x200000:LBA-AT/512;
+    if(size!=65536) ++walks;
+    out->entries=size/BANK_CHUNK;
+    assert(out->entries<=capacity);
+    for(unsigned i=0;i<out->entries;i++) map[i]=start+32*i;
+    return NRIO_LAUNCH_CHAIN_OK;
+}
+#define xulu_collect_rom_lbas collect
+static bool xulu_write_fix(const char *name,const uint8_t *data,unsigned n){
+    assert(n==65536 && !strcmp(name,"VPFV.FIX"));
+    for(unsigned i=0;i<n;i+=BANK_CHUNK) assert(!memcmp(data+i,rom+AT,BANK_CHUNK));
+    FILE *f=fopen(name,"wbx");
+    assert(f && fwrite(data,1,n,f)==n && !fclose(f));
+    ++writes;
+    return true;
+}
+static uint32_t publish_game_map(const uint32_t *map,unsigned entries){
+    for(unsigned i=0;i<entries;i++)assert(map[i]==(i*BANK_CHUNK==AT?FIX:ORIGINAL+i*BANK_CHUNK));
+    ++published;
+    return 0x300000;
+}
+"""+collect+prepare+r"""
 int main(int argc,char **argv){
     FILE *f=fopen(argv[1],"rb");assert(f);
     fseek(f,0,SEEK_END);unsigned bytes=ftell(f);rewind(f);
+    layout(true);
     assert(bytes>AT+BANK_CHUNK && bytes<=0x10000000 && !(bytes%BANK_CHUNK));
     rom=malloc(bytes);assert(rom && fread(rom,1,bytes,f)==bytes);fclose(f);
     uint32_t map[16384], logical[16384];
+    for(selective=0;selective<2;selective++)
     for(damage=0;damage<6;damage++){
-        uint32_t fix[]={0x80000,0x80020,0x80040,0x80060};
+        layout(selective);
+        uint32_t fix[]={0x200000,0x200020,0x200040,0x200060};
         struct xulu_native_map m={.entries=bytes/BANK_CHUNK},pool={.entries=damage==5?0:4};
         for(unsigned i=0;i<m.entries;i++) map[i]=logical[i]=LBA-AT/512+i*32;
+        if(selective) {
+            assert(xulu_resolve_rom_map(physical_sector,equal_pending_pages,NULL,map,&m)==NRIO_LAUNCH_CHAIN_INVALID);
+            assert(m.failure==XULU_MAP_SPLIT && m.failed_entry==AT/BANK_CHUNK);
+            assert(m.failed_lba==0x12c498 && m.expected_address==0x27733000 && m.failed_address==0x27bb3000);
+            m.entries=bytes/BANK_CHUNK;
+            memcpy(map,logical,m.entries*sizeof(*map));
+        }
         assert(b7_discover(map,&m,physical_sector,equal_pending_pages)==NRIO_LAUNCH_CHAIN_OK);
         assert(map[AT/BANK_CHUNK]==UINT32_MAX);
         struct b7_plan plan={.logical=logical};
-        struct b7_key key={.magic=B7_MAGIC,.chunks=m.entries};
+        struct b7_key key={.magic=B7_MAGIC,.chunks=m.entries,.bytes=bytes};
         bool refresh=false;
-        bool ok=verify_repairs(map,fix,&pool,key,true,&refresh,false,&plan,NULL);
+        bool ok=verify_repairs(map,fix,&pool,key,selective?B7_SPLITS:B7_MANUAL,&refresh,selective,&plan,NULL);
+        assert(!refresh);
         if(damage==3 || damage==4){assert(!ok);continue;}
         assert(ok);
         if(damage){
@@ -88,12 +162,28 @@ int main(int argc,char **argv){
         for(unsigned i=0;i<m.entries;i++)assert(map[i]==(i*BANK_CHUNK==AT?FIX:ORIGINAL+i*BANK_CHUNK));
         printf("PASS %u entries, split padding ignored, one redirect, other entries unchanged\n",m.entries);
     }
+    // Execute the production mapping loop without a save overlay.
+    selective=1;
+    struct stat st;
+    assert(!symlink(argv[1],"VPFV.NDS") && !stat("VPFV.NDS",&st));
+    damage=3;
+    assert(!prepare_b7_map("VPFV.NDS",&st,true,0) && !writes && !published);
+    damage=0;
+    walks=0;
+    assert(prepare_b7_map("VPFV.NDS",&st,true,0)==0x300000 && walks==3 && writes==1 && published==1);
+    walks=0;
+    assert(prepare_b7_map("VPFV.NDS",&st,true,0)==0x300000 && walks==2 && writes==1 && published==2);
+    damage=4;
+    assert(!prepare_b7_map("VPFV.NDS",&st,true,0) && published==2 && writes==1);
+    assert(!unlink("VPFV.FIX") && !unlink("VPFV.NDS"));
+    free(rom);
+    puts("PASS nonbanked retry, one repair write, reuse, no publication on I/O error");
     puts("PASS wrong data, ECC error, logical read fault, raw read fault, missing pool");
 }
 """
 with tempfile.TemporaryDirectory() as t:
     p=Path(t)/'probe.c'
     p.write_text(harness)
-    subprocess.run(['cc','-O2','-std=c11','-I',src,p,src/'rom-map.c',src/'launch-check.c','-o',p.with_suffix('')],check=True)
+    subprocess.run(['cc','-O2','-std=c11','-D_POSIX_C_SOURCE=200809L','-I',src,p,src/'rom-map.c',src/'launch-check.c','-o',p.with_suffix('')],check=True)
     assert len(sys.argv)>1
-    for path in sys.argv[1:]:subprocess.run([p.with_suffix(''),path],check=True)
+    for path in sys.argv[1:]:subprocess.run([p.with_suffix(''),Path(path).resolve()],cwd=t,check=True)

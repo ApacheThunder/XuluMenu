@@ -12,18 +12,20 @@ from unicorn.arm_const import (UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_A
 MAILBOX, STOP, STAGING = 0x023fc000, 0x023ff000, 0x02600000
 
 
-def replay(image, sym, rom, save_ok):
+def replay(image, sym, rom, save_ok, enhanced=False, reject=False, file_bytes=None, native=False):
     offset, _, base, size = struct.unpack_from("<4I", image, 0x20)
     cpu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
     cpu.mem_map(base, 0x1000000)
+    cpu.mem_map(0x4000000,0x1000)
     cpu.mem_write(base, image[offset:offset + size])
     # Direct entry skips crt0. The ITCM load image initially overlaps .bss.
     start = sym["__bss_start__"]
     cpu.mem_write(start, bytes(sym["__bss_end__"] - start))
+    cpu.mem_write(sym["__dsimode"],bytes([not native]))
     cpu.reg_write(UC_ARM_REG_SP, STOP - 0x100)
     cpu.reg_write(UC_ARM_REG_LR, STOP)
     cpu.reg_write(UC_ARM_REG_R0, STOP + 0x100)
-    cpu.reg_write(UC_ARM_REG_R1, 0)
+    cpu.reg_write(UC_ARM_REG_R1, int(enhanced))
     cpu.mem_write(STOP + 0x100, b"Tetris DS.nds\0")
     messages = []
     events = []
@@ -38,11 +40,17 @@ def replay(image, sym, rom, save_ok):
         result = 0
         if address == sym["swiWaitForVBlank"]:
             emu.mem_write(MAILBOX + 4, struct.pack("<7I", 0x4d4b4237, 0, 0, 0, 0x8000, 1, 0))
+        elif address == sym["swiCRC16"]:
+            result=r0 & 0xffff
+            for byte in emu.mem_read(r1,r2):
+                result ^= byte
+                for _ in range(8):
+                    result=(result>>1) ^ (0xa001 if result&1 else 0)
         elif address == sym["fopen"]:
             cursor = 0
             result = 1
         elif address == sym["fseek"]:
-            cursor = len(rom) if r2 == 2 else r1
+            cursor = (file_bytes or len(rom)) if r2 == 2 else r1
         elif address == sym["ftell"]:
             result = cursor
         elif address == sym["fread"]:
@@ -53,12 +61,18 @@ def replay(image, sym, rom, save_ok):
             events.append("header" if cursor == 0 else "bulk")
             cursor += len(data)
             result = r2
+        elif address == sym["launch_prompt"]:
+            events.append("prompt")
+        elif address == sym["xulu_prepare_retail_save"]:
+            raise AssertionError("Unexpected save preparation")
         elif address == sym["xulu_launch_selector"]:
             result = 2
         elif address == sym["prepare_twl_save"]:
+            assert r2 == 0, "DS save destination required"
             events.append("save")
             result = save_ok
         elif address == sym["xulu_select_twl_rom_map"]:
+            assert r3 == 0, "DS map required"
             events.append("map")
             result = False
         elif address == sym["puts"]:
@@ -68,14 +82,26 @@ def replay(image, sym, rom, save_ok):
         emu.reg_write(UC_ARM_REG_R0, result)
         emu.reg_write(UC_ARM_REG_PC, emu.reg_read(UC_ARM_REG_LR))
 
-    functions = ("swiWaitForVBlank", "fopen", "fseek", "ftell", "fread", "fclose", "puts",
+    functions = ("swiCRC16", "swiWaitForVBlank", "fopen", "fseek", "ftell", "fread", "fclose", "puts",
                  "xulu_launch_selector", "prepare_twl_save", "xulu_select_twl_rom_map",
                  "DC_FlushRange", "DC_InvalidateRange")
+    functions += ("launch_prompt","xulu_prepare_retail_save","xulu_spinner_step")
     for function in functions:
         address = sym[function]
         cpu.hook_add(UC_HOOK_CODE, hook, begin=address, end=address)
-    cpu.emu_start(sym["xulu_launch_twl"] | 1, STOP, count=25_000_000)
+    cpu.emu_start(sym["xulu_launch_native_game" if native else "xulu_launch_twl"] | 1, STOP, count=25_000_000)
     assert cpu.reg_read(UC_ARM_REG_PC) == STOP
+    if file_bytes and file_bytes>0x10000000:
+        assert events==["header"], events
+        assert messages[-1]==b"ROM exceeds 256 MiB map limit.", messages
+        return
+    if reject:
+        assert events == ["header"]+["bulk"]*32+(["prompt"] if native else []), events
+        assert messages[-1].startswith(b"Unsupported NTR secure area"), messages
+        return
+    if rom[18]==2:
+        assert events[:2]==["header","bulk"]  # read just the marker sector
+        del events[1]
     if save_ok == 2:
         assert cpu.reg_read(UC_ARM_REG_R0) == 1
         assert messages == [b"\x1b[2JReading game header..."] and events == ["header", "save"]
@@ -94,6 +120,24 @@ if __name__ == "__main__":
     symbols = {fields[2]: int(fields[0], 16) for row in rows if len(fields := row.split()) == 3}
     image, rom = build.read_bytes(), game.read_bytes()
     replay(image, symbols, rom, save_ok=True)
+    for size in (0x0fffffff,0x10000000,0x10000001,0x20000000):
+        replay(image,symbols,rom,True,file_bytes=size)
+    print("PASS DS map limit and early stop before save preparation")
     replay(image, symbols, rom, save_ok=False)
     replay(image, symbols, rom, save_ok=2)
     print("DS browser restores the save and selects the map without bulk ROM reads.")
+    for path in sys.argv[4:]:
+        data=Path(path).read_bytes()
+        assert data[18]==2
+        for mode in (False,True):
+            replay(image,symbols,data,True,enhanced=mode,file_bytes=0x10000001)
+        print("PASS enhanced and forced DS reject oversize before save and bulk reads")
+        if data[12:16]==b"VPFV":
+            for mode in (False,True):
+                replay(image,symbols,data,False,mode,True)
+            replay(image,symbols,data,False,reject=True,native=True)
+            print("PASS VPFV mask ROM stopped before save and map in both modes")
+        else:
+            for outcome in (0,1,2):
+                replay(image,symbols,data,outcome,file_bytes=28114944 if data[12:16]==b"VCWE" and len(data)==32768 else None)
+            print("PASS enhanced game forced DS save, map and cancel")

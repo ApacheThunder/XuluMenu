@@ -61,6 +61,22 @@ with tempfile.TemporaryDirectory() as tmp:
     folder = rootdir / "dsystem"
     folder.mkdir(parents=True)
     (rootdir / "xmenu.dat").write_bytes(stock.read_bytes())
+    if sample is not None:
+        assert len(sample) == HALF and sample[12:16] == b"IREO"
+        if sample[0x1e] == 0:
+            import zlib
+            # Preserve the exact observed failure stage for this retail revision.
+            # The two fixed parts of autoload() are checked before dispatch().
+            start = 0x4000 + (struct.unpack_from("<I",sample,0x30)[0] & 0x3fff)
+            length = struct.unpack_from("<I",sample,0x3c)[0]
+            binary = sample[start:start+length]
+            assert len(binary) == length == 0x28f84 and zlib.crc32(binary) == 0x6960d3cb
+            signature = stock.read_bytes()[0x4559c:0x4559c+40]
+            assert signature[4:20] not in binary and signature[24:40] not in binary
+            for pages in (64,128):
+                pair = struct.pack("<III", *BANKS, pages)
+                assert lib.bank_try_patch(ct.create_string_buffer(sample),pair) == 1  # BANK_PATCH_MISS
+            print("PASS IREO rev 0 ARM7 startup layout miss on both page counts")
     for mut in [dispatch(arm, i) for i in range(5)] + [thumb_fixture(arm)]:
         h, w = fixture(arm)
         mut(h, w)

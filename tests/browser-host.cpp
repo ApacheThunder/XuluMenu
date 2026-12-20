@@ -26,7 +26,8 @@ void xulu_spinner_colors(const uint16_t*){}
 void ui::clearConsole(){}
 void ui::consoleInk(uint16_t,uint16_t,uint16_t){}
 static int queries;
-XuluNdsKind xuluNdsKind(const char *){ ++queries; return XULU_NDS_RETAIL; }
+static XuluNdsKind mockKind=XULU_NDS_RETAIL;
+XuluNdsKind xuluNdsKind(const char *){ ++queries; return mockKind; }
 extern "C" unsigned xulu_launch_selector(const char *,const uint8_t *){return 4;}
 extern "C" unsigned xulu_save_type(const uint8_t *){return 2;}
 
@@ -106,6 +107,51 @@ int main(){
     events={KEY_UP,KEY_UP,KEY_UP,KEY_LEFT,KEY_START};
     browserSettings();
     assert(!prefs.value[SaveDetails] && !view->profile);
+    dsiHost=true;
+    view->entries[0].unit=2;
+    for (auto kind:{XULU_NDS_HOMEBREW,XULU_NDS_TWL_ONLY,XULU_NDS_RETAIL}) {
+        mockKind=kind;
+        assert(browserLaunchMode(names[0]) && !forcedDS.count);
+    }
+    mockKind=XULU_NDS_TWL_ENHANCED;
+    browserShow(0,1,names,4096,false);
+    assert(view->modeHint && strstr(view->modeHint,"A DSi"));
+    events={KEY_LEFT,KEY_A|KEY_B};
+    assert(!browserLaunchMode(names[0]) && !forcedDS.count);
+    events={KEY_RIGHT,KEY_A};
+    assert(!strcmp(browserLaunchMode(names[0]),"DS mode selected") && forceDS(names[0]) && !forceDS("other.nds"));
+    forcedDS={};
+    readState();
+    assert(forceDS(names[0]));
+    browserShow(0,1,names,4096,false);
+    assert(view->modeHint && strstr(view->modeHint,"A DS "));
+    assert(view->dsOverrides==1 && view->lower[(rowTop+21)*width+240]==gold);
+    const char *pair[]={"test.nds","other.nds"};
+    view->count=2;
+    view->entries[1].reset(false);
+    view->entries[1].unit=2;
+    browserShow(1,2,pair,4096,false);
+    assert(view->dsOverrides==1 && strstr(view->modeHint,"A DSi"));
+    assert(view->lower[(rowTop+21)*width+240]==gold);
+    assert(view->lower[(rowTop+rowStep+21)*width+240]!=gold);
+    view->count=1;
+    browserShow(0,1,names,4096,false);
+    prefs.value[SaveDetails]=1;
+    showSave();
+    assert(!strcmp(view->saveSize,"512 KiB"));
+    events={KEY_LEFT,KEY_A};
+    assert(!strcmp(browserLaunchMode(names[0]),"DSi default restored") && !forceDS(names[0]));
+    browserShow(0,1,names,4096,false);
+    assert(!view->dsOverrides && strstr(view->modeHint,"A DSi"));
+    assert(view->lower[(rowTop+21)*width+240]!=gold);
+    showSave();
+    assert(!strcmp(view->saveSize,"None"));
+    prefs.value[SaveDetails]=0;
+    mockKind=XULU_NDS_RETAIL;
+    dsiHost=false;
+    view->entries[0].unit=0;
+    browserShow(0,1,names,4096,false);
+    puts("PASS enhanced mode cancel, persistence, reset, preview and retail isolation");
     puts("PASS default-off save lookup, preview, cancel, enable and disable");
     assert(prefs.value[AutoXMenu]);
     events={KEY_UP,KEY_UP,KEY_LEFT,KEY_B};
@@ -156,6 +202,57 @@ int main(){
     browserClose();
     assert(!inputOn);
     std::string selected="test.nds";
+    // Run the actual X shortcut through the browser and return to it.
+    FILE *game=fopen("test.nds","r+b");
+    assert(game && !fseek(game,0x12,SEEK_SET) && fputc(2,game)==2 && !fclose(game));
+    mockKind=XULU_NDS_TWL_ENHANCED;
+    dsiHost=true;
+    events={KEY_X,KEY_RIGHT,KEY_A,KEY_A};
+    assert(browseForFile({".nds"},selected)=="test.nds" && forceDS("test.nds") && events.empty());
+    events={KEY_X,KEY_LEFT,KEY_A,KEY_A};
+    assert(browseForFile({".nds"},selected)=="test.nds" && !forceDS("test.nds") && events.empty());
+    mockKind=XULU_NDS_RETAIL;
+    dsiHost=false;
+    puts("PASS X shortcut, mode selection and subsequent A open");
+    assert(browserInit());
+    saves::Item samples[7]={};
+    for (auto &sample:samples) strcpy(sample.leaf,"20080223-183453-00-12345678.SAV");
+    for (int selectedRow=0;selectedRow<=7;++selectedRow) {
+        drawSavePicker("Saves   ADAE   DS","Pokémon Diamond","BADAE.SAV",samples,7,selectedRow);
+        for (int x=8;x<248;++x) assert(view->lower[56*width+x]==browser::rgb(8,20,27));
+        assert(view->lower[44*width+5]==navy);
+        for (int row=0;row<=5;++row) {
+            const int y=60+row*19;
+            bool picked=row==(selectedRow>5?5:selectedRow);
+            for (int x:{4,251}) assert(view->lower[y*width+x]==(picked?browser::rgb(8,27,31):navy));
+        }
+    }
+    browserClose();
+    puts("PASS fixed save details, divider and one picker through scrolling");
+    // Mirror the host working directory under the mock fat: volume.
+    Path full;
+    assert(absoluteName("test.nds",full));
+    std::string live=std::string("fat:")+full;
+    live.replace(live.size()-4,4,".SAV");
+    for(size_t i=5;i<live.size();++i) if(live[i]=='/')
+        assert(!mkdir(live.substr(0,i).c_str(),0777) || errno==EEXIST);
+    file(live.c_str(),524288);
+    game=fopen("test.nds","r+b");
+    assert(game && !fseek(game,12,SEEK_SET) && fwrite("TEST",1,4,game)==4 && !fclose(game));
+    events={KEY_R,KEY_A,KEY_A,KEY_B,KEY_B,KEY_A};
+    assert(browseForFile({".nds"},selected)=="test.nds" && events.empty());
+    assert(!access("fat:/DSYSTEM/BACKUPS",F_OK));
+    game=fopen(live.c_str(),"r+b");
+    assert(game && fputc(1,game)==1 && !fclose(game));
+    events={KEY_R,KEY_DOWN,KEY_A,KEY_A|KEY_B,KEY_B,KEY_A};
+    assert(browseForFile({".nds"},selected)=="test.nds" && events.empty());
+    game=fopen(live.c_str(),"rb");
+    assert(game && fgetc(game)==1 && !fclose(game));
+    events={KEY_R,KEY_DOWN,KEY_A,KEY_A,KEY_B,KEY_A};
+    assert(browseForFile({".nds"},selected)=="test.nds" && events.empty());
+    game=fopen(live.c_str(),"rb");
+    assert(game && fgetc(game)==0 && !fclose(game));
+    puts("PASS R shoulder, create, cancel with A+B, confirm restore, return to browser");
     events={KEY_Y,KEY_SELECT,KEY_A,KEY_A};
     assert(browseForFile({".nds"},selected)=="test.nds" && favorites.count==1);
     assert(recent.count==1);

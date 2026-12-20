@@ -72,8 +72,50 @@ static void test_split_copy(void)
     puts("Split 6+2 pages reproduced, missing/unaligned copies rejected, verified redirect passed.");
 }
 
+// Synthetic FAT16 with 32 KiB clusters and one extra cluster available.
+static bool large_sector(void *ctx, uint32_t lba, uint8_t out[512])
+{
+    memset(out,0,512);
+    if (!lba) {
+        out[0]=0xeb; out[12]=2; out[13]=64; out[14]=1; out[16]=1;
+        out[17]=16; out[22]=62;
+        out[34]=9; // 0x90000 sectors
+        out[510]=0x55; out[511]=0xaa;
+        return true;
+    }
+    assert(lba<=62);
+    for (unsigned i=0;i<256;i++) {
+        unsigned cluster=(lba-1)*256+i;
+        unsigned next=cluster==*(unsigned *)ctx ? 0xffff : cluster+1;
+        out[2*i]=next;
+        out[2*i+1]=next>>8;
+    }
+    return true;
+}
+
+static void map_limit(void)
+{
+    static uint32_t map[XULU_MAP_MAX+1];
+    struct xulu_native_map out;
+    unsigned end=8193;
+    map[XULU_MAP_MAX]=0xa55a;
+    for (unsigned bytes=0xfffffff;bytes<=0x10000001;bytes++) {
+        int status=xulu_collect_rom_lbas(large_sector,&end,2,bytes,map,XULU_MAP_MAX,&out);
+        if (bytes<=0x10000000) {
+            assert(status==NRIO_LAUNCH_CHAIN_OK && out.entries==16384);
+            assert(map[0]==64 && map[16383]==64+16383*32);
+        } else assert(status==NRIO_LAUNCH_CHAIN_INVALID && !out.entries);
+    }
+    ++end;
+    assert(xulu_collect_rom_lbas(large_sector,&end,2,0x10000000,map,XULU_MAP_MAX,&out)
+           ==NRIO_LAUNCH_CHAIN_INVALID);
+    assert(out.chain.issue==NRIO_CHAIN_LIMIT && map[XULU_MAP_MAX]==0xa55a);
+    puts("PASS 256 MiB FAT16 boundary and overlong chain");
+}
+
 int main(void)
 {
+    map_limit();
     test_split_copy();
     struct fixture f = {0};
     uint8_t *boot = f.sectors[0], *fat = f.sectors[1];

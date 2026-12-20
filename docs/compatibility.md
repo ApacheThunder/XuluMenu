@@ -6,6 +6,8 @@ and boot route. A successful launch alone says nothing about save persistence.
 Unknown fields stay explicit. Historical failures need a new run before
 they can be assigned to a current build.
 
+See [cartridge NAND saves](nand-saves.md) for storage requirements and unsupported save paths.
+
 ## Hardware matrix
 
 | Console and cartridge | Firmware and entry | Observed result | Still open |
@@ -16,6 +18,28 @@ they can be assigned to a current build.
 | Stock uDisk 1.45 | Root xmenu.dat | Untested in this series | Fresh and existing saves |
 | Other N-Card capacities, DS and DS Lite | File menu | Untested in this series | Boot, save and recovery |
 | XuluDisk preview | Optional firmware | Software checks only | Physical recovery and USB |
+
+## Pokémon Black Version 2 save warning
+
+**Choose B to return to the browser if you need to keep progress.**
+For IREO revision 0 in DS mode, the 4 Mbit path can report
+**Unsupported save layout**. A fresh press of **A** permits an unpatched
+launch. The menu still prepares the banks and pending save record, but
+a game can change SRAM without switching banks. In replay, writeback
+then kept the older disk save. Reaching the title screen does not establish
+that new progress will persist.
+
+Both local copies had a 0x28F84-byte ARM7 image with CRC32 6960D3CB.
+Neither fixed 16-byte sequence used by the startup matcher was present.
+The loader therefore cannot locate the working RAM segment and stops
+before checking the save dispatcher. This is a layout miss with verified
+stock resources. Missing resources or bank records stop preparation without
+offering the unpatched launch.
+
+The local replay checks 64- and 128-page geometry. It also tests a canceled
+launch, explicit acceptance, stale overlay handling and simulated writeback.
+These results cover DS-mode preparation only. Native DSi-enhanced 4 Mbit
+saving remains a separate issue.
 
 ## Record a result
 

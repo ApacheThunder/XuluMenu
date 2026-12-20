@@ -26,9 +26,26 @@ int main(void)
     for (unsigned unit=0;unit<256;++unit) {
         h[0x12]=unit;
         assert(xulu_ds_homebrew_layout(&stage,images)==(unit==0 || unit==2));
-        assert(xulu_twl_layout(&stage,images,false)==(unit==0));
+        assert(xulu_twl_layout(&stage,images,false)==(unit==0 || unit==2));
         assert(!xulu_twl_layout(&stage,images,true)); // No ARM9i/ARM7i here.
     }
+    // Use valid ARM9i and ARM7i ranges so a missing segment cannot
+    // accidentally make the DSi-exclusive rejection pass.
+    struct xulu_twl_staging full=stage;
+    full.size=0xa000;
+    put(full.header+0x1c0,0x8000);
+    put(full.header+0x1c8,0x02008000);
+    put(full.header+0x1cc,0x1000);
+    put(full.header+0x1d0,0x9000);
+    put(full.header+0x1d8,0x02390000);
+    put(full.header+0x1dc,0x1000);
+    assert(xulu_layout_segments(&full,images,true));
+    for (unsigned unit=0;unit<256;++unit) {
+        full.header[0x12]=unit;
+        assert(xulu_twl_layout(&full,images,true)==(unit==2));
+        assert(xulu_twl_layout(&full,images,false)==(unit==0 || unit==2));
+    }
+    puts("PASS all unit codes with four valid segments, DSi-exclusive refused");
     h[0x12]=2;
     assert(xulu_ds_homebrew_layout(&stage,images));
     assert(images[1].staging==XULU_TWL_STAGE_DATA+0x2000);

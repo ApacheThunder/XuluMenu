@@ -52,6 +52,7 @@ int main(){
     std::string saved=readFile("fat:/DSYSTEM/XULU.LST");
     assert(!mkdir("fat:/DSYSTEM/XULU.LNW",0777));
     assert(!updateLibrary(favorites,0));
+    assert(!updateLibrary(forcedDS,-1,"fat:/test.nds") && !forcedDS.count);
     assert(favorites.count==16 && saved==readFile("fat:/DSYSTEM/XULU.LST"));
     assert(!rmdir("fat:/DSYSTEM/XULU.LNW"));
     assert(prefs.value[AutoXMenu]);

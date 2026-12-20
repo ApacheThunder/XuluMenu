@@ -1,4 +1,4 @@
-"""Compare an existing Thumb build with the ARM sector ECC helper. Unicorn 2.x."""
+"""Compare a previous Thumb or ARM build with the ARM sector ECC helper. Unicorn 2.x."""
 import random,struct,sys,subprocess
 from pathlib import Path
 from unicorn import Uc,UC_ARCH_ARM,UC_MODE_ARM,UC_HOOK_CODE
@@ -24,11 +24,13 @@ def load(elf,nds,thumb):
             cpu.hook_del(hook)
         return bytes(cpu.mem_read(0x2300400,3))
     return run
-a=load(sys.argv[1],sys.argv[2],1)
+a=load(sys.argv[1],sys.argv[2],0 if "--old-arm" in sys.argv else 1)
 b=load(sys.argv[3],sys.argv[4],0)
 r=random.Random(222)
 v=r.randbytes(512)
 assert a(v,True)==b(v,True)
+for v in (bytes(512),bytes([255])*512,bytes(range(256))*2):
+    assert a(v)==b(v)
 for i in range(4096):
     v=(1<<i).to_bytes(512,'little')
     assert a(v)==b(v)
