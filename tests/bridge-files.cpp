@@ -41,11 +41,18 @@ int main(int argc,char **argv) {
     put((path+"short.nds").c_str(),image.substr(0,512));
     image[0x15f]^=1;
     put((path+"damaged.nds").c_str(),image);
+    image[0x15f]^=1; // Compare the checksum with the intact tool.
     assert(files.scan(0) && files.count==4);
     for(auto f:{"stock.dat","short.nds","damaged.nds"}) {
         select(f);assert(!files.open(false) && !files.confirm);
     }
     select("tool.NDS");
+    files.inspect([](unsigned) { return false; });
+    assert(!strcmp(files.notice,"Check cancelled"));
+    files.inspect(nullptr);
+    char crc[32];
+    snprintf(crc,sizeof crc,"CRC32  %08lX",crc32(0,(const Bytef*)image.data(),image.size()));
+    assert(!strcmp(files.notice,crc));
     assert(!files.open(true) && !files.confirm);
     assert(!files.open(false) && files.confirm);
     files.draw(screen,true);files.draw(screen,false);

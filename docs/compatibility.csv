@@ -12,4 +12,7 @@ YC2P,0,SimCity Creator,DSi,2 GB N-Card,Autoboot Compact,nrioVerify.nds from SD,D
 ADAE,13,Pokémon Diamond,DSi,2 GB N-Card,Autoboot Compact,nrioSound.nds from SD,DS,4 Mbit,6a2d23e20429,pass,untested,Menu audio and Diamond music confirmed after nrioTool isolated the cartridge header
 VPFV,0,Phineas and Ferb Ride Again,DSi,2 GB N-Card,unknown,VPFVStart.dsi from SD,DS,unknown,78e8187bbe4a,partial,untested,Forced DS reached the first game initialization call then stalled with yellow lower screen. SD reference identified as mask ROM. Cart contents not independently verified.
 VPFV,0,Phineas and Ferb Ride Again,DSi,2 GB N-Card,unknown,XuluCheck.dsi from SD,unknown,unknown,dfe6f1b40417,untested,untested,User confirmed the startup warning on hardware. Launch intentionally stopped before game save preparation.
+IRAI,0,Pokémon White (Italy),DSi,2 GB N-Card,unknown,XuluCart.dsi from SD,DS,4 Mbit,XuluCart,pass,pass,Progress retained after saving and relaunching with the N-Card verification cache
+IRAI,0,Pokémon White (Italy),DSi,2 GB N-Card,unknown,XuluRead.dsi from SD,DSi,4 Mbit,XuluRead,pass,untested,Loaded existing progress in the read-only preview
+IRAI,0,Pokémon White (Italy),DSi,2 GB N-Card,unknown,XuluWrite.dsi from SD,DSi,4 Mbit,6df708a2,pass,pass,Progress retained on relaunch after the first and second saves
 IRAI,0,Pokémon White (Italy),DSi,2 GB N-Card,unknown,XuluSwitch.dsi from SD,DSi,4 Mbit,ed87221d,pass,pass,Repeated saves and Diamond round trip. Both bank captures matched the DSi save.

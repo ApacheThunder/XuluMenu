@@ -65,7 +65,12 @@ def replay(image, symbols, selector, expected, corrupt=False, check=False):
             return
         emu.reg_write(UC_ARM_REG_PC, emu.reg_read(UC_ARM_REG_LR))
 
-    cpu.hook_add(UC_HOOK_CODE, hook)
+    # Only cross into Python at intercepted functions. The decompression
+    # loop itself can run millions of instructions for stock uDisk.
+    calls = {symbols[name] for name in ("calloc", "malloc", "_malloc_r", "free",
+                                       "DC_FlushRange", "resetARM7")}
+    for address in calls | file_calls:
+        cpu.hook_add(UC_HOOK_CODE, hook, begin=address, end=address)
     cpu.emu_start(symbols["checkSRLbinary" if check else "runSRLbinary"] | 1, STOP, count=80_000_000)
     if check:
         assert not reset and not flushed and cpu.reg_read(UC_ARM_REG_PC)==STOP

@@ -6,6 +6,7 @@
 #include "native/launch.h"
 #include "nds_loader_arm9.h"
 #include "nrio_detect.h"
+#include "twl-launch.h"
 #include "bridge-checks.h"
 #include "bridge-files.h"
 
@@ -13,8 +14,11 @@ void InitGUI(bool);
 namespace bridge {
 static Report report{};
 static Canvas frame;
-static bool graphics, probed, ready, mounted;
+static bool graphics, ready, mounted;
+#ifndef XULU_DISK_PREVIEW
+static bool probed;
 static nrio_usb_type_t usb;
+#endif
 static Pixel *upper;
 static char message[64];
 static unsigned used;
@@ -71,6 +75,7 @@ static void start(const char *label,bool force=false) {
     if (report.verbose || force) bridgeDisplay();
 }
 
+#ifndef XULU_DISK_PREVIEW
 static void probe() {
     start("Slot-2 USB");
     usb=nrio_usb_detect();
@@ -84,7 +89,17 @@ static void probe() {
     report.set(System,1,"Chip ID / rev",usb.board_type?id:"--");
 }
 
+#endif
 static bool mount(bool show,bool settings=true) {
+#ifdef XULU_DISK_PREVIEW
+    if (!mounted) {
+        start("N-Card read only",show);
+        ready=mounted=isDSiMode() && xulu_mount_twl_cart();
+        report.finish(ready?"Mounted":"Failed",ready?lime:coral);
+        report.set(System,2,"N-Card setup",ready?"Ready":"Failed",ready?lime:coral);
+        report.set(System,3,"Filesystem",mounted?"Mounted":"Failed",mounted?lime:coral);
+    }
+#else
     if (!probed) probe();
     if (!mounted) {
         start("N-Card setup",show);
@@ -96,6 +111,7 @@ static bool mount(bool show,bool settings=true) {
         report.finish(mounted?"Mounted":"Failed",mounted?lime:coral);
         report.set(System,3,"Filesystem",mounted?"Mounted":"Failed",mounted?lime:coral);
     }
+#endif
     if (!mounted || !ready) return false;
     if (!settings) return true;
     start("Read settings",show);
@@ -106,24 +122,31 @@ static bool mount(bool show,bool settings=true) {
     return true;
 }
 
-static void diagnostic() {
-    const char *tools[]={"Stock uDisk","Stage 2","USB loader"};
+static void diagnostic(bool full) {
     bool good=true;
-    for (int i=0;i<3;++i) {
-        start(tools[i],true);
-        const int size=checkSRLbinary(i);
-        char result[24];
-        if (size>0) snprintf(result,sizeof(result),"%d B",size);
-        else { strcpy(result,size==-2?"No memory":"Invalid"); good=false; }
-        report.set(Tools,i,tools[i],result,size>0?lime:coral);
-        report.finish(size>0?"Unpacked":result,size>0?lime:coral);
+    if (full) {
+        const char *tools[]={"Stock uDisk","Stage 2","USB loader"};
+        for (int i=0;i<3;++i) {
+            report.scanStage=i+1;
+            start(tools[i],true);
+            // Give the first pressed state time to register even on a warm scan.
+            if (!i) for (int frame=0;frame<8;++frame) swiWaitForVBlank();
+            const int size=checkSRLbinary(i);
+            char result[24];
+            if (size>0) snprintf(result,sizeof(result),"%d B",size);
+            else { strcpy(result,size==-2?"No memory":"Invalid"); good=false; }
+            report.set(Tools,i,tools[i],result,size>0?lime:coral);
+            report.finish(size>0?"Unpacked":result,size>0?lime:coral);
+        }
+        report.set(Tools,3,"Stream checks",good?"3 passed":"Incomplete",good?lime:coral);
+        report.scanStage=4;
     }
-    report.set(Tools,3,"Stream checks",good?"3 passed":"Incomplete",good?lime:coral);
     if (!mount(true)) {
         report.reason=mounted?"N-Card setup failed":"FAT mount failed";
         report.failed=true;
         return;
     }
+    if (full) report.scanStage=5;
     start("Storage space",true);
     struct statvfs fs={};
     if (statvfs("fat:/",&fs)==0 && fs.f_bsize && fs.f_bavail<=fs.f_blocks) {
@@ -135,16 +158,19 @@ static void diagnostic() {
         report.finish(size);
     } else {
         report.set(System,5,"Capacity","Unavailable",amber);
+        report.set(System,6,"Free","Unavailable",amber);
         report.finish("Unavailable",amber);
     }
+    if (full) report.scanStage=6;
     start("Files and saves",true);
     scanFiles(report);
     report.finish("Scanned",cyan);
-    report.page=good?Files:Tools;
-    report.reason=good?"Scan complete. L / R for details.":"Check built-in tools";
+    report.page=!good?Tools:full?Files:report.selected==SaveStatus?Saves:System;
+    report.reason=good?"Scan complete":"Check built-in tools";
     report.failed=!good;
 }
 
+#ifndef XULU_DISK_PREVIEW
 static void handoff(const char *target,int payload) {
     start(target?target:payload==1?"Stage 2":payload==2?"USB mode":"Stock uDisk");
     int rc=target ? int(runNdsFile(target,0,nullptr)) : runSRLbinary(payload);
@@ -165,7 +191,7 @@ static void fileBoot() {
     report.finish(kind(menu),menu==FileMenu::Xulu?lime:amber);
     if (menu==FileMenu::Xulu) handoff("/xmenu.dat",0);
     else {
-        report.reason="Need XuluMenu as xmenu.dat";
+        report.reason=menu==FileMenu::ReadError?"Cannot read xmenu.dat":"Need XuluMenu as xmenu.dat";
         report.failed=true;
     }
 }
@@ -187,6 +213,25 @@ static bool finishSave() {
     }
     return saved;
 }
+
+// USB gives the host write access. Never consume or discard a pending
+// save just to expose the disk, including during automatic USB startup.
+static void usbBoot() {
+    if (!probed) probe();
+    if (!usb.board_type) {
+        report.failed=true;
+        report.reason="No USB adapter";
+        return;
+    }
+    if (report.saveBlocked || !mount(true,false) || !journal(report)) {
+        report.failed=true;
+        report.page=Saves;
+        report.reason=mounted && ready?"Check pending save":"USB needs readable FAT";
+        return;
+    }
+    handoff(nullptr,2);
+}
+#endif
 
 extern "C" __attribute__((noinline)) void bridgeFiles() {
     static Lite files{};
@@ -212,14 +257,30 @@ extern "C" __attribute__((noinline)) void bridgeFiles() {
         do {
             swiWaitForVBlank();
             scanKeys();
-            k=keysDown()&(KEY_A|KEY_B);
+            k=keysDown()&(KEY_A|KEY_B|KEY_SELECT);
             k|=keysDownRepeat()&(KEY_UP|KEY_DOWN|KEY_L|KEY_R);
         } while (!k);
         if (k&KEY_B) {
             if (!files.parent()) return;
+        } else if (k&KEY_SELECT) {
+            files.inspect([](unsigned percent) {
+                scanKeys();
+                if (keysHeld()&KEY_B) return false;
+                frame.base();
+                frame.center(52,"Calculating CRC32",ink);
+                frame.box(28,88,200,6,rule,2);
+                if (percent) frame.box(28,88,percent*2,6,cyan,2);
+                frame.center(119,"Hold B to cancel",muted);
+                send(frame,BG_GFX_SUB+16384);
+                return true;
+            });
         } else if (!files.confirm && (k&(KEY_UP|KEY_DOWN|KEY_L|KEY_R))) {
             files.move(k&KEY_UP?-1:k&KEY_DOWN?1:k&KEY_L?-Lite::pageSize:Lite::pageSize);
         } else if ((k&KEY_A) && files.open(report.saveBlocked)) {
+#ifdef XULU_DISK_PREVIEW
+            files.confirm=false;
+            files.notice="Preview only";
+#else
             if (finishSave()) {
                 start("Start homebrew",true);
                 const char *arg=files.path;
@@ -229,35 +290,106 @@ extern "C" __attribute__((noinline)) void bridgeFiles() {
                 report.failed=true;
             }
             return;
+#endif
         }
     }
 }
 
 [[noreturn]] static void recover() {
     for (;;) {
+        // X/Y arrive from ARM7. The two display transfers wait for VBlank,
+        // giving ARM7 time to start sampling before the first key scan.
         report.busy=false;
+        fifoSendValue32(FIFO_USER_02,1);
         bridgeDisplay();
         unsigned k;
         do { swiWaitForVBlank(); scanKeys(); k=keysDown(); }
-        while (!(k&(KEY_L|KEY_R|KEY_A|KEY_B|KEY_X|KEY_Y|KEY_DOWN)));
-        if (k&(KEY_L|KEY_R)) report.page=(report.page+(k&KEY_L?pages-1:1))%pages;
-        else if (k&KEY_DOWN) bridgeFiles();
-        else if (k&KEY_Y) report.verbose=!report.verbose;
-        else if (k&KEY_X) diagnostic();
-        else if (k&KEY_B) fileBoot();
-        else if (k&KEY_A && !report.saveBlocked) handoff(nullptr,0);
+        while (!(k&(KEY_L|KEY_R|KEY_A|KEY_B|KEY_X|KEY_Y|KEY_DOWN|KEY_UP)));
+        fifoSendValue32(FIFO_USER_02,0);
+        if (report.confirm) {
+            if (k&KEY_B) { report.confirm=false; continue; }
+            if (k!=KEY_A || (keysHeld()&(KEY_START|KEY_SELECT))) continue;
+            report.confirm=false;
+#ifndef XULU_DISK_PREVIEW
+            if (report.selected==USB) {
+                probed=false;
+                usbBoot();
+            } else if (!report.saveBlocked) {
+                handoff(nullptr,0);
+            }
+#endif
+            continue;
+        }
+        if (k&KEY_B) {
+            report.details=false;
+            report.reason=report.preview?"Read-only preview":"Recovery";
+            report.failed=false;
+        } else if (k&(KEY_L|KEY_R)) {
+            report.details=true;
+            report.page=(report.page+(k&KEY_L?pages-1:1))%pages;
+        } else if (k&(KEY_UP|KEY_DOWN)) {
+            report.details=false;
+            int delta=k&KEY_UP?-1:1;
+            int next=report.selected+delta;
+            report.selected=(next+ActionCount)%ActionCount;
+            if (next>=0 && next<ActionCount) {
+                for (int offset=12;offset>0;offset-=6) {
+                    report.slide=-delta*offset;
+                    bridgeDisplay();
+                }
+                report.slide=0;
+            }
+        } else if (k&KEY_Y) {
+            report.verbose=!report.verbose;
+        } else if ((k&KEY_X) || report.selected==Diagnostics ||
+                   report.selected==SaveStatus || report.selected==Storage) {
+            report.details=true;
+            diagnostic((k&KEY_X) || report.selected==Diagnostics);
+            report.scanStage=0;
+        } else if (report.selected==Browse) {
+            report.failed=false;
+            bridgeFiles();
+            if (report.saveBlocked) { report.failed=true; report.reason="Save writeback failed"; }
+            else if (!report.failed) report.reason=report.preview?"Read-only preview":"Recovery";
+#ifdef XULU_DISK_PREVIEW
+        } else {
+            report.failed=false;
+            report.reason=report.selected==USB?"DSi has no Slot-2":"Launch disabled";
+#else
+        } else if (report.selected==Launch) {
+            fileBoot();
+        } else if (report.saveBlocked) {
+            report.failed=true;
+            report.reason="Save writeback locked";
+        } else {
+            if (report.selected==USB) {
+                probe();
+                if (!usb.board_type) {
+                    report.failed=true;
+                    report.reason="No USB adapter";
+                    continue;
+                }
+            }
+            report.confirm=true;
+#endif
+        }
     }
 }
 }
 
 int RecoveryPrompt(bool mountFailed) {
     using namespace bridge;
+#ifdef XULU_DISK_PREVIEW
+    report.preview=true;
+    report.reason="Read-only preview";
+#else
     report.reason=mountFailed?"N-Card filesystem did not mount":"L + R held at startup";
     report.failed=mountFailed;
+#endif
     if (!mountFailed) {
-        report.start("Recovery keys");
-        report.finish("L + R",cyan);
-        report.set(System,0,"Slot-2 USB","Not probed",muted);
+        report.start(report.preview?"DSi preview":"Recovery keys");
+        report.finish(report.preview?"Read only":"L + R",cyan);
+        report.set(System,0,"Slot-2 USB",report.preview?"No Slot-2":"Not probed",muted);
         report.set(System,1,"Chip ID / rev","--",muted);
         report.set(System,2,"N-Card setup","Not attempted",muted);
         report.set(System,3,"Filesystem","Not mounted",muted);
@@ -266,9 +398,17 @@ int RecoveryPrompt(bool mountFailed) {
 }
 
 int bridgeBoot() {
+#ifdef XULU_DISK_PREVIEW
+    return RecoveryPrompt(false);
+#else
     using namespace bridge;
+    // Allow a held X to request verbose boot on the first scan.
+    fifoSendValue32(FIFO_USER_02,1);
+    swiWaitForVBlank();
+    swiWaitForVBlank();
     scanKeys();
     const u32 held=keysHeld();
+    fifoSendValue32(FIFO_USER_02,0);
     report.verbose=(held&KEY_X)!=0;
     if ((held&(KEY_L|KEY_R))==(KEY_L|KEY_R)) {
         const u32 stage=KEY_A|KEY_B|KEY_UP;
@@ -278,7 +418,7 @@ int bridgeBoot() {
     }
     probe();
     if (!(held&(KEY_B|KEY_SELECT)) && usb.board_type) {
-        handoff(nullptr,2);
+        usbBoot();
         recover();
     }
     // B must work independently of a broken menu, override or INI file.
@@ -299,15 +439,38 @@ int bridgeBoot() {
     const char *target=nullptr;
     bool stock=false;
     start("Boot overrides");
-    if (!access("/boot.nds",F_OK)) target="/boot.nds";
-    else if (!access("/udisk.nds",F_OK)) target="/udisk.nds";
-    else stock=!access("/autorun1.nds",F_OK) || !access("/autorun2.nds",F_OK) ||
-               !access("/autorun3.nds",F_OK);
-    report.finish(target?target:stock?"Autorun":"None",cyan);
+    // Only a missing override allows the next route. Never launch a
+    // lower-priority file because the cart could not answer a lookup.
+    const char *winner="None";
+    for (unsigned i=0;i<sizeof(bootFiles)/sizeof(*bootFiles);++i) {
+        const char *path=bootFiles[i]+4;
+        struct stat st;
+        if (stat(path,&st)) {
+            if (errno==ENOENT) continue;
+            report.reason="Boot file read error";
+        } else if (!S_ISREG(st.st_mode) || st.st_size<=0) {
+            report.reason="Invalid boot file";
+        } else {
+            winner=path+1;
+            if (i<2) target=path;
+            else stock=true;
+            break;
+        }
+        report.finish(path+1,coral);
+        report.failed=true;
+        recover();
+    }
+    report.finish(winner,cyan);
     bool fileMenu=false, fallback=false;
     if (!target && !stock) {
         start("Check xmenu.dat");
         FileMenu menu=identifyMenu("/xmenu.dat");
+        if (menu==FileMenu::ReadError) {
+            report.finish(kind(menu),coral);
+            report.reason="Cannot read xmenu.dat";
+            report.failed=true;
+            recover();
+        }
         fileMenu=menu==FileMenu::Xulu;
         fallback=menu==FileMenu::Missing || menu==FileMenu::Invalid;
         if (fileMenu) target="/xmenu.dat";
@@ -323,5 +486,6 @@ int bridgeBoot() {
         handoff(target,0);
     }
     recover();
+#endif
 }
 #endif

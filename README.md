@@ -21,7 +21,7 @@ XuluMenu uDisk replacement, Pokémon Diamond lost progress through the
 [`boot.nds` override](docs/split-menu.md#diamond-save-writeback).
 
 1. Back up the cart files and finish any pending game save.
-2. On DSi, use a build of nrioTool with **Utility Menu → Install XuluMenu
+2. On DSi, use a build of nrioTool with **Utility Menu → XuluMenu → Install XuluMenu
    (file)**. It preserves stock XMenu and installs the file menu. For manual
    installation see [file-based setup](docs/split-menu.md).
 3. Check for higher-priority launchers on the cart. Back up and move aside
@@ -94,19 +94,18 @@ numbered autoruns keep their existing paths.
 
 ## Recovery and USB on the optional XuluDisk firmware
 
-The [XuluDisk preview](docs/bridge.md) has a separate recovery
-panel and a six-row fallback file browser. Press **Down** in recovery
-to browse files. Hold **L + R** at boot to enter it before mounting the N-Card.
-Hold **X** instead for a live trace of normal startup. The main menu
-and nrioTool installer do not include XuluDisk.
+The [XuluDisk recovery menu](docs/bridge.md) runs independently of
+the file-based launcher. Hold **L + R** at boot for recovery or **B**
+for the browser. Hold **X** for a live boot trace. The main menu and
+nrioTool file installer leave hidden firmware alone.
 
-- Press **X** in recovery to check the embedded tools, cart files and save
-  metadata. Use **L / R** to read the reports. In recovery, **B** starts full XuluMenu.
-- **A** starts built-in stock uDisk 1.45. Holding **START + SELECT** while
-  pressing **A** requests its format menu. Formatting can erase cart data.
-- The original **L + R + A + B + Up** stage-2 shortcut is retained for carts
-  that boot XuluMenu before safe mode. Slot-2 USB support is still bundled.
-  Hold **SELECT** at boot to skip automatic USB detection handoff.
+- Use **D-pad Up/Down** and **A** to choose an action. **B** cancels.
+  **X** scans the card and **L/R** shoulder buttons page through reports.
+- Use **Enter USB mode** for manual Slot-2 handoff. Hold **SELECT** at
+  startup to skip automatic handoff. Both routes check the save journal.
+- **Boot stock uDisk** runs the original firmware once. The legacy
+  **L + R + A + B + D-pad Up** shortcut remains for direct-boot carts.
+- Build **XuluDiskTest.dsi** for a read-only preview on DSi SD.
 - On a native retail boot failure after leaving the browser, solid red means
   the ARM7 map load or cart setup failed, yellow means header or image
   validation failed, and magenta means a game binary read failed. Power off
@@ -261,7 +260,7 @@ compare both icon sizes over 600 ticks. The animation format follows
 
 ## Build checks
 
-The current XuluDisk v0.3 build uses six 128 KiB uDisk allocations. Run
+The current XuluDisk v0.4 build uses six 128 KiB uDisk allocations. Run
 `python3 tests/updater-size.py /path/to/nrioTool` after building to check the
 header, round-trip through the generator, and replay the original updater
 loops in Unicorn with simulated writes. See [updater notes](XulumenuUpdator/Readme.txt).

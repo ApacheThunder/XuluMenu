@@ -1,6 +1,7 @@
 #pragma once
 #include "bridge-view.h"
 #include <dirent.h>
+#include <zlib.h>
 #include <errno.h>
 #include <strings.h>
 #include <sys/stat.h>
@@ -22,6 +23,43 @@ struct Lite {
     uint16_t parentIndex[sizeof(folder)/2];
     const char *notice;
     bool confirm;
+
+    char checksum[32];
+    // SELECT calculates a streaming checksum on demand. Never hash the
+    // library during browsing. The callback can cancel between chunks.
+    void inspect(bool (*progress)(unsigned)) {
+        if (!count || confirm) return;
+        Entry &item=current();
+        if (!item.valid || item.folder || !join(item.name)) {
+            notice="Select a file";
+            return;
+        }
+        FILE *f=fopen(path,"rb");
+        if (!f) { notice="Cannot open file"; return; }
+        static unsigned char buffer[8192];
+        unsigned long left=item.bytes;
+        uint32_t crc=0;
+        unsigned previous=101;
+        notice=nullptr;
+        while (left) {
+            unsigned percent=(uint64_t)(item.bytes-left)*100/item.bytes;
+            if (previous!=percent && progress && !progress(percent)) {
+                notice="Check cancelled";
+                break;
+            }
+            previous=percent;
+            unsigned n=left>sizeof buffer?sizeof buffer:left;
+            if (fread(buffer,1,n,f)!=n) { notice="Read failed"; break; }
+            crc=crc32(crc,buffer,n);
+            left-=n;
+        }
+        if (!notice && (fgetc(f)!=EOF || ferror(f))) notice="File changed or unreadable";
+        if (fclose(f)) notice="Read failed";
+        if (!notice) {
+            snprintf(checksum,sizeof checksum,"CRC32  %08lX",(unsigned long)crc);
+            notice=checksum;
+        }
+    }
 
     static bool homebrew(const char *file,unsigned long bytes) {
         const char *ext=strrchr(file,'.');
@@ -148,7 +186,11 @@ struct Lite {
             return false;
         }
         if (confirm) return true;
+#ifdef XULU_DISK_PREVIEW
+        notice="DS homebrew header OK";
+#else
         confirm=true;notice="Launch app?";
+#endif
         return false;
     }
 
@@ -166,8 +208,8 @@ struct Lite {
             else strcpy(info,!count?"Empty":entry.valid?"Directory":"Unavailable");
             c.center(84,info,muted);
             c.box(20,111,216,1,rule);
-            c.center(122,notice?notice:"File browser",notice&&!confirm?amber:cyan);
-            c.center(148,confirm?"A   Launch      B   Cancel":"DS homebrew only",ink);
+            c.center(122,notice?notice:"File browser",notice==checksum?lime:notice&&!confirm?amber:cyan);
+            c.center(148,confirm?"A   Launch      B   Cancel":count && !entry.folder?"SELECT   CRC32":"DS homebrew only",ink);
         } else {
             char counter[32];
             snprintf(counter,sizeof(counter),"%d / %d",count?selected+1:0,count);

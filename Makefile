@@ -101,7 +101,17 @@ arm9/xulu-bridge.elf: bootloader udiskloader $(RECOVERY_BIN)
 	$(PYTHON) tools/pack-recovery.py --raw data/load.bin data/bridge_loader.bin
 	$(MAKE) -C arm9 TARGET=xulu-bridge BUILD=build-bridge ROLE=BRIDGE
 
+# Read-only SD preview. It uses the DSi Slot-1 driver instead of firmware startup.
+XuluDiskTest.dsi: arm7/xulumenu-twl.elf data/xuludisk-banner.bin bootloader udiskloader $(RECOVERY_BIN)
+	$(PYTHON) tools/pack-recovery.py --raw data/load.bin data/bridge_loader.bin
+	$(MAKE) -C arm9 TARGET=disk-preview BUILD=build-preview ROLE=BRIDGE TWL_BUILD=1 BANK_CHECK=1
+	@ndstool -c $@ -7 arm7/xulumenu-twl.elf -9 arm9/disk-preview.elf \
+		-t data/xuludisk-banner.bin -g XUTW 01 XULUTEST \
+		-u 00030004 -z 80040000 -a 00000138 -p 0001
+
 clean:
+	$(MAKE) -C arm9 TARGET=disk-preview BUILD=build-preview clean
+	rm -f XuluDiskTest.dsi
 	$(MAKE) -C arm9 TARGET=irai-write BUILD=build-irai-write clean
 	$(MAKE) -C arm9 TARGET=irai-preview BUILD=build-irai clean
 	rm -f xmenu.dat XuluDisk.nds udisk-bridge.nds

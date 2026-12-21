@@ -9,8 +9,7 @@ uDisk firmware in place. The default `make` builds the two menu files.
 1. Back up the cart files and finish any pending save with a known-good
    menu. If progress is missing, preserve the save memory and pending
    record before launching another title.
-2. Launch nrioTool from the DSi SD and choose **Utility Menu → Install
-   XuluMenu (file)**. Wait for verification.
+2. Launch nrioTool from the DSi SD and choose **Utility Menu → XuluMenu → Install XuluMenu (file)**. Wait for verification.
 3. Check the N-Card root. The installer can rename a matching test
    `boot.nds` to `XULU.BOT`. An already-installed result leaves overrides
    alone. Preserve any other launcher before moving it out of the boot

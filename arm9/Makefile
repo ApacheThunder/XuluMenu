@@ -45,11 +45,17 @@ endif
 ifeq ($(TARGET),irai-preview)
 CFLAGS += -DXULU_IRAI_PREVIEW
 endif
+ifeq ($(TARGET),disk-preview)
+CFLAGS += -DXULU_DISK_PREVIEW
+endif
 CXXFLAGS := $(CFLAGS) -fno-rtti -fno-exceptions
 ASFLAGS  := -g $(ARCH)
 LDFLAGS   = -specs=ds_arm9.specs -g $(ARCH) -Wl,-Map,$(notdir $*.map)
 ifneq ($(ROLE),)
 LDFLAGS += -Wl,--gc-sections
+endif
+ifeq ($(TARGET),disk-preview)
+LDFLAGS += -Wl,-u,_io_dldi_stub
 endif
 ifeq ($(TWL_BUILD),1)
 SOURCES += source/slot1

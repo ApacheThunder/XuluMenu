@@ -5,21 +5,46 @@ import struct
 import subprocess
 import sys
 
-from unicorn import Uc, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_CODE
-from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_SP
+from unicorn import Uc, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_CODE, UC_HOOK_MEM_READ
+from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_SP
 
 X, Y = 1024, 2048
 BASE, STOP = 0x02000000, 0x023f0000
 A, B, SELECT, UP, L, R = 1, 2, 4, 64, 512, 256
 
 
-def replay(image, sym, expected, keys=0, usb=False, fat=True, dsi=False, files=(), auto=True, ready=True, saved=True, menu=None, buttons=None):
+def slot2(cpu, sym, d14, d12):
+    """Load the linked probe as crt0 does and supply only the Slot-2 registers."""
+    start = sym["__itcm_start"]
+    cpu.mem_write(start, bytes(cpu.mem_read(sym["__itcm_lma"], sym["__itcm_end"]-start)))
+    control, cmd, data = 0x04000204, 0x09fffffe, 0x09fdfffe
+    for addr in (control, cmd, data, 0x08e00000, 0x08e40000):
+        cpu.mem_map(addr & ~4095, 4096)
+    cpu.mem_write(control, struct.pack("<H", 0x4080))
+    cpu.mem_write(0x08e00000, struct.pack("<H", d14 & 65535))
+    cpu.mem_write(0x08e40000, struct.pack("<H", d14 >> 16))
+    reads = []
+
+    def read(emu, access, addr, size, value, context):
+        assert size == 2 and emu.mem_read(cmd,2) == b"\xfd\0"
+        assert emu.mem_read(control,2) == b"\x0f\x40"
+        emu.mem_write(data, bytes((d12[len(reads)], 0xff)))
+        reads.append(addr)
+
+    cpu.hook_add(UC_HOOK_MEM_READ, read, begin=data, end=data)
+    return reads
+
+
+def replay(image, sym, expected, keys=0, usb=False, fat=True, dsi=False, files=(), auto=True, ready=True, saved=True, menu=None, buttons=None,
+           fault=None, lookups=None, reason=None, trace=None, browse=False, board=None):
     offset, _, base, size = struct.unpack_from("<4I", image, 32)
     assert base == BASE
     cpu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
     cpu.mem_map(BASE, 0x400000)
     cpu.mem_map(0x01000000, 0x8000)
     cpu.mem_write(BASE, image[offset:offset + size])
+    if board:
+        reads = slot2(cpu, sym, *board[:2])
     start = sym["__bss_start__"]
     cpu.mem_write(start,bytes(sym["__bss_end__"]-start))
     cpu.mem_write(sym["__dsimode"], bytes([dsi]))
@@ -27,7 +52,14 @@ def replay(image, sym, expected, keys=0, usb=False, fat=True, dsi=False, files=(
     cpu.reg_write(UC_ARM_REG_LR, STOP)
     events = []
     screens = []
+    checked = []
     presses = list(buttons or [])
+    directory = iter(())
+    xy_enabled = False
+    repeat = 0
+    header_reads = 0
+    if browse:
+        send = next(addr for name,addr in sym.items() if name.startswith("_ZN6bridgeL4sendE"))
     # XuluDisk has its own minimal browser. Neither menu contains recovery.
     sym = dict(sym)
     for i, key in enumerate(("scanKeys", "keysHeld", "keysDown", "xulu_mount_twl_cart",
@@ -40,33 +72,62 @@ def replay(image, sym, expected, keys=0, usb=False, fat=True, dsi=False, files=(
         return bytes(emu.mem_read(at, 32)).split(b"\0", 1)[0].decode()
 
     def hook(emu, pc, _, __):
+        nonlocal directory, repeat, header_reads, xy_enabled
         r0 = emu.reg_read(UC_ARM_REG_R0)
         if keys&B and buttons is None and pc in (sym.get("stat"),sym.get("access"),
                                                sym.get("fopen"),sym.get("_ZN7browser9readStateEv")):
             raise AssertionError("B boot consulted an override, menu or settings")
         if pc == sym.get("bridgeFiles"):
+            if browse:
+                return
             events.append("lite")
             result = 0
+        elif browse and pc in (sym["_ZN2ui12clearConsoleEv"],
+                             sym["_ZN6bridge4Lite4drawERNS_6CanvasEb"],
+                             send):
+            result = 0
+        elif browse and pc == sym["opendir"]:
+            assert path(emu) == "fat:/"
+            directory = iter([".hidden.nds"] + [name[5:] for name in files])
+            result = 0 if fault == "root" else 1
+        elif browse and pc == sym["readdir"]:
+            name = next(directory, None)
+            result = STOP+64 if name else 0
+            if name:
+                # devkitARM dirent has d_name after d_ino and d_type.
+                emu.mem_write(result+5, name.encode()+bytes(1))
+        elif browse and pc == sym["closedir"]:
+            result = 0
+        elif browse and pc == sym["keysDownRepeat"]:
+            result = repeat
         elif pc in (sym.get("bridgeVideo"),sym.get("bridgeDisplay")):
             if pc == sym.get("bridgeDisplay"):
                 screens.append(pc)
             result = 0
         elif pc == sym.get("checkSRLbinary"):
+            assert not xy_enabled
             events.append(f"test {r0}")
             result = 65536
         elif pc == sym["_Z14RecoveryPromptb"] and buttons is not None:
             return
+        elif pc == sym.get("fifoSendValue32") and "bridgeFiles" in sym:
+            assert r0 == 9
+            xy_enabled = bool(emu.reg_read(UC_ARM_REG_R1))
+            result = 1
         elif pc == sym["scanKeys"]:
             result = 0
         elif pc == sym["keysHeld"]:
-            result = keys
+            result = keys if xy_enabled or "bridgeFiles" not in sym else keys & ~(X|Y)
         elif pc == sym["keysDown"]:
             assert not dsi, "DSi startup should enter the browser without waiting for A"
             if buttons is not None and not presses:
                 emu.emu_stop()
                 return
             result = presses.pop(0) if presses else A
-        elif pc == sym["swiWaitForVBlank"] and buttons is None and (not saved or not ready or expected[-1]=="blocked"):
+            if "bridgeFiles" in sym and result & (X|Y):
+                assert xy_enabled, "ARM7 X/Y sampling disabled"
+            repeat = result
+        elif pc == sym["swiWaitForVBlank"] and buttons is None and (events or not xy_enabled) and (not saved or not ready or expected[-1]=="blocked"):
             events.append("blocked")
             emu.emu_stop()
             return
@@ -76,6 +137,9 @@ def replay(image, sym, expected, keys=0, usb=False, fat=True, dsi=False, files=(
             events.append("DSi mount")
             result = 1
         elif pc == sym["nrio_usb_detect"]:
+            if board:
+                events.append("USB probe")
+                return
             emu.mem_write(r0, struct.pack("<3H", 12 if usb else 0, 0, 0))
             events.append("USB probe")
             result = r0
@@ -92,22 +156,40 @@ def replay(image, sym, expected, keys=0, usb=False, fat=True, dsi=False, files=(
             events.append("mount")
             result = fat
         elif pc == sym.get("stat"):
-            assert path(emu) == "/xmenu.dat"
+            name = path(emu)
+            if not name.startswith("fat:/DSYSTEM/LASTSAVE.SDB"): checked.append(name)
             st = emu.reg_read(UC_ARM_REG_R1)
-            emu.mem_write(st+8,struct.pack("<I",0x8000))
-            emu.mem_write(st+24,struct.pack("<Q",len(menu or b"")))
-            result = 0 if menu is not None else 0xffffffff
+            exists = menu is not None if name == "/xmenu.dat" else name in files
+            length = len(menu or b"") if name == "/xmenu.dat" else 4096
+            if browse: length = len(menu)
+            mode = 0x4000 if fault == (name,"directory") else 0x8000
+            emu.mem_write(st+8,struct.pack("<I",mode))
+            emu.mem_write(st+24,struct.pack("<Q",0 if fault == (name,"empty") else length))
+            result = 0 if exists and fault != (name,"io") else 0xffffffff
         elif pc == sym.get("__errno"):
             result = STOP+4
-            emu.mem_write(result,struct.pack("<I",2))
+            code = 5 if fault=="journal" or (checked and fault == (checked[-1],"io")) else 2
+            emu.mem_write(result,struct.pack("<I",code))
+        elif browse and pc == sym.get("fopen"):
+            events.append("check " + path(emu))
+            result = 1
+        elif browse and pc == sym.get("fread"):
+            size = emu.reg_read(UC_ARM_REG_R2)
+            assert size == 0x160
+            emu.mem_write(r0, menu[:size])
+            header_reads += 1
+            result = size - int(fault == ("short", header_reads))
+        elif pc == sym.get("fopen") and path(emu)=="fat:/DSYSTEM/LASTSAVE.SDB":
+            events.append("journal")
+            result = 0
         elif pc == sym.get("fopen"):
             assert path(emu)=="/xmenu.dat"
-            result = 1
+            result = 0 if fault == ("/xmenu.dat","open") else 1
         elif pc == sym.get("fread"):
             emu.mem_write(r0,menu[:0x214])
-            result = 0x214
+            result = 0x213 if fault == ("/xmenu.dat","read") else 0x214
         elif pc == sym.get("fclose"):
-            result = 0
+            result = 1 if fault == ("/xmenu.dat","close") else 0
         elif pc == sym["access"]:
             result = 0 if path(emu) in files else 0xffffffff
         elif pc in (sym["_Z11FileBrowserv"], sym["_Z14RecoveryPromptb"],
@@ -118,8 +200,15 @@ def replay(image, sym, expected, keys=0, usb=False, fat=True, dsi=False, files=(
                            sym["runNdsFile"]: "override"}[pc])
             if pc == sym["runNdsFile"]:
                 events[-1] = path(emu)
-            emu.emu_stop()
-            return
+                if browse:
+                    assert emu.reg_read(UC_ARM_REG_R1) == 1
+                    argv = emu.reg_read(UC_ARM_REG_R2)
+                    assert struct.unpack("<I", emu.mem_read(argv,4))[0] == r0
+            if fault=="handoff" and pc in (sym["runSRLbinary"],sym["runNdsFile"]):
+                result=0xffffffff
+            else:
+                emu.emu_stop()
+                return
         else:
             return
         emu.reg_write(UC_ARM_REG_R0, int(result))
@@ -127,7 +216,29 @@ def replay(image, sym, expected, keys=0, usb=False, fat=True, dsi=False, files=(
 
     cpu.hook_add(UC_HOOK_CODE, hook)
     cpu.emu_start(sym["main"] | 1, STOP, count=100000)
+    if browse and (fault == "handoff" or not events[-1].startswith("fat:/")):
+        assert cpu.reg_read(UC_ARM_REG_PC) == sym["keysDown"], events
     assert events == expected and not presses, (events, expected, presses)
+    if lookups is not None:
+        assert checked==list(lookups),(checked,lookups)
+    if reason is not None or trace is not None:
+        # ARM9 Report has six pages of seven 72-byte rows.
+        report=sym["_ZN6bridgeL6reportE"]
+        if reason is not None:
+            addr=struct.unpack("<I",cpu.mem_read(report+6*7*72+12,4))[0]
+            actual=bytes(cpu.mem_read(addr,64)).split(b"\0",1)[0].decode()
+            assert actual==reason,(actual,reason)
+        if trace is not None:
+            rows=[bytes(cpu.mem_read(report+i*72+4,64)).split(b"\0",1)[0].decode()
+                  for i in range(7)]
+            assert trace in rows,(trace,rows)
+    if board:
+        _, _, model, identity = board
+        system = sym["_ZN6bridgeL6reportE"] + 7*72
+        values = [bytes(cpu.mem_read(system+72*i+4,64)).split(b"\0",1)[0].decode()
+                  for i in range(2)]
+        assert values == [model, identity], values
+        assert len(reads) == (0 if model == "D14" else 3)
     return len(screens)
 
 
@@ -170,6 +281,28 @@ if __name__ == "__main__":
         for path in autoruns:
             replay(bridge, bs, normal+["save check","payload 0"], auto=False, files=(path,))
         replay(bridge, bs, normal+["/xmenu.dat"], menu=menu)
+        # Run the linked minimal browser up to the loader boundary.
+        apps = tuple(f"fat:/Tool{i}.NDS" for i in range(8))
+        def browse_case(buttons, checks=(), save=False, launch=False, **kwargs):
+            expected = normal + ["check "+apps[i] for i in checks]
+            if save: expected.append("save check")
+            if launch: expected.append(apps[checks[-1]])
+            replay(bridge, bs, expected, keys=B, buttons=buttons, browse=True,
+                   files=apps, menu=menu, **kwargs)
+        down = 128
+        browse_case([B])
+        browse_case([], fault="root", reason="Cannot open N-Card root")
+        browse_case([A,B,B], [0])
+        browse_case([A,A], [0,0], save=True, launch=True)
+        browse_case([R,down,down,A,UP,L,A], [7,7], save=True, launch=True)
+        browse_case([R,L,UP,A,A], [0,0], save=True, launch=True)
+        browse_case([A,B], [0], fault=("short",1))
+        browse_case([A,A,B], [0,0], fault=("short",2))
+        browse_case([A,A,down,A,B], [0,0], save=True, saved=False,
+                    reason="Save writeback failed")
+        browse_case([A,A], [0,0], save=True, launch=True, fault="handoff",
+                    reason="Homebrew launch failed")
+        print("PASS minimal browser navigation, cancel, save lock and homebrew handoff")
         # The simulated browser returns immediately, leaving recovery on screen.
         for candidate in (menu, menu[:-1], None, bytes(0x1000)):
             replay(bridge, bs, normal+["lite","blocked"], menu=candidate, keys=B,
@@ -191,14 +324,95 @@ if __name__ == "__main__":
         replay(bridge, bs, normal+["blocked"], menu=stock, auto=False)
         replay(bridge, bs, normal+["lite","blocked"], menu=None)
         replay(bridge, bs, ["shortcut"], keys=L|R)
-        replay(bridge, bs, ["USB probe","payload 2"], usb=True)
-        replay(bridge,bs,["lite","payload 0"],keys=L|R,buttons=[128,A])
+        replay(bridge, bs, normal+["journal","payload 2"], usb=True)
+        replay(bridge,bs,["lite","payload 0"],keys=L|R,buttons=[down,A,UP,UP,A,A])
+        replay(bridge,bs,[],keys=L|R,buttons=[UP,A,B])
+        replay(bridge,bs,["USB probe"],keys=L|R,buttons=[down,down,A],reason="No USB adapter")
+        replay(bridge,bs,["USB probe"],keys=L|R,buttons=[down,down,A,B],usb=True)
+        replay(bridge,bs,["USB probe"]+normal+["journal","payload 2"],
+               keys=L|R,buttons=[down,down,A,A],usb=True)
+        replay(bridge,bs,normal,usb=True,fault="journal",buttons=[],
+               reason="Check pending save")
+        replay(bridge,bs,normal,usb=True,fat=False,buttons=[],reason="USB needs readable FAT")
         assert "bridgeFiles" not in ms and "load_bin" not in bs and "bridge_loader_bin" in bs
         assert not replay(bridge,bs,normal+["/xmenu.dat"],menu=menu)
         assert replay(bridge,bs,normal+["/xmenu.dat"],menu=menu,keys=X)>=5
-        assert replay(bridge,bs,["payload 0"],keys=L|R,buttons=[R,L,Y,A])>=4
-        replay(bridge,bs,normal+["/xmenu.dat"],keys=L|R,buttons=[B],menu=menu)
+        assert replay(bridge,bs,["payload 0"],keys=L|R,buttons=[R,L,Y,UP,A,A])>=4
+        replay(bridge,bs,normal+["/xmenu.dat"],keys=L|R,buttons=[A],menu=menu)
         replay(bridge,bs,["test 0","test 1","test 2"]+normal,keys=L|R,buttons=[X],fat=False)
-        replay(bridge,bs,normal+["save check"],files=("/boot.nds",),buttons=[A],saved=False)
+        replay(bridge,bs,normal+["save check"],files=("/boot.nds",),buttons=[UP,A],saved=False)
         print("PASS quiet and verbose boots, recovery controls, unmounted scan, save failure lock")
         print("PASS split menu DS and DSi routing, bridge priorities, recovery and truncation")
+
+        # Probe both controller families, range boundaries and floating buses.
+        for board in (
+            (0x158100, (), "D14", "1581 / 00"),
+            (0x1582ab, (), "D14", "1582 / AB"),
+            (0x1583ff, (), "D14", "1583 / FF"),
+            (0x1580ff, (0x12,0x10,0xff), "D12", "1012 / 00"),
+            (0x158400, (0x21,0x12,0x12), "D12", "1221 / 00"),
+            (0xffffff, (255,)*3, "Not detected", "--"),
+            (0, (0,)*3, "Not detected", "--"),
+            (0, (0x55,)*3, "Not detected", "--"),
+        ):
+            for held in (0, X, SELECT, B):
+                if held == B: end = normal+["lite","blocked"]
+                elif held == SELECT or board[2] == "Not detected":
+                    end = normal+["save check","payload 0"]
+                else: end = normal+["journal","payload 2"]
+                replay(bridge,bs,end,keys=held,board=board,menu=stock)
+        print("PASS 32 linked Slot-2 probe, system report and boot routes")
+
+        # Exhaust all override subsets, both Auto XMenu settings and all
+        # menu states. Stock uDisk owns the numbered files after handoff.
+        order=("/boot.nds","/udisk.nds",*autoruns)
+        for mask in range(32):
+            active=[p for i,p in enumerate(order) if mask & (1<<i)]
+            for auto in (False,True):
+                for candidate in (menu,stock,None,menu[:-1]):
+                    if active:
+                        winner=active[0]
+                        end=["save check",winner if winner in order[:2] else "payload 0"]
+                        paths=order[:order.index(winner)+1]
+                    else:
+                        winner=None
+                        paths=(*order,"/xmenu.dat")
+                        if candidate==menu: end=["/xmenu.dat"]
+                        elif candidate==stock: end=["save check","payload 0"] if auto else ["blocked"]
+                        else: end=["lite","blocked"]
+                    replay(bridge,bs,normal+end,menu=candidate,auto=auto,files=active,
+                           lookups=paths,trace=winner[1:] if winner else "None")
+        print("PASS 256 boot priority cases including exact lookup order and trace")
+        for i,name in enumerate(order):
+            for failure in ("io","empty","directory"):
+                replay(bridge,bs,normal+["blocked"],menu=menu,files=order[i:],
+                       fault=(name,failure),lookups=order[:i+1],trace=name[1:],
+                       reason="Boot file read error" if failure=="io" else "Invalid boot file")
+        for failure in ("io","open","read","close"):
+            replay(bridge,bs,normal+["blocked"],menu=menu,fault=("/xmenu.dat",failure),
+                   lookups=(*order,"/xmenu.dat"),reason="Cannot read xmenu.dat",trace="Read error")
+        print("PASS 19 lookup, file type and I/O failures stop in recovery")
+        # Hold each subset of the stage-2 chord with USB and boot.nds present.
+        for mask in range(32):
+            held=sum(key for i,key in enumerate((L,R,A,B,UP)) if mask & (1<<i))
+            if held==L|R|A|B|UP: expected=["payload 1"]
+            elif held&(L|R)==L|R: expected=["shortcut"]
+            elif held&B: expected=normal+["lite","blocked"]
+            else: expected=normal+["journal","payload 2"]
+            replay(bridge,bs,expected,keys=held,usb=True,files=order,menu=menu,lookups=())
+        print("PASS all 32 stage-2 key combinations against USB, files and recovery")
+
+        # Returning from a handoff is a failure. Show it in recovery and
+        # do not silently launch the next file in the priority list.
+        for keys,usb,files,expected in (
+            (0,False,order,normal+["save check","/boot.nds"]),
+            (0,False,order[1:],normal+["save check","/udisk.nds"]),
+            (X,False,(),normal+["/xmenu.dat"]),
+            (0,False,autoruns,normal+["save check","payload 0"]),
+            (L|R|A|B|UP,True,order,["payload 1"]),
+            (0,True,order,normal+["journal","payload 2"]),
+        ):
+            reason="File launch failed" if expected[-1].startswith("/") else "Built-in loader failed"
+            assert replay(bridge,bs,expected,keys=keys,usb=usb,files=files,menu=menu,
+                          buttons=[],fault="handoff",reason=reason,trace="Returned -1")
+        print("PASS six returned handoffs preserve the diagnostic in recovery")

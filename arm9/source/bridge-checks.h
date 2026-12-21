@@ -9,16 +9,18 @@ extern "C" {
 }
 
 namespace bridge {
-enum class FileMenu { Missing, Stock, Xulu, Invalid };
+constexpr const char *bootFiles[]={"fat:/boot.nds","fat:/udisk.nds","fat:/autorun1.nds",
+                                  "fat:/autorun2.nds","fat:/autorun3.nds"};
+enum class FileMenu { Missing, Stock, Xulu, Invalid, ReadError };
 inline FileMenu identifyMenu(const char *path="fat:/xmenu.dat") {
     struct stat st;
-    if (stat(path,&st)) return errno==ENOENT ? FileMenu::Missing : FileMenu::Invalid;
+    if (stat(path,&st)) return errno==ENOENT ? FileMenu::Missing : FileMenu::ReadError;
     if (!S_ISREG(st.st_mode) || st.st_size<0x214) return FileMenu::Invalid;
     FILE *file=fopen(path,"rb");
-    if (!file) return FileMenu::Invalid;
+    if (!file) return FileMenu::ReadError;
     uint32_t header[0x214/4];
     bool read=fread(header,1,sizeof(header),file)==sizeof(header);
-    if (fclose(file) || !read) return FileMenu::Invalid;
+    if (fclose(file) || !read) return FileMenu::ReadError;
     if (memcmp(header,"XULUMENU",8)) return FileMenu::Stock;
     if (memcmp(header+3,"XUFM01\2",7) || header[0x210/4]!=(uint32_t)st.st_size)
         return FileMenu::Invalid;
@@ -36,7 +38,8 @@ inline const char *kind(FileMenu menu) {
         case FileMenu::Xulu: return "XuluMenu";
         case FileMenu::Stock: return "Other / stock";
         case FileMenu::Missing: return "Missing";
-        default: return "Invalid / I/O";
+        case FileMenu::ReadError: return "Read error";
+        default: return "Invalid";
     }
 }
 
@@ -82,9 +85,19 @@ inline void resources(Report &r) {
     r.set(Saves,1,"4 Mbit resources",ok?"3 CRCs OK":"Check failed",ok?lime:coral);
 }
 
-inline void journal(Report &r) {
+inline bool journal(Report &r) {
+    r.data[Saves][5]={};
     static uint8_t data[XULU_SAVE_RECORD_BYTES];
     static char name[XULU_SAVE_PATH_BYTES];
+    struct stat st;
+    const char *transactions[]={"fat:/DSYSTEM/LASTSAVE.SDB.xulu-new",
+                                "fat:/DSYSTEM/LASTSAVE.SDB.xulu-old"};
+    for (auto path:transactions) {
+        if (!stat(path,&st) || errno!=ENOENT) {
+            r.set(Saves,4,"LASTSAVE.SDB","Check journal",coral);
+            return false;
+        }
+    }
     const char *status="Absent";
     Pixel color=muted;
     FILE *f=fopen("fat:/DSYSTEM/LASTSAVE.SDB","rb");
@@ -105,14 +118,14 @@ inline void journal(Report &r) {
         } else { status="Unrecognized"; color=coral; }
     } else if (errno!=ENOENT) { status="Open failed"; color=coral; }
     r.set(Saves,4,"LASTSAVE.SDB",status,color);
+    return color==muted;
 }
 
 inline void scanFiles(Report &r) {
-    const char *paths[]={"fat:/boot.nds","fat:/udisk.nds","fat:/autorun1.nds",
-                         "fat:/autorun2.nds","fat:/autorun3.nds"};
-    for(int i=0;i<5;++i) sizeRow(r,Files,i,paths[i]+5,paths[i]);
+    for(int i=0;i<5;++i) sizeRow(r,Files,i,bootFiles[i]+5,bootFiles[i]);
     auto menu=identifyMenu();
-    r.set(Files,5,"xmenu.dat",kind(menu),menu==FileMenu::Xulu?lime:amber);
+    r.set(Files,5,"xmenu.dat",kind(menu),menu==FileMenu::Xulu?lime:
+          menu==FileMenu::ReadError || menu==FileMenu::Invalid?coral:amber);
     struct stat st;
     uint32_t sum;
     bool ok=false;
@@ -130,7 +143,6 @@ inline void scanFiles(Report &r) {
     resources(r);
     sizeRow(r,Saves,2,"SAVETYPE.SDB","fat:/DSYSTEM/SAVETYPE.SDB");
     sizeRow(r,Saves,3,"SYSTEM.SDB","fat:/DSYSTEM/SYSTEM.SDB");
-    r.data[Saves][5]={};
     journal(r);
 }
 }

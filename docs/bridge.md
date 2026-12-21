@@ -1,4 +1,4 @@
-# XuluDisk v0.3
+# XuluDisk v0.4
 
 This experimental build has its own recovery interface. It is separate
 from the file-based launcher. A working cart needs no firmware update
@@ -6,6 +6,19 @@ for normal XuluMenu use. Build XuluDisk with `make XuluDisk.nds`.
 
 The B shortcut belongs to XuluDisk. Updating only the root `xmenu.dat`
 file leaves the installed firmware and its boot shortcuts unchanged.
+
+**Experimental rollback.** The nrioTool stock installer can recognize
+XuluDisk v0.4 (`6a9f7d797d57` and `1fbff4c00e8f`) and two v0.3 builds (`755b432b2978` and
+`8d9c0fa251fc`) by their fingerprints on a standard secondary map. The
+identifiers shown here are SHA-256 prefixes. **Install stock uDisk 1.45** requires separate
+backup storage, a recognized safe-mode route and a match for all six
+allocations, including padding. A version label alone cannot qualify a build.
+The installer rechecks the primary route, source and backup after confirmation.
+**Repair stock uDisk** still refuses this firmware.
+
+Only simulated carts have passed this rollback test. Keep working carts
+on their current firmware. **Boot stock uDisk** in XuluDisk recovery runs
+the embedded copy for one session and leaves installed firmware in place.
 
 ## Startup controls
 
@@ -17,24 +30,51 @@ file leaves the installed firmware and its boot shortcuts unchanged.
 | SELECT | Skip automatic Slot-2 USB handoff |
 | L + R + A + B + Up | Existing stage-2 shortcut for compatible direct-boot carts |
 
+The boot trace names the first override XuluDisk finds. It checks
+`boot.nds`, `udisk.nds`, then `autorun1.nds` through `autorun3.nds` in that
+order. A numbered file hands control to stock uDisk. A missing override
+allows the next check. An empty file, a directory in its place or a
+lookup error stops automatic boot and shows the filename in recovery.
+An I/O error reading `xmenu.dat` also stops in recovery.
+
 Unexpected startup failures open recovery. If startup stalls with X held,
 photograph the last step. On the next boot use L + R to avoid mounting.
 
 ## Recovery controls
 
-| Button | Action |
-| --- | --- |
-| Down | Open the built-in file browser |
-| X | Run checks, including a filesystem mount attempt |
-| L or R | Page through the top-screen reports |
-| Y | Toggle verbose handoff for this session |
-| B | Try the XuluMenu file directly, skipping overrides |
-| A | Launch built-in stock uDisk, even if FAT is unavailable |
+Use D-pad Up/Down to highlight an action and A to select. The upper
+screen explains each action. L/R shoulder buttons page through reports.
+B cancels confirmation or returns to the description. Y toggles verbose
+output for this session. X starts a full six-step scan from the menu.
 
-The stock boot action is locked for the session if XuluDisk detected
-a failed save writeback. Keep the original save and journal. The separate
-START + SELECT + A combination requests stock uDisk's format menu.
-Formatting may erase files. It is never part of the scan.
+| Action | What it does |
+| --- | --- |
+| Launch XuluMenu | Checks the root menu header and starts XuluMenu directly, skipping overrides |
+| Browse files | Opens the six-row browser |
+| Enter USB mode | Checks for a D12 or D14 adapter and asks for confirmation |
+| Run diagnostics | Checks all three embedded tools before checking the card |
+| Check save status | Opens the save report after a file and storage scan |
+| View storage and boot | Opens the system report after the same scan |
+| Boot stock uDisk | Requests confirmation before starting the embedded copy for one session |
+
+The automatic USB route still takes priority unless skipped at boot.
+Both USB routes require readable FAT and a clear or absent save journal.
+A pending record, a leftover journal transaction or a read error keeps
+USB locked. Use XuluMenu to finish the save or nrioTool to inspect it.
+A PC connected in USB mode has write access. Eject before disconnecting.
+
+Stock boot is locked after a failed writeback. Stock firmware controls
+its own startup after handoff. The recovery menu has no format command.
+Manage backups, flashing, formatting and repairs in nrioTool. Stage 2
+remains a legacy shortcut for compatible direct-boot carts only.
+
+## DSi preview
+
+Build `make XuluDiskTest.dsi` for the separate read-only SD preview.
+It opens recovery directly. It can read card files and check headers,
+checksums and embedded tools. It cannot launch programs, write saves or
+probe Slot-2. The unavailable rows explain those limits. Keep the preview
+off the firmware installation path.
 
 ## Built-in file browser
 
@@ -44,7 +84,8 @@ the stock route. Hold B at power-on to bypass both routes. If mounting
 fails, XuluDisk opens recovery. L + R still takes priority over B.
 B at the root returns to recovery.
 
-- Use Up and Down to select and L and R to move six entries at a time.
+- Use D-pad Up/Down to select. The L/R shoulder buttons move six entries at a time.
+  SELECT calculates the selected file’s CRC32. Hold B to cancel.
   The top screen shows the selected name and size. The browser keeps one
   page in RAM and lists entries in filesystem order. Hidden dot names are skipped.
 - A opens a folder. B returns to its parent. A on a supported DS homebrew
@@ -88,7 +129,8 @@ If a scan hangs during mount, use L + R again and skip X.
 ## Offline checks
 
 ```sh
-make split
+make split XuluDiskTest.dsi
+python3 tests/bridge-preview.py
 python3 tests/boot-routing.py --split
 sh tests/bridge-checks.sh /path/to/stock/xmenu.dat
 python3 tests/bridge-loader.py
@@ -96,10 +138,16 @@ python3 tests/recovery-payloads.py arm9/xulu-bridge.elf XuluDisk.nds
 python3 tests/updater-size.py /path/to/nrioTool
 ```
 
+The boot replay runs the linked ARM9 USB probe with simulated Slot-2
+registers. It checks D12 and D14 detection, chip IDs, floating bus values
+and the SELECT and B shortcuts. The payload replay verifies the staged
+bytes before reset. Physical USB timing, enumeration and transfers still
+need a console with Slot-2 and the corresponding adapter.
+
 ## Size and wear review
 
-The current v0.3 build occupies 656,448 raw bytes. Six 128 KiB allocations
-leave 129,984 bytes free. The packed update
+The current v0.4 build occupies 660,544 raw bytes. Six 128 KiB allocations
+leave 125,888 bytes free. The packed update
 uses 791,040 bytes including sector metadata. Check each new build with
 `python3 tests/updater-size.py /path/to/nrioTool`. The generator tests
 round-trip 6, 7, 8, 9 and 15 units and reject a byte beyond 15. That

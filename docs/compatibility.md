@@ -13,8 +13,9 @@ See [cartridge NAND saves](nand-saves.md) for storage requirements and unsupport
 | Console and cartridge | Firmware and entry | Observed result | Still open |
 | --- | --- | --- | --- |
 | DSi, 2 GB N-Card | Legacy XuluMenu uDisk, root xmenu.dat | Diamond kept progress across a cold boot and a switch to Zelda and back | More titles and capacities |
-| Same cart | Legacy XuluMenu uDisk, root boot.nds override | Diamond launched but lost progress on reboot | First component to consume the record |
-| Same cart | DSi SD, nrioTool snapshot test | Repeated bank and SRAM reads matched. A 512 KiB export matched disk exactly | Capture immediately after a new save |
+| Same cart | Legacy XuluMenu uDisk, root boot.nds override | Diamond launched but lost progress on reboot | Autoboot Compact moved the journal before menu startup in replay |
+| Same cart | DSi SD, nrioTool snapshot test | Diamond’s fresh 512 KiB export matched the lower NAND bank plus SRAM byte for byte | Restore to a live cart untested |
+| Same cart | DSi SD, Italian White revision 0 | DS and native DSi saves persisted. Both native save halves matched the export after switching to Diamond and back | Interrupted native save recovery tested in simulation only |
 | Stock uDisk 1.45 | Root xmenu.dat | Untested in this series | Fresh and existing saves |
 | Other N-Card capacities, DS and DS Lite | File menu | Untested in this series | Boot, save and recovery |
 | XuluDisk preview | Optional firmware | Software checks only | Physical recovery and USB |

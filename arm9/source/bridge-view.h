@@ -15,6 +15,17 @@ constexpr Pixel bg=ui::diskBackground, card=rgb(3,3,4), rule=rgb(6,6,7),
     lime=rgb(12,29,21), amber=rgb(31,24,10), coral=rgb(31,14,12);
 constexpr int rows=7, pages=6;
 enum Page { Trace, System, Files, Saves, Tools, Messages };
+enum Action { Launch, Browse, USB, Diagnostics, SaveStatus, Storage, Stock, ActionCount };
+struct Choice { const char *title,*first,*second,*hint; };
+constexpr Choice choices[]={
+    {"Launch XuluMenu","Start the file menu directly.","Skip startup overrides.","Uses the root xmenu.dat"},
+    {"Browse files","Browse the N-Card and check","DS homebrew before launch.","B returns to recovery"},
+    {"Enter USB mode","Connect to a computer with","a D12 or D14 Slot-2 adapter.","Eject on the PC before removal"},
+    {"Run diagnostics","Check the three built-in tools,","storage, files and saves.","Read only   /   Six steps"},
+    {"Check save status","Check the pending save and","4 Mbit resources on the cart.","Use nrioTool for recovery"},
+    {"View storage and boot","Check free space, startup files","and the menu checksum.","L / R to switch reports"},
+    {"Boot stock uDisk","Run the built-in stock firmware","once. No installation.","Keep a backup of your saves"}
+};
 struct Row {
     const char *key;
     char value[64];
@@ -25,6 +36,9 @@ struct Report {
     int page, step;
     bool verbose, busy, failed, saveBlocked;
     const char *reason;
+    unsigned scanStage; // Zero outside diagnostics. Mount and settings share a stage.
+    int selected, slide;
+    bool details, confirm, preview;
     void set(int p,int i,const char *key,const char *value,Pixel color=ink) {
         Row &row=data[p][i];
         row.key=key;
@@ -82,11 +96,27 @@ struct Canvas {
                 v=='E'?rgb(11,12,14):v=='W'?ink:v=='S'?rgb(23,25,27):v=='B'?rgb(5,5,6):rgb(1,1,1);
         }
         text(32,6,118,"XuluDisk",ink);
-        text(139,6,106,"v0.3",muted,ui::Right);
+        text(139,6,106,"v0.4",muted,ui::Right);
     }
     void top(const Report &r) {
         base();
         brand();
+        if (!r.details && !r.busy) {
+            const Choice &item=choices[r.selected];
+            text(12,30,170,r.confirm?"Confirm action":"Recovery",cyan);
+            text(170,30,74,r.preview?"Preview":"N-Card",muted,ui::Right);
+            box(8,51,240,132,card,6);
+            center(64,item.title,ink);
+            box(23,88,210,1,rule);
+            center(98,item.first,muted);
+            center(116,item.second,muted);
+            const char *hint=item.hint;
+            if (r.preview && r.selected==USB) hint="DSi has no Slot-2";
+            else if (r.preview && (r.selected==Launch || r.selected==Stock)) hint="Preview only   /   No launch";
+            else if (r.saveBlocked && (r.selected==Stock || r.selected==USB)) hint="Locked after save failure";
+            center(151,hint,(r.confirm||r.saveBlocked)?amber:cyan);
+            return;
+        }
         const char *titles[]={"Boot trace","System","Boot files","Save checks","Built-in tools","Loader messages"};
         text(12,29,178,titles[r.page],cyan);
         for (int i=0;i<pages;++i) box(179+i*11,35,8,4,i==r.page?cyan:rule,1);
@@ -116,25 +146,59 @@ struct Canvas {
     }
     void bottom(const Report &r) {
         base();
-        box(16,16,55,1,rule); box(185,16,55,1,rule);
-        center(8,r.busy?"Working":"Recovery",ink);
-        center(27,r.reason,r.failed?coral:cyan);
-        box(15,50,226,100,card,6);
-        const char *keys[]={"A","B","X","Y"};
-        const char *actions[]={"Boot stock uDisk","Start XuluMenu","Run diagnostics","Verbose boot"};
-        for (int i=0;i<4;++i) {
-            int y=55+i*24;
-            if (i) box(25,y-4,206,1,rule);
-            Pixel key=r.busy || (!i && r.saveBlocked)?muted:cyan;
-            box(26,y,20,17,key,4);
-            text(26,y,20,keys[i],bg,ui::Center);
-            text(55,y,163,actions[i],key==muted?muted:ink);
-            if (i==3) text(188,y,40,r.verbose?"On":"Off",r.verbose?lime:muted,ui::Right);
+        if (r.scanStage) {
+            center(13,"Diagnostics",ink);
+            box(15,43,226,104,card,6);
+            box(73,55,20,17,cyan,4);
+            text(73,55,20,"X",bg,ui::Center);
+            text(102,55,100,"Scanning...",cyan);
+            center(83,r.reason,ink);
+            for (unsigned i=0;i<6;++i)
+                box(28+i*34,108,30,6,i+1<r.scanStage?lime:i+1==r.scanStage?cyan:rule,2);
+            char step[]="Step 1 of 6";
+            step[5]='0'+r.scanStage;
+            center(121,step,muted);
+            center(163,"Keep power connected",amber);
+            return;
         }
-        center(153,"L / R   Reports       Down   Files",muted);
-        if (r.saveBlocked) center(172,"Save pending. Stock boot locked.",amber);
-        else if (r.busy) center(172,"Keep power connected",amber);
-        else center(172,"START + SELECT + A   Format menu",amber);
+        if (r.busy) {
+            center(65,"Working",ink);
+            center(89,r.reason,cyan);
+            center(156,"Keep power connected",amber);
+            return;
+        }
+        if (r.confirm) {
+            box(10,32,236,124,card,6);
+            center(46,choices[r.selected].title,amber);
+            center(78,r.selected==USB?"PC will have write access.":"Leave recovery for this boot?",ink);
+            center(101,r.selected==USB?"Eject before disconnecting.":"Stock startup rules apply.",muted);
+            center(130,r.selected==USB?"A  Enter USB      B  Cancel":"A  Boot once      B  Cancel",cyan);
+            return;
+        }
+        text(10,4,144,r.reason,r.failed?coral:cyan);
+        text(155,4,92,r.verbose?"Y  Verbose on":"Y  Verbose off",r.verbose?lime:muted,ui::Right);
+        box(6,25,244,142,card,5);
+        int y=26+20*r.selected+r.slide;
+        box(9,y,238,20,cyan,3);
+        box(10,y+1,236,18,highlight,2);
+        for (int i=0;i<ActionCount;++i) {
+            int row=28+20*i;
+            bool locked=(i==Stock || i==USB) && r.saveBlocked;
+            bool disabled=locked || (r.preview && (i==USB || i==Stock || i==Launch));
+            text(18,row,153,choices[i].title,disabled?muted:ink);
+            if (disabled) {
+                text(171,row,66,locked?"Locked":i==USB?"No Slot-2":"Preview",locked?amber:muted,ui::Right);
+            } else {
+                Pixel accent=i==r.selected?cyan:muted;
+                if (i==Diagnostics) text(183,row,35,"X",accent,ui::Right);
+                if (i==Stock) text(183,row,35,"1.45",accent,ui::Right);
+                for (int d=0;d<=4;++d) {
+                    box(228+d,row+4+d,2,1,accent);
+                    box(228+d,row+12-d,2,1,accent);
+                }
+            }
+        }
+        center(171,r.details?"A  Select    B  Back    L / R  Page":"A  Select    X  Scan    L / R  Reports",muted);
     }
 };
 }
