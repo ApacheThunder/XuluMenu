@@ -14,7 +14,7 @@ static void put(const char *file,const std::string &data) {
 }
 static Canvas screen;
 int main(int argc,char **argv) {
-    assert(argc==3);
+    assert(argc>=3);
     Report r{};
     r.reason="Scan complete";
     auto check=[&](int page,const char *why,Severity level,bool full=true) {
@@ -28,6 +28,22 @@ int main(int argc,char **argv) {
     scanFiles(r);
     assert(!strcmp(r.data[Files][5].value,"Missing"));
     auto image=read(argv[1]), stockFile=read(argv[2]);
+    for (int i=3; i<argc; ++i) {
+        auto archived=read(argv[i]);
+        put("fat:/xmenu.dat",archived);
+        if (strstr(argv[i],"/short-")) {
+            assert(stockMenuCheck("fat:/xmenu.dat"));
+            continue;
+        }
+        assert(!stockMenuCheck("fat:/xmenu.dat"));
+        put("fat:/autorun1.nds","priority");
+        assert(stockMenuCheck("fat:/xmenu.dat"));
+        assert(!unlink("fat:/autorun1.nds"));
+        archived[0x8000]^=1;
+        put("fat:/xmenu.dat",archived);
+        assert(stockMenuCheck("fat:/xmenu.dat"));
+    }
+    if (argc>3) printf("PASS %d archive menus, overrides and changed bytes\n",argc-3);
     put("fat:/xmenu.dat",image);
     put("fat:/DSYSTEM/XMENU.BAK",stockFile);
     assert(identifyMenu()==FileMenu::Xulu);

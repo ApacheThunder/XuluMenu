@@ -55,3 +55,14 @@ and the optimized build used 546. This excludes NAND transfer latency,
 screen updates, error correction and all other launch work. End-to-end
 timings require the same cart, title and mode with a forced full check
 on each build.
+
+## Split chunks during ordinary launches
+
+The file menu and standalone launcher now check physical continuity for
+each chunk on the first pass, including ordinary EEPROM games. A split
+that cannot be resolved from equal pages is matched against verified
+repair data. Both .FIX and .FX2 are checked independently. A missing or
+incomplete first file does not hide a usable second file. Existing files
+are never overwritten. New repair data requires a fresh map after writing.
+A clean ordinary launch does not run a full B7 scan. A card bus fault,
+unreadable data or unverified repair still stops launch.

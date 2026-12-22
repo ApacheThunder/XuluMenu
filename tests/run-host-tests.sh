@@ -14,6 +14,8 @@ build() {
         -I"$root/arm9/source" "$@"
 }
 
+build "$test/legacy-fat.c" "$src/launch-check.c" -o "$tmp/legacy-fat"
+"$tmp/legacy-fat"
 sh tests/driver-ecc.sh
 sh tests/save-interruption.sh
 python3 tests/save-integrity.py

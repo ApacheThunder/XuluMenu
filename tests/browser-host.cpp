@@ -23,9 +23,10 @@ void menuCue(MenuCue cue){
         ++moves;
     }
 }
-void xulu_spinner_colors(const uint16_t*){}
+static Pixel startupInk, startupPaper, spinner;
+void xulu_spinner_colors(const uint16_t *colors){spinner=colors[0];}
 void ui::clearConsole(){}
-void ui::consoleInk(uint16_t,uint16_t,uint16_t){}
+void ui::consoleInk(uint16_t fg,uint16_t,uint16_t paper){startupInk=fg;startupPaper=paper;}
 static int queries;
 static XuluNdsKind mockKind=XULU_NDS_RETAIL;
 XuluNdsKind xuluNdsKind(const char *){ ++queries; return mockKind; }
@@ -37,15 +38,53 @@ static void file(const char *name,unsigned bytes) {
     assert(f && !ftruncate(fileno(f),bytes) && !fclose(f));
 }
 
+static void wallpaper(const char *name,unsigned color) {
+    unsigned char header[54]={'B','M'};
+    header[10]=54; header[14]=40; header[19]=1; header[22]=192;
+    header[26]=1; header[28]=16;
+    FILE *out=fopen(name,"wb");
+    assert(out && fwrite(header,1,sizeof header,out)==sizeof header);
+    for(int i=0;i<pixels;++i) { fputc(color&255,out); fputc(color>>8,out); }
+    assert(!fclose(out));
+}
+
 int main(){
     assert(!mkdir("fat:",0777) && !mkdir("fat:/DSYSTEM",0777));
     assert(!mkdir("fat:/DSYSTEM/THEMES",0777) && !mkdir("fat:/DSYSTEM/THEMES/Sea",0777));
     FILE *ini=fopen("fat:/DSYSTEM/THEMES/Sea/GLOBAL.INI","wb");
-    assert(ini);fputs("[MSGCOLOR]\nR=7\n",ini);fclose(ini);
+    assert(ini);fputs("[MSGCOLOR]\nR=7\n[WAITICO]\nR1=13\n",ini);fclose(ini);
     file("test.nds",4096);file("test.SAV",524288);
+    wallpaper("fat:/DSYSTEM/THEMES/Sea/C_FILE.BMP",0x7c00);
+    wallpaper("fat:/DSYSTEM/THEMES/Sea/DESKTOP.BMP",0x03e0);
+    strcpy(prefs.theme,"Sea");
     iconTitleInit();
+    startupConsole();
+    assert(!startup && !view && !inputOn);
+    assert(upperMock[0]==rgb(31,0,0) && touchScreen[0]==rgb(0,31,0));
+    assert((startupInk&31)==7 && startupPaper==touchScreen[0] && (spinner&31)==13);
+    file("fat:/DSYSTEM/THEMES/Sea/DESKTOP.BMP",8);
+    iconTitleInit();
+    startupConsole();
+    assert(!startup && upperMock[0]==rgb(31,0,0) && !touchScreen[0]);
+    iconTitleInit(true);
+    assert(!startup && !upperMock[0]);
+    prefs={};
+    iconTitleInit();
+    startupConsole();
+    assert(!startup && !upperMock[0] && !touchScreen[0] && prefs.firstTheme);
+    puts("PASS themed startup, partial skin, mount error and missing default");
     FILE *legacy=fopen("fat:/DSYSTEM/GLOBAL.INI","wb");
     assert(legacy); fputs("[MSGCOLOR]\nR=1\n",legacy); fclose(legacy);
+    prefs.theme[0]=0;
+    iconTitleInit();
+    startupConsole();
+    assert((startupInk&31)==1);
+    strcpy(prefs.theme,".");
+    iconTitleInit();
+    assert(!startup);
+    startupConsole();
+    assert(!upperMock[0] && !touchScreen[0]);
+    prefs={};
     assert(!rename("fat:/DSYSTEM/THEMES/Sea","fat:/DSYSTEM/THEMES/Default"));
     assert(browserInit() && inputOn);
     assert(!strcmp(prefs.theme,"Default") && (view->skin.colors[Message]&31)==7);

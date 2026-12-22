@@ -54,3 +54,17 @@ Cold boot to the same menu and check Continue. Save again, launch a second
 game and return. For SimCity Creator, save a short road in Freeplay,
 reopen it, extend it and verify the second save. If any progress is missing,
 stop before launching again and follow the [snapshot guide](save-recovery.md).
+
+### Archived ExpressCard and MK5 GIGA volumes
+
+The stock DSGBAFLS FAT16 images with 3,978,944 sectors and two 121-sector
+FATs describe 108 more entries than the tables can hold. The file menu and nrioTool recognize the geometry even if the OEM name
+is different. Both bound chain reads to the available entries and compares both copies of
+each FAT sector it uses. A missing mirror, disagreement or invalid link
+still stops mapping. This changes neither formatting nor allocation.
+Keep backups and avoid filling a volume with inconsistent geometry.
+
+Run `python3 tests/archive-fat.py image1.img image2.img` against extracted
+stock images to replay root and first DSYSTEM cluster file chains and
+first-match save selectors. These checks do not exercise physical boot,
+spare bytes or save persistence.

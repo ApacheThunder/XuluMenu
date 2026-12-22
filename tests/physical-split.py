@@ -25,7 +25,8 @@ static void layout(bool vpfv){
     LBA=vpfv?0x12c480:0x8520;
 }
 static unsigned char *rom;
-static int damage, nrio_bus_fault, selective;
+static int damage, nrio_bus_fault, selective, clean;
+static unsigned boundary=24;
 static uint32_t nrio_cached_logical_page;
 
 static bool physical_sector(void *ctx,uint32_t sector,uint32_t *out) {
@@ -34,8 +35,8 @@ static bool physical_sector(void *ctx,uint32_t sector,uint32_t *out) {
         return true;
     }
     if(sector>=0x200000) *out=FIX+(sector-0x200000)*512;
-    else if(sector>=LBA && sector<LBA+32)
-        *out=((sector-LBA)<24?PREFIX:SUFFIX)+(sector-LBA)*512;
+    else if(!clean && sector>=LBA && sector<LBA+32)
+        *out=((sector-LBA)<boundary?PREFIX:SUFFIX)+(sector-LBA)*512;
     else *out=ORIGINAL+(sector-LBA)*512+AT;
     return true;
 }
@@ -47,7 +48,7 @@ static bool DLDI_ReadSectors(uint32_t lba,unsigned count,void *buf){
     assert(lba==LBA && count==32);
     for(unsigned i=0;i<count;i++){
         uint32_t a; physical_sector(NULL,lba+i,&a);
-        uint32_t delta=a-(i<24?PREFIX:SUFFIX);
+        uint32_t delta=a-(i<boundary?PREFIX:SUFFIX);
         assert(delta==i*512);
         memcpy((unsigned char*)buf+delta,rom+AT+delta,512);
     }
@@ -92,7 +93,11 @@ static bool read_checked_chunk"""+chunk+r"""
 #define nrio_old_physical_block 46
 #define nrio_pending_physical_block 28
 typedef struct {nrio_launch_read readSectors;} DISC_INTERFACE;
-static const DISC_INTERFACE *dldiGetInternal(void){return NULL;}
+static bool read_linked_nrio(void *,uint32_t,uint8_t *);
+static const DISC_INTERFACE *dldiGetInternal(void){
+    static const DISC_INTERFACE device={read_linked_nrio};
+    return &device;
+}
 static unsigned writes,published,walks;
 static bool read_linked_nrio(void *ctx,uint32_t sector,uint8_t *buf){
     assert(sector==LBA-AT/512);
@@ -111,7 +116,7 @@ static enum nrio_launch_chain_result collect(nrio_launch_read read,void *ctx,uin
 }
 #define xulu_collect_rom_lbas collect
 static bool xulu_write_fix(const char *name,const uint8_t *data,unsigned n){
-    assert(n==65536 && !strcmp(name,"VPFV.FIX"));
+    assert(n==65536 && !strcmp(name,writes?"VPFV.FX2":"VPFV.FIX"));
     for(unsigned i=0;i<n;i+=BANK_CHUNK) assert(!memcmp(data+i,rom+AT,BANK_CHUNK));
     FILE *f=fopen(name,"wbx");
     assert(f && fwrite(data,1,n,f)==n && !fclose(f));
@@ -119,7 +124,7 @@ static bool xulu_write_fix(const char *name,const uint8_t *data,unsigned n){
     return true;
 }
 static uint32_t publish_game_map(const uint32_t *map,unsigned entries){
-    for(unsigned i=0;i<entries;i++)assert(map[i]==(i*BANK_CHUNK==AT?FIX:ORIGINAL+i*BANK_CHUNK));
+    for(unsigned i=0;i<entries;i++)assert(map[i]==(!clean && i*BANK_CHUNK==AT?FIX:ORIGINAL+i*BANK_CHUNK));
     ++published;
     return 0x300000;
 }
@@ -159,7 +164,7 @@ int main(int argc,char **argv){
             continue;
         }
         assert(!plan.count);
-        for(unsigned i=0;i<m.entries;i++)assert(map[i]==(i*BANK_CHUNK==AT?FIX:ORIGINAL+i*BANK_CHUNK));
+        for(unsigned i=0;i<m.entries;i++)assert(map[i]==(!clean && i*BANK_CHUNK==AT?FIX:ORIGINAL+i*BANK_CHUNK));
         printf("PASS %u entries, split padding ignored, one redirect, other entries unchanged\n",m.entries);
     }
     // Execute the production mapping loop without a save overlay.
@@ -170,14 +175,38 @@ int main(int argc,char **argv){
     assert(!prepare_b7_map("VPFV.NDS",&st,true,0) && !writes && !published);
     damage=0;
     walks=0;
-    assert(prepare_b7_map("VPFV.NDS",&st,true,0)==0x300000 && walks==3 && writes==1 && published==1);
+    assert(prepare_b7_map("VPFV.NDS",&st,true,0)==0x300000 && walks==2 && writes==1 && published==1);
     walks=0;
-    assert(prepare_b7_map("VPFV.NDS",&st,true,0)==0x300000 && walks==2 && writes==1 && published==2);
+    assert(prepare_b7_map("VPFV.NDS",&st,true,0)==0x300000 && walks==1 && writes==1 && published==2);
     damage=4;
     assert(!prepare_b7_map("VPFV.NDS",&st,true,0) && published==2 && writes==1);
+    damage=0;
+    assert(!rename("VPFV.FIX","VPFV.FX2"));
+    for (boundary=4;boundary<32;boundary+=4) {
+        walks=0;
+        assert(prepare_b7_map("VPFV.NDS",&st,false,0)==0x300000 && walks==1 && writes==1);
+    }
+    assert(!unlink("VPFV.FX2"));
+    FILE *other=fopen("VPFV.FIX","wbx");
+    assert(other && fputs("keep",other)>=0 && !fclose(other));
+    boundary=24;
+    walks=0;
+    assert(prepare_b7_map("VPFV.NDS",&st,true,0)==0x300000 && walks==2 && writes==2);
+    unsigned prior=published;
+    nrio_bus_fault=1;
+    assert(!prepare_b7_map("VPFV.NDS",&st,true,0) && published==prior && writes==2);
+    nrio_bus_fault=0;
+    assert(!unlink("VPFV.FX2"));
+    clean=1;
+    walks=0;
+    assert(prepare_b7_map("VPFV.NDS",&st,true,0)==0x300000 && walks==1 && writes==2);
+    other=fopen("VPFV.FIX","rb");
+    char marker[4];
+    assert(other && fread(marker,1,4,other)==4 && !memcmp(marker,"keep",4) && fgetc(other)==EOF && !fclose(other));
     assert(!unlink("VPFV.FIX") && !unlink("VPFV.NDS"));
+    puts("PASS all seven split boundaries, FX2 alone, unrelated FIX preserved, bus fault and clean launch");
     free(rom);
-    puts("PASS nonbanked retry, one repair write, reuse, no publication on I/O error");
+    puts("PASS single-pass ordinary map, one repair write, reuse, no publication on I/O error");
     puts("PASS wrong data, ECC error, logical read fault, raw read fault, missing pool");
 }
 """

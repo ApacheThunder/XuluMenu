@@ -16,6 +16,11 @@ If no assets load, the browser uses **Built-in**. An explicit empty
 The **DSYSTEM** option loads the files directly under `DSYSTEM/`.
 **Built-in** ignores external skin files.
 
+After the N-Card mounts, the first screen uses the selected backgrounds,
+message color and wait indicator during save writeback. The browser loads
+the alternate desktop and icons when it opens. Mount errors use the built-in
+display because the cart settings are unavailable.
+
 ## Custom icons
 
 Put any of these optional XuluMenu extensions beside the theme's GLOBAL.INI.

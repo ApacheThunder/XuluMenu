@@ -165,8 +165,25 @@ with tempfile.TemporaryDirectory() as tmp:
             rom.write_bytes(c.fs["/test.nds"])
             file.write_bytes(c.saved)
             sdb.write_bytes(c.fs[SDB])
-            lib.corrupt()
-            assert not lib.stage(None) and lib.changes() == 0 and not record.exists()
+            # Both erased or an unreadable bank must stop before overlay
+            # publication, whether or not the game already has a save file.
+            for existing in (False, True):
+                if existing:
+                    file.write_bytes(c.saved)
+                else:
+                    file.unlink()
+                for corrupt in (False, True):
+                    lib.initialize(pages)
+                    if corrupt:
+                        lib.corrupt()
+                    else:
+                        lib.set_half(0, None)
+                        lib.set_half(1, None)
+                    assert lib.stage_route() == -1 and lib.changes() == 0
+                    assert not record.exists() and sdb.read_bytes() == c.fs[SDB]
+                    assert file.exists() == existing
+                    if existing:
+                        assert file.read_bytes() == c.saved
             lib.initialize(pages)
             original = rom.read_bytes()
             rom.write_bytes(bytes(len(original)))
@@ -178,6 +195,7 @@ with tempfile.TemporaryDirectory() as tmp:
             assert not lib.stage(None) and lib.changes() == 0 and not record.exists()
             stock_overlay = c.fs[SDB]
             sdb.write_bytes(stock_overlay)
+            lib.weak_copy()  # Bank 2, one failed ECC replica, stable main data
             assert lib.stage_route() == 1
             assert record.read_bytes() == c.fs[LAST] and sdb.read_bytes() == corrected(c.fs[SDB])
             assert rom.read_bytes() == original and db.read_bytes() == c.fs[TYPES]
@@ -236,6 +254,8 @@ with tempfile.TemporaryDirectory() as tmp:
             sdb.write_bytes(damaged)
             assert not lib.stage(bytes(c.sram)) and record.read_bytes()==c.fs[LAST]
             sdb.write_bytes(stock_overlay if active==0 else c.fs[SDB])
+            if active == 0:
+                lib.weak_copy()  # pending high bank still has two matching replicas
             assert lib.stage(bytes(c.sram))
             assert not record.exists() and file.read_bytes() == expected
             assert (rootdir / "test.SAV.xulu-4m-bak").read_bytes() == c.saved

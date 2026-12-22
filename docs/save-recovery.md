@@ -82,3 +82,18 @@ a retry. If testing, record the exact message and stop.
 
 Run `python3 tests/save-integrity.py` in the standalone XuluMenu checkout
 for the simulated writeback checks. They use temporary files only.
+
+### 4 Mbit bank read retry
+
+The file menu and standalone DSi launcher first check the registered bank
+with all three ECC copies. If that check fails, the launcher reads the
+entire bank again with two reads per page. The main and spare bytes must
+agree on both reads. All pages must have the expected data markers, and
+each 512-byte sector must match at least two complete ECC copies.
+
+This retry never changes a data byte or writes a repair. It cannot recover
+a persistent data error, mixed erased and populated pages, or a bank
+without a consistent pair of ECC copies. Normal save restoration still
+writes changed data and requires strict readback of all three copies.
+If recovery fails, preserve the save, its backups and any pending journal.
+Do not reallocate the registered banks.

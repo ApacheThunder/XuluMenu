@@ -83,13 +83,43 @@ inline const char *stockMenuCheck(const char *path) {
         if (errno!=ENOENT) return "Autorun read error";
     }
     if (stat(path,&st) || !S_ISREG(st.st_mode)) return "Menu read error";
-    if (st.st_size!=1310720) return "Unknown xmenu.dat";
+    if (st.st_size!=0xc0000 && st.st_size!=0x100000 && st.st_size!=0x140000) return "Unknown xmenu.dat";
     FILE *f=fopen(path,"rb");
     if (!f) return "Menu open failed";
     uint32_t crc=0;
-    bool ok=readCrc(f,0,1310720,crc) && fgetc(f)==EOF && !ferror(f);
+    bool ok=readCrc(f,0,st.st_size,crc) && fgetc(f)==EOF && !ferror(f);
     if (fclose(f) || !ok) return "Menu read error";
-    return crc==0xd766d235 ? nullptr : "Unknown xmenu.dat";
+    // Whole-file matches for manual handoff to stock uDisk only.
+    // Older menus may lack the resources needed for 4 Mbit saves.
+    static constexpr struct { unsigned bytes, crc; } menus[] = {
+        {0x140000,0xd766d235}, // bundled stock XMenu
+        {0x100000,0x0eb6af26}, // DSLinker_v1.39_v2.39.rar
+        {0x100000,0xc23c762d}, // DSLinker_v1.45_v2.53_method2.rar
+        {0x100000,0xb20bc417}, // DSLinker_xMenu_v2.55.zip
+        {0x100000,0xc56409db}, // DS_Fire_Link_XMenu_v2.43.zip
+        {0x100000,0xe5cad68b}, // MK5_v1.39_v2.42.zip
+        {0x100000,0xdaf93007}, // NCard_v1.33beta.zip
+        {0x100000,0x39e1f72b}, // NCard_v1.41.zip
+        {0x100000,0x9b546d3c}, // NCard_v1.42_v2.47.zip
+        {0x100000,0x80addc78}, // NCard_v1.43_v2.49.zip
+        {0x100000,0x0b20bf6f}, // NCard_v1.44_v2.50_v23.zip
+        {0x100000,0x8ac5f538}, // NCard_v1.45_v2.52_v24.zip
+        {0x100000,0xcb9dcb03}, // NCard_v1.45_v2.53_v25.zip
+        {0x100000,0xbf1c41c5}, // NCard_xMenu_v2.54_v26.zip
+        {0x100000,0x721c4854}, // NCard_xMenu_v2.55_v27.zip
+        {0x140000,0xc0065d02}, // DS_Fire_Link_XMenu_v2.54.zip
+        {0x140000,0xeb9a248c}, // DS_Fire_Link_v1.45_v2.55.rar
+        {0x140000,0x218465ab}, // MK5_v1.45_v2.52.zip
+        {0x140000,0xeca3109a}, // MK5_v1.45_v2.53.zip
+        {0x140000,0xd3743a04}, // MK5_v1.45_v2.54.zip
+        {0x140000,0x1dc78c29}, // MK5_v1.45_v2.56.zip
+        {0x140000,0x403fb6be}, // Ultra_FlashPass_EX_v1.45_XMenu_v2.52.zip
+        {0xc0000,0x1699663c}, // DSLinker_OS_stable_139_242.rar
+        {0xc0000,0x829bd09a}, // DSLinker_v1.40_v2.43_method2.rar
+    };
+    for (const auto &menu:menus)
+        if ((unsigned)st.st_size==menu.bytes && crc==menu.crc) return nullptr;
+    return "Unknown xmenu.dat";
 }
 
 // Compare only the resources consumed by bank_try_patch. No NAND commands,

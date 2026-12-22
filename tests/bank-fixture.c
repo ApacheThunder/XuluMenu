@@ -59,7 +59,8 @@ void set_half(unsigned i, const uint8_t *contents)
             metadata(spare[i][p], data[i] + 2048 * p);
     }
 }
-void corrupt(void) { spare[1][6][8] ^= 1; }
+void weak_copy(void) { spare[1][6][8] ^= 1; }
+void corrupt(void) { weak_copy(); spare[1][6][4] ^= 1; }
 void initialize(unsigned count)
 {
     pages = count;
