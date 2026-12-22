@@ -104,6 +104,9 @@ def replay(image, sym, expected, keys=0, usb=False, fat=True, dsi=False, files=(
             if pc == sym.get("bridgeDisplay"):
                 screens.append(pc)
             result = 0
+        elif pc == sym.get("_ZN6bridge14stockMenuCheckEPKc"):
+            events.append("stock check")
+            result=0
         elif pc == sym.get("checkSRLbinary"):
             assert not xy_enabled
             events.append(f"test {r0}")
@@ -325,7 +328,7 @@ if __name__ == "__main__":
         replay(bridge, bs, normal+["lite","blocked"], menu=None)
         replay(bridge, bs, ["shortcut"], keys=L|R)
         replay(bridge, bs, normal+["journal","payload 2"], usb=True)
-        replay(bridge,bs,["lite","payload 0"],keys=L|R,buttons=[down,A,UP,UP,A,A])
+        replay(bridge,bs,["lite"]+normal+["journal","payload 0"],keys=L|R,buttons=[down,A,UP,UP,A,A])
         replay(bridge,bs,[],keys=L|R,buttons=[UP,A,B])
         replay(bridge,bs,["USB probe"],keys=L|R,buttons=[down,down,A],reason="No USB adapter")
         replay(bridge,bs,["USB probe"],keys=L|R,buttons=[down,down,A,B],usb=True)
@@ -337,7 +340,7 @@ if __name__ == "__main__":
         assert "bridgeFiles" not in ms and "load_bin" not in bs and "bridge_loader_bin" in bs
         assert not replay(bridge,bs,normal+["/xmenu.dat"],menu=menu)
         assert replay(bridge,bs,normal+["/xmenu.dat"],menu=menu,keys=X)>=5
-        assert replay(bridge,bs,["payload 0"],keys=L|R,buttons=[R,L,Y,UP,A,A])>=4
+        assert replay(bridge,bs,normal+["journal","payload 0"],keys=L|R,buttons=[R,L,Y,UP,A,A])>=4
         replay(bridge,bs,normal+["/xmenu.dat"],keys=L|R,buttons=[A],menu=menu)
         replay(bridge,bs,["test 0","test 1","test 2"]+normal,keys=L|R,buttons=[X],fat=False)
         replay(bridge,bs,normal+["save check"],files=("/boot.nds",),buttons=[UP,A],saved=False)

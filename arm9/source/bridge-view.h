@@ -18,18 +18,23 @@ enum Page { Trace, System, Files, Saves, Tools, Messages };
 enum Action { Launch, Browse, USB, Diagnostics, SaveStatus, Storage, Stock, ActionCount };
 struct Choice { const char *title,*first,*second,*hint; };
 constexpr Choice choices[]={
-    {"Launch XuluMenu","Start the file menu directly.","Skip startup overrides.","Uses the root xmenu.dat"},
+    {"Boot XMenu/XuluMenu","XuluMenu starts directly.","Stock XMenu uses uDisk.","Checks the root xmenu.dat"},
     {"Browse files","Browse the N-Card and check","DS homebrew before launch.","B returns to recovery"},
     {"Enter USB mode","Connect to a computer with","a D12 or D14 Slot-2 adapter.","Eject on the PC before removal"},
     {"Run diagnostics","Check the three built-in tools,","storage, files and saves.","Read only   /   Six steps"},
-    {"Check save status","Check the pending save and","4 Mbit resources on the cart.","Use nrioTool for recovery"},
+    {"Check save status","Inspect saves and read SRAM","twice without writing.","Not a battery retention test"},
     {"View storage and boot","Check free space, startup files","and the menu checksum.","L / R to switch reports"},
-    {"Boot stock uDisk","Run the built-in stock firmware","once. No installation.","Keep a backup of your saves"}
+    {"Boot stock uDisk","Boot once without installing.","Check saves before handoff.","A  Options and format menu"}
 };
 struct Row {
     const char *key;
     char value[64];
     Pixel color;
+};
+enum class Severity { Clear, Notice, Warning, Error };
+struct Finding {
+    Severity level;
+    const char *reason;
 };
 struct Report {
     Row data[pages][rows];
@@ -39,6 +44,33 @@ struct Report {
     unsigned scanStage; // Zero outside diagnostics. Mount and settings share a stage.
     int selected, slide;
     bool details, confirm, preview;
+    Finding findings[pages];
+    bool warning;
+    bool rescue, unchecked, stockMenu, sramFault, formatMenu;
+
+    void flag(int p,Severity level,const char *why) {
+        if (level>findings[p].level) findings[p]={level,why};
+    }
+    void summarize(bool full) {
+        // Quick reports keep the page requested by the user. A full scan
+        // prioritizes errors over warnings, and save issues on ties.
+        int target=full?Files:selected==SaveStatus?Saves:System;
+        int worst=target;
+        if (full) {
+            worst=Saves;
+            const int checks[]={Tools,Files,System};
+            for (int p:checks)
+                if (findings[p].level>findings[worst].level) worst=p;
+            if (findings[worst].level!=Severity::Clear) target=worst;
+        } else if (target==System && findings[Files].level>findings[System].level) {
+            worst=Files;
+        }
+        page=target;
+        const auto &result=findings[worst];
+        failed=result.level==Severity::Error;
+        warning=result.level==Severity::Warning || result.level==Severity::Notice;
+        reason=result.reason?result.reason:full?"Scan complete":"Check complete";
+    }
     void set(int p,int i,const char *key,const char *value,Pixel color=ink) {
         Row &row=data[p][i];
         row.key=key;
@@ -96,7 +128,7 @@ struct Canvas {
                 v=='E'?rgb(11,12,14):v=='W'?ink:v=='S'?rgb(23,25,27):v=='B'?rgb(5,5,6):rgb(1,1,1);
         }
         text(32,6,118,"XuluDisk",ink);
-        text(139,6,106,"v0.4",muted,ui::Right);
+        text(139,6,106,"v0.5",muted,ui::Right);
     }
     void top(const Report &r) {
         base();
@@ -106,20 +138,32 @@ struct Canvas {
             text(12,30,170,r.confirm?"Confirm action":"Recovery",cyan);
             text(170,30,74,r.preview?"Preview":"N-Card",muted,ui::Right);
             box(8,51,240,132,card,6);
-            center(64,item.title,ink);
+            center(64,r.formatMenu && r.confirm?"Stock format menu":item.title,ink);
             box(23,88,210,1,rule);
+            if (r.confirm && (r.formatMenu || r.rescue)) {
+                center(98,r.formatMenu?"Opening the menu only.":"Stock takes control.",ink);
+                center(118,"Back up games and saves.",muted);
+                center(151,r.preview?"Preview only":"B  Stay in XuluDisk",cyan);
+                return;
+            }
             center(98,item.first,muted);
             center(116,item.second,muted);
             const char *hint=item.hint;
-            if (r.preview && r.selected==USB) hint="DSi has no Slot-2";
+            if (r.confirm && r.selected!=USB) hint=r.preview?"Preview only":"No firmware installation";
+            else if (r.preview && r.selected==USB) hint="DSi has no Slot-2";
             else if (r.preview && (r.selected==Launch || r.selected==Stock)) hint="Preview only   /   No launch";
+            else if (r.sramFault && (r.selected==Stock || r.selected==USB || r.selected==Launch)) hint="Check SRAM before reboot";
             else if (r.saveBlocked && (r.selected==Stock || r.selected==USB)) hint="Locked after save failure";
             center(151,hint,(r.confirm||r.saveBlocked)?amber:cyan);
             return;
         }
         const char *titles[]={"Boot trace","System","Boot files","Save checks","Built-in tools","Loader messages"};
         text(12,29,178,titles[r.page],cyan);
-        for (int i=0;i<pages;++i) box(179+i*11,35,8,4,i==r.page?cyan:rule,1);
+        for (int i=0;i<pages;++i) {
+            auto level=r.findings[i].level;
+            Pixel dot=level==Severity::Error?coral:level==Severity::Clear?rule:amber;
+            box(179+i*11,35,8,4,i==r.page?cyan:dot,1);
+        }
         box(8,49,240,136,card,6);
         auto &list=r.data[r.page];
         if (r.page==Trace && r.step==1 && !r.busy) {
@@ -168,14 +212,36 @@ struct Canvas {
             return;
         }
         if (r.confirm) {
-            box(10,32,236,124,card,6);
-            center(46,choices[r.selected].title,amber);
-            center(78,r.selected==USB?"PC will have write access.":"Leave recovery for this boot?",ink);
-            center(101,r.selected==USB?"Eject before disconnecting.":"Stock startup rules apply.",muted);
-            center(130,r.selected==USB?"A  Enter USB      B  Cancel":"A  Boot once      B  Cancel",cyan);
+            box(8,20,240,152,card,6);
+            if (r.formatMenu) {
+                center(30,"Open stock format menu?",amber);
+                center(55,r.rescue?"Save status unknown.":"Back up files first.",coral);
+                center(78,"Quick and Full erase files.",ink);
+                center(101,"Cancel is selected first.",muted);
+                center(137,r.preview?"Y  End preview    B  Back":"Y  Open menu    B  Back",cyan);
+            } else if (r.selected==USB && !r.rescue) {
+                center(35,"Enter USB mode",amber);
+                center(70,"PC will have write access.",ink);
+                center(93,"Eject before disconnecting.",muted);
+                center(137,"A  Enter USB      B  Cancel",cyan);
+            } else if (r.rescue) {
+                center(29,r.selected==USB?"USB via stock uDisk":"Stock rescue",amber);
+                center(52,"Save status unknown.",coral);
+                center(72,"Unsaved progress may be lost.",ink);
+                center(92,r.selected==USB?"PC access may write files.":"Stock may offer a format.",ink);
+                center(112,"Formatting erases files.",amber);
+                center(143,"X  Boot once      B  Cancel",cyan);
+            } else {
+                center(29,r.stockMenu?"Stock XMenu":"Stock uDisk 1.45",amber);
+                center(55,"Stock startup rules apply.",ink);
+                center(78,"Formatting erases files.",amber);
+                if (!r.stockMenu) center(99,"X  Format menu",cyan);
+                if (r.unchecked) center(119,"Y  Rescue without FAT check",muted);
+                center(147,r.preview?"B  Back":r.unchecked?"A  Check & boot    B  Back":"A  Boot once      B  Cancel",cyan);
+            }
             return;
         }
-        text(10,4,144,r.reason,r.failed?coral:cyan);
+        text(10,4,144,r.reason,r.failed?coral:r.warning?amber:cyan);
         text(155,4,92,r.verbose?"Y  Verbose on":"Y  Verbose off",r.verbose?lime:muted,ui::Right);
         box(6,25,244,142,card,5);
         int y=26+20*r.selected+r.slide;
@@ -183,7 +249,7 @@ struct Canvas {
         box(10,y+1,236,18,highlight,2);
         for (int i=0;i<ActionCount;++i) {
             int row=28+20*i;
-            bool locked=(i==Stock || i==USB) && r.saveBlocked;
+            bool locked=((i==Stock || i==USB) && (r.saveBlocked || r.sramFault)) || (i==Launch && r.sramFault);
             bool disabled=locked || (r.preview && (i==USB || i==Stock || i==Launch));
             text(18,row,153,choices[i].title,disabled?muted:ink);
             if (disabled) {

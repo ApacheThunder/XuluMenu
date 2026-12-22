@@ -154,7 +154,7 @@ Press Left or Right to change a value, START to save, or B to cancel.
 This edits the N-Card copy and leaves theme selection to XuluMenu.
 AutoXMenu applies on the next boot of the updated DS uDisk replacement.
 Existing installations need the new DS binary to honor the switch.
-The standalone DSi browser and nrioTool's explicit Boot XMenu action
+The standalone DSi browser and nrioTool's explicit Boot XMenu/XuluMenu action
 remain independent of this option.
 
 Place each optional theme in its own folder under `DSYSTEM/THEMES/`.

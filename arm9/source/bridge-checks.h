@@ -47,8 +47,13 @@ inline void sizeRow(Report &r,int page,int row,const char *label,const char *pat
     struct stat st;
     if (stat(path,&st)) {
         bool absent=errno==ENOENT;
-        r.set(page,row,label,absent?"Absent":"Stat failed",absent?muted:coral);
-    } else if (!S_ISREG(st.st_mode) || st.st_size<=0) r.set(page,row,label,"Invalid",coral);
+        if (!absent) r.flag(page,Severity::Error,page==Saves?"Save file read error":"Boot file read error");
+        else if (page==Saves) r.flag(page,Severity::Warning,"Check save files");
+        r.set(page,row,label,absent?"Absent":"Stat failed",absent?(page==Saves?amber:muted):coral);
+    } else if (!S_ISREG(st.st_mode) || st.st_size<=0) {
+        r.flag(page,Severity::Error,page==Saves?"Invalid save file":"Invalid boot file");
+        r.set(page,row,label,"Invalid",coral);
+    }
     else {
         char value[32];
         snprintf(value,sizeof(value),"%lu B",(unsigned long)st.st_size);
@@ -69,12 +74,32 @@ inline bool readCrc(FILE *f,unsigned offset,unsigned bytes,uint32_t &crc) {
     return true;
 }
 
+// Stock boot honors numbered overrides. Never present another program
+// as XMenu just because it has a non-Xulu header.
+inline const char *stockMenuCheck(const char *path) {
+    struct stat st;
+    for (unsigned i=2;i<5;++i) {
+        if (!stat(bootFiles[i],&st)) return "Autorun has priority";
+        if (errno!=ENOENT) return "Autorun read error";
+    }
+    if (stat(path,&st) || !S_ISREG(st.st_mode)) return "Menu read error";
+    if (st.st_size!=1310720) return "Unknown xmenu.dat";
+    FILE *f=fopen(path,"rb");
+    if (!f) return "Menu open failed";
+    uint32_t crc=0;
+    bool ok=readCrc(f,0,1310720,crc) && fgetc(f)==EOF && !ferror(f);
+    if (fclose(f) || !ok) return "Menu read error";
+    return crc==0xd766d235 ? nullptr : "Unknown xmenu.dat";
+}
+
 // Compare only the resources consumed by bank_try_patch. No NAND commands,
 // save writeback, cleanup of empty journals or configuration changes here.
 inline void resources(Report &r) {
     FILE *f=fopen("fat:/DSYSTEM/XMENU.BAK","rb");
     if (!f) {
-        r.set(Saves,1,"4 Mbit resources",errno==ENOENT?"No backup":"Open failed",amber);
+        bool absent=errno==ENOENT;
+        r.flag(Saves,absent?Severity::Warning:Severity::Error,"Check XMENU.BAK");
+        r.set(Saves,1,"4 Mbit resources",absent?"No backup":"Open failed",absent?amber:coral);
         return;
     }
     uint32_t sum;
@@ -82,6 +107,7 @@ inline void resources(Report &r) {
             readCrc(f,0x88e50,0x1f4,sum) && sum==0xa6926f0e &&
             readCrc(f,0x891d8,0x1960,sum) && sum==0x8c36de51;
     if (fclose(f)) ok=false;
+    if (!ok) r.flag(Saves,Severity::Error,"Check XMENU.BAK");
     r.set(Saves,1,"4 Mbit resources",ok?"3 CRCs OK":"Check failed",ok?lime:coral);
 }
 
@@ -94,6 +120,7 @@ inline bool journal(Report &r) {
                                 "fat:/DSYSTEM/LASTSAVE.SDB.xulu-old"};
     for (auto path:transactions) {
         if (!stat(path,&st) || errno!=ENOENT) {
+            r.flag(Saves,Severity::Error,"Check save journal");
             r.set(Saves,4,"LASTSAVE.SDB","Check journal",coral);
             return false;
         }
@@ -117,15 +144,23 @@ inline bool journal(Report &r) {
             r.set(Saves,5,"Save file",leaf?leaf+1:name);
         } else { status="Unrecognized"; color=coral; }
     } else if (errno!=ENOENT) { status="Open failed"; color=coral; }
+    if (color==coral) r.flag(Saves,Severity::Error,"Check save journal");
+    if (color==amber) r.flag(Saves,Severity::Notice,"Save pending");
     r.set(Saves,4,"LASTSAVE.SDB",status,color);
     return color==muted;
 }
 
 inline void scanFiles(Report &r) {
+    r.findings[Files]={};
+    r.findings[Saves]={};
+    journal(r);
     for(int i=0;i<5;++i) sizeRow(r,Files,i,bootFiles[i]+5,bootFiles[i]);
     auto menu=identifyMenu();
+    if (menu==FileMenu::ReadError || menu==FileMenu::Invalid)
+        r.flag(Files,Severity::Error,"Check xmenu.dat");
+    else if (menu==FileMenu::Missing) r.flag(Files,Severity::Warning,"Missing xmenu.dat");
     r.set(Files,5,"xmenu.dat",kind(menu),menu==FileMenu::Xulu?lime:
-          menu==FileMenu::ReadError || menu==FileMenu::Invalid?coral:amber);
+          menu==FileMenu::Stock?muted:menu==FileMenu::Missing?amber:coral);
     struct stat st;
     uint32_t sum;
     bool ok=false;
@@ -138,11 +173,12 @@ inline void scanFiles(Report &r) {
     }
     char value[32];
     snprintf(value,sizeof(value),"%08lX",(unsigned long)(ok?sum:0));
+    if (!ok && (menu==FileMenu::Stock || menu==FileMenu::Xulu))
+        r.flag(Files,Severity::Warning,"Menu CRC unavailable");
     r.set(Files,6,"Menu CRC32",ok?value:"Unavailable",ok?ink:amber);
     sizeRow(r,Saves,0,"XMENU.BAK","fat:/DSYSTEM/XMENU.BAK");
     resources(r);
     sizeRow(r,Saves,2,"SAVETYPE.SDB","fat:/DSYSTEM/SAVETYPE.SDB");
     sizeRow(r,Saves,3,"SYSTEM.SDB","fat:/DSYSTEM/SYSTEM.SDB");
-    journal(r);
 }
 }

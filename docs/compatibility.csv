@@ -16,3 +16,6 @@ IRAI,0,Pokémon White (Italy),DSi,2 GB N-Card,unknown,XuluCart.dsi from SD,DS,4 
 IRAI,0,Pokémon White (Italy),DSi,2 GB N-Card,unknown,XuluRead.dsi from SD,DSi,4 Mbit,XuluRead,pass,untested,Loaded existing progress in the read-only preview
 IRAI,0,Pokémon White (Italy),DSi,2 GB N-Card,unknown,XuluWrite.dsi from SD,DSi,4 Mbit,6df708a2,pass,pass,Progress retained on relaunch after the first and second saves
 IRAI,0,Pokémon White (Italy),DSi,2 GB N-Card,unknown,XuluSwitch.dsi from SD,DSi,4 Mbit,ed87221d,pass,pass,Repeated saves and Diamond round trip. Both bank captures matched the DSi save.
+IRAI,0,Pokémon White (Italy),DSi,2 GB N-Card,XuluDisk 0.4,xmenu.dat,DS,4 Mbit,updated file menu,pass,pass,Restored progress loaded and a new location persisted after a cold boot. Installed menu CRC not recorded.
+ATRP,0,Tetris DS,DSi,2 GB N-Card,XuluDisk 0.4,xmenu.dat,DS,standard EEPROM,C8806839,pass,pass,Owner reported the reboot and relaunch test passed. Route and build inferred from the test plan and QA003. LIB000 header CRC C964.
+AMCP,0,Mario Kart DS,DSi,2 GB N-Card,XuluDisk 0.4,xmenu.dat,DS,2 Mbit Flash,C8806839,pass,pass,Owner reported the reboot and relaunch test passed. Route and build inferred from the test plan and QA003. LIB000 header CRC 73A0.

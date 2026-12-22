@@ -16,9 +16,12 @@ See [cartridge NAND saves](nand-saves.md) for storage requirements and unsupport
 | Same cart | Legacy XuluMenu uDisk, root boot.nds override | Diamond launched but lost progress on reboot | Autoboot Compact moved the journal before menu startup in replay |
 | Same cart | DSi SD, nrioTool snapshot test | Diamond’s fresh 512 KiB export matched the lower NAND bank plus SRAM byte for byte | Restore to a live cart untested |
 | Same cart | DSi SD, Italian White revision 0 | DS and native DSi saves persisted. Both native save halves matched the export after switching to Diamond and back | Interrupted native save recovery tested in simulation only |
-| Stock uDisk 1.45 | Root xmenu.dat | Untested in this series | Fresh and existing saves |
+| DSi, 2 GB N-Card | XuluDisk → Boot stock uDisk 1.45 | Temporary stock boot opened XuluMenu through the root xmenu.dat | Save persistence on this route and physical USB operation |
 | Other N-Card capacities, DS and DS Lite | File menu | Untested in this series | Boot, save and recovery |
-| XuluDisk preview | Optional firmware | Software checks only | Physical recovery and USB |
+| DSi, 2 GB N-Card | XuluDisk 0.4, root xmenu.dat | Normal and verbose cold boot, L + R recovery and DS homebrew launch from the B shortcut passed. Italian White revision 0 loaded restored DS progress and retained a new save across power-off. | Slot-2 USB on DS or DS Lite and firmware rollback |
+| DSi, 2 GB N-Card | XuluDisk 0.4, root xmenu.dat per test plan | Tetris DS (ATRP) and Mario Kart DS (AMCP), both revision 0, booted and kept progress after reboot with standard EEPROM and 2 Mbit Flash respectively | Other revisions and capacities |
+| DSi, 2 GB N-Card | XuluDisk 0.4.1 | Owner confirmed installation and the new Boot XMenu/XuluMenu label in recovery | Physical USB, stock format entry and rollback remain unverified |
+| DSi, 2 GB N-Card | XuluDisk 0.5 | Owner confirmed the upgrade from 0.4.1, L + R recovery boot, Check save status and launching XuluMenu from recovery. SRAM reading unspecified. | Automatic startup and physical rollback |
 
 ## SDK5 banked saves
 

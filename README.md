@@ -6,6 +6,10 @@ or compatible clone. The cart menu (`xmenu.dat`) and standalone DSi launcher
 [4 Mbit save path](docs/banked-ecc.md) reads verified resources from
 the original stock menu in `DSYSTEM/XMENU.BAK`.
 
+The [save-type audit](docs/savetype-audit.md) documents 288 additional
+built-in fallbacks. They apply automatically when the cart has no matching
+save-type entry. Existing per-file overrides still apply.
+
 ## N-Card launch indicator
 
 The XMenu-style dots in the lower-right corner advance with loader progress.
@@ -83,8 +87,25 @@ Press **A** in the browser to launch homebrew. On compatible DS-mode
 N-Card files, XuluMenu also prepares a B7 map so programs can read data
 bundled in their own ROM. The standard loader still passes arguments and
 applies DLDI where appropriate. XuluMenu writes back a pending retail
-save before switching to a B7-mapped program, but does not create a save
-or journal entry for homebrew.
+save before switching to a B7-mapped program. Ordinary homebrew keeps its
+own file handling and receives no save journal by default.
+
+For a homebrew program that uses the serial 2 Mbit Flash interface, put
+a plain text file beside it on the N-Card. For example, the companion to
+`tool.nds` is `tool.nds.savtype`. Choose one value and confirm with a
+fresh **A** press at launch. **B** cancels. Back up saves first.
+
+* `3` loads and tracks `tool.SAV` using the normal save journal. An existing
+  save must be 256 KiB. Keep the filename distinct from your games.
+* `raw3` selects the same chip with no save restore or new journal. The
+  program has direct access to SRAM and can overwrite its contents.
+  The original nrioSaveTester 1.1 and MK5 2 Mbit V5 releases select this
+  mode by file size and CRC32, even with a companion file. Patched builds
+  may need the explicit setting. Loading a saved pattern before a battery
+  test can mask data loss.
+
+These profiles apply in the regular browser on DSi and on DS for local
+N-Card images of at least 0x8200 bytes. They do not add bank switching.
 
 If a compatible image cannot be mapped, the browser offers a standard
 launch without B7. Programs that depend on raw B7 reads need the mapped
@@ -103,7 +124,8 @@ nrioTool file installer leave hidden firmware alone.
   **X** scans the card and **L/R** shoulder buttons page through reports.
 - Use **Enter USB mode** for manual Slot-2 handoff. Hold **SELECT** at
   startup to skip automatic handoff. Both routes check the save journal.
-- **Boot stock uDisk** runs the original firmware once. The legacy
+- **Boot stock uDisk** opens guarded options for a one-session stock boot,
+  no-mount rescue and the stock format menu. Both formats erase files. The legacy
   **L + R + A + B + D-pad Up** shortcut remains for direct-boot carts.
 - Build **XuluDiskTest.dsi** for a read-only preview on DSi SD.
 - On a native retail boot failure after leaving the browser, solid red means
@@ -197,7 +219,11 @@ File rows identify NDS, DSi-E (DSi-enhanced) and DSI (DSi-only) titles from the
 header unit code. Save details are opt-in under START → Save details.
 This display setting has no effect on game save handling.
 
-The header shows battery status, the date and either 12- or 24-hour time. The footer shows the
+The header shows battery status, the date and either 12- or 24-hour time.
+A yellow bolt indicates that the console reports charging. A full battery
+may show no bolt once charging ends. A brief signal drop is filtered,
+and three consecutive invalid samples hide the indicator until the next
+valid reading. The footer shows the
 selected file's actual length on disk and space available on the N-Card.
 Sizes use bytes below 1 KiB and binary units above that. Directories are
 labeled separately. Free space refreshes on entering the browser, including
@@ -260,7 +286,7 @@ compare both icon sizes over 600 ticks. The animation format follows
 
 ## Build checks
 
-The current XuluDisk v0.4 build uses six 128 KiB uDisk allocations. Run
+The current XuluDisk v0.5 build uses six 128 KiB uDisk allocations. Run
 `python3 tests/updater-size.py /path/to/nrioTool` after building to check the
 header, round-trip through the generator, and replay the original updater
 loops in Unicorn with simulated writes. See [updater notes](XulumenuUpdator/Readme.txt).

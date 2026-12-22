@@ -7,10 +7,47 @@ import sys
 
 from unicorn import Uc, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0
-from unicorn.arm_const import UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_SP
+from unicorn.arm_const import UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_SP, UC_ARM_REG_R4, UC_ARM_REG_R5, UC_ARM_REG_PC
 
 BASE, STAGING, STOP = 0x02000000, 0x02300000, 0x022f0000
 ASSETS = ("udisk", "stage2", "nriousb")
+
+
+def check_staged_stock(original,staged,mode):
+    """Bound execution to the two routing branches, format gate and default cursor."""
+    changed={i-0x200 for i in range(0,len(original),4) if original[i:i+4]!=staged[i:i+4]}
+    allowed={0x1cfc,0x22ec,0x1610,*range(0x23cc,0x23e4,4)}
+    if mode==3: allowed.update((0x153c,0x1548,0x154c))
+    assert changed==allowed,changed
+    cpu=Uc(UC_ARCH_ARM,UC_MODE_ARM)
+    cpu.mem_map(BASE,0x100000)
+    cpu.mem_map(0x04000000,0x1000)
+    cpu.mem_write(BASE,bytes(staged[0x200:0x8ba00]))
+    def step(at,keys=0,n=1):
+        cpu.mem_write(0x04000130,struct.pack('<H',1023^keys))
+        cpu.emu_start(BASE+at,BASE+0x8b800,count=n)
+        return cpu.reg_read(UC_ARM_REG_PC)-BASE
+    for keys in range(1024):
+        assert step(0x22ec,keys)==(0x2500 if mode else 0x24f4)
+        assert step(0x1cfc,keys)==(0x1f18 if mode else 0x1f0c)
+    # Emulate the stock gate up to the display or return, never the formatter.
+    for at in (0x1550,0x16fc,0x161c):
+        cpu.hook_add(UC_HOOK_CODE,lambda c,*_:c.emu_stop(),begin=BASE+at,end=BASE+at)
+    for initialized in (0,1):
+        for keys in (0,4,8,12):
+            cpu.reg_write(UC_ARM_REG_R4,BASE+0x8b87c)
+            cpu.reg_write(UC_ARM_REG_R5,BASE+0x8b880)
+            cpu.mem_write(BASE+0x8b878,struct.pack('<I',initialized))
+            opens=mode==3 or not initialized or keys==12
+            assert step(0x1524,keys,48)==(0x1550 if opens else 0x16fc)
+            if not opens: continue
+            for held in (1,64,128,129,193):
+                cpu.reg_write(UC_ARM_REG_R5,2)
+                at=step(0x1608,held,48)
+                assert 0x23cc<=at<=0x23d8
+                assert step(at,0,32)==0x161c
+                assert cpu.reg_read(UC_ARM_REG_R5)==0  # Cancel
+    print('PASS RAM stock mode',mode,'two dispatchers, format gate, release and Cancel')
 
 
 def replay(image, symbols, selector, expected, corrupt=False, check=False):
@@ -26,7 +63,7 @@ def replay(image, symbols, selector, expected, corrupt=False, check=False):
     cpu.reg_write(UC_ARM_REG_LR, STOP)
     cpu.reg_write(UC_ARM_REG_R0, selector)
     if corrupt:
-        packed = symbols[f"recovery_{ASSETS[selector]}_bin"]
+        packed = symbols[f"recovery_{ASSETS[selector if selector<3 else 0]}_bin"]
         cpu.mem_write(packed + 4, b"\0\0")
     # Recovery must still stage every payload with no filesystem available.
     file_calls = {symbols[name] for name in ("fopen", "fread", "access", "fatInitDefault")
@@ -54,7 +91,11 @@ def replay(image, symbols, selector, expected, corrupt=False, check=False):
         elif pc == symbols["DC_FlushRange"]:
             assert not check and not corrupt and r0 == STAGING
             assert emu.reg_read(UC_ARM_REG_R1) == len(expected)
-            assert emu.mem_read(STAGING, len(expected)) == expected
+            staged=bytes(emu.mem_read(STAGING,len(expected)))
+            if selector in (0,3,4):
+                check_staged_stock(expected,staged,selector)
+            else:
+                assert staged==expected
             flushed = True
         elif pc == symbols["resetARM7"]:
             assert r0 == 0x06020000
@@ -101,4 +142,8 @@ if __name__ == "__main__":
         replay(image, symbols, i, original, corrupt=True)
         replay(image, symbols, i, original, check=True)
         replay(image, symbols, i, original, corrupt=True, check=True)
-        print(f"{asset}: all {len(original)} original bytes staged, bad stream rejected.")
+        if i==0:
+            for route in (3,4):
+                replay(image,symbols,route,original)
+                replay(image,symbols,route,original,corrupt=True)
+        print(f"{asset}: {len(original)} bytes checked, bad stream rejected.")

@@ -1,6 +1,6 @@
 """Replay DS homebrew staging through to the ARM7 entry. Mock FAT and external hardware."""
 from pathlib import Path
-import struct, subprocess, sys
+import struct, subprocess, sys, zlib
 from unicorn import Uc, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_CODE, UC_HOOK_MEM_READ
 from unicorn.arm_const import (UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2,UC_ARM_REG_R3,
     UC_ARM_REG_PC,UC_ARM_REG_LR,UC_ARM_REG_SP)
@@ -27,6 +27,8 @@ def replay(file):
     u.reg_write(UC_ARM_REG_R0,0x023ef000)
     u.reg_write(UC_ARM_REG_SP,0x023e0000)
     cursor=0
+    raw=(len(rom),zlib.crc32(rom)) in ((131072,0xbeb19b72),(308288,0xdefcf224))
+    setup=[]
     steps=[]
     reads=[]
     def hook(cpu,pc,size,name):
@@ -35,6 +37,20 @@ def replay(file):
         result=0
         if name=='swiWaitForVBlank':
             u.mem_write(0x023fc004,struct.pack('<7I',0x4d4b4237,0,0,0,0x8000,1,0))
+        elif name=='keysDown':result=1
+        elif name=='xulu_finish_pending_native_save':
+            setup.append('finish')
+            result=1
+        elif name=='retail_transfer':
+            assert a==0xc1 and c==0xaf000000
+            setup.append(b)
+            result=1
+        elif name=='stat':
+            assert bytes(u.mem_read(a,len(path)+8))==path[:-1]+b'.savtype\0'
+            result=0xffffffff
+        elif name=='__errno':
+            result=0x023ef900
+            put(result,2)
         elif name=='fopen':cursor=0;result=1
         elif name=='fseek':cursor=len(rom) if c==2 else b
         elif name=='ftell':result=cursor
@@ -50,7 +66,7 @@ def replay(file):
         cpu.reg_write(UC_ARM_REG_R0,result)
         cpu.reg_write(UC_ARM_REG_PC,cpu.reg_read(UC_ARM_REG_LR))
     handles=[u.hook_add(UC_HOOK_CODE,hook,k,begin=s[k],end=s[k]) for k in
-        ('fopen','fread','fclose','ftell','fseek','swiWaitForVBlank','DC_FlushRange','DC_InvalidateRange','snprintf','getcwd','puts')]
+        ('keysHeld','keysDown','scanKeys','retail_transfer','xulu_finish_pending_native_save','stat','__errno','fopen','fread','fclose','ftell','fseek','swiWaitForVBlank','DC_FlushRange','DC_InvalidateRange','snprintf','getcwd','puts')]
     stop=0x023ef800
     u.reg_write(UC_ARM_REG_LR,stop|1)
     if rom[0x12]==3:
@@ -60,6 +76,13 @@ def replay(file):
         print(file.name,'DSi-only header stopped before staging')
         return
     u.emu_start(s['xulu_launch_twl_homebrew']|1,s['runNativeTwlRetail'],count=30000000)
+    if raw:
+        assert setup==['finish',0x0b740000,0x0c330000], (steps,setup)
+        assert b'Raw SRAM test' in steps[2]
+        del steps[1:4]
+        assert sum(n for _,n in reads[3:])==len(rom)
+        del reads[3:]
+    else: assert not setup
     assert steps==[b'\x1b[2JLoading homebrew...',b'\x1b[2JStarting homebrew...'],steps
     assert u.reg_read(UC_ARM_REG_PC)==s['runNativeTwlRetail'],hex(u.reg_read(UC_ARM_REG_PC))
     args=[u.reg_read(i) for i in (UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2,UC_ARM_REG_R3)]

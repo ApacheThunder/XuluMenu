@@ -15,7 +15,8 @@ BASE, STOP, DATA = 0x02000000, 0x023f0000, 0x023e0000
 
 
 def replay(image, sym, expected, *, path="fat:/tool.nds", dsi=False,
-           size=0x18800, save_ok=True, slot=0x300000, response=0):
+           size=0x18800, save_ok=True, slot=0x300000, response=0,
+           marker=None, save_size=262144, transfer_ok=True):
     offset, _, dest, count = struct.unpack_from("<4I", image, 0x20)
     assert dest == BASE
     u = Uc(UC_ARCH_ARM, UC_MODE_ARM)
@@ -32,7 +33,8 @@ def replay(image, sym, expected, *, path="fat:/tool.nds", dsi=False,
     u.reg_write(UC_ARM_REG_R1, 2)
     u.reg_write(UC_ARM_REG_R2, DATA + 0x100)
     events = []
-    hooks = {sym[s]: s for s in ("stat", "xulu_stage_native_save", "prepare_b7_map",
+    hooks = {sym[s]: s for s in ("stat", "__errno", "fopen", "fread", "fclose", "xulu_spinner_step",
+        "xulu_prepare_retail_save", "retail_transfer", "xulu_stage_native_save", "prepare_b7_map",
         "runNdsFileB7", "runNdsFile", "swiWaitForVBlank", "scanKeys", "keysHeld",
         "keysDown", "puts", "launch_prompt")}
 
@@ -43,7 +45,37 @@ def replay(image, sym, expected, *, path="fat:/tool.nds", dsi=False,
         r0, r1, r2, r3 = (e.reg_read(r) for r in
                            (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3))
         result = 0
-        if name == "stat":
+        if name == "__errno":
+            result = DATA + 0x400
+            e.mem_write(result, struct.pack("<I", 2))
+        elif name == "stat" and r0 != DATA:
+            name_bytes = bytes(e.mem_read(r0,len(path)+9)).split(b'\0')[0]
+            if name_bytes == path.encode()+b".savtype":
+                length = None if marker is None else len(marker)
+            else:
+                assert name_bytes == b"/tool.SAV"
+                length = save_size
+            if length is None:
+                result = 0xffffffff
+            else:
+                e.mem_write(r1+8, struct.pack("<I", 0x8000))
+                e.mem_write(r1+24, struct.pack("<Q", length))
+        elif name == "fopen":
+            assert bytes(e.mem_read(r0,len(path)+9)) == path.encode()+b".savtype\0"
+            result = DATA + 0x500
+        elif name == "fread":
+            assert r1 == 1 and r2 >= len(marker)
+            e.mem_write(r0,marker)
+            result = len(marker)
+        elif name == "xulu_prepare_retail_save":
+            assert (r0,r1,r2) == (DATA,3,0)
+            events.append("managed")
+            result = 1
+        elif name == "retail_transfer":
+            assert r0 == 0xc1 and r2 == 0xaf000000
+            events.append(r1)
+            result = transfer_ok
+        elif name == "stat":
             assert r0 == DATA
             e.mem_write(r1, bytes(96))
             # devkitARM's newlib layout for stat: ino +4, mode +8, size +24.
@@ -90,4 +122,16 @@ if __name__ == "__main__":
     replay(image, sym, ["writeback", "back"], save_ok=False)
     replay(image, sym, ["writeback", "map", "standard"], slot=0, response=1)
     replay(image, sym, ["writeback", "map"], slot=0, response=2)
+    start = ["writeback", "map"]
+    flash = [0x0b740000, 0x0c330000]
+    replay(image, sym, start+["writeback"]+flash+["B7"], marker=b"raw3", response=1)
+    for size in (None, 262144):
+        replay(image, sym, start+["managed"]+flash+["B7"], marker=b"3\r\n",
+               response=1, save_size=size)
+    for value,answer in ((b"4",1), (b"3\0",1), (b"3",2), (b"raw3",3)):
+        replay(image, sym, start+["back"], marker=value, response=answer)
+    replay(image, sym, start+["back"], marker=b"3", response=1, save_size=512)
+    replay(image, sym, start+["writeback", flash[0], "back"], marker=b"raw3",
+           response=1, transfer_ok=False)
+    print("Opt-in managed, raw, cancel, bad sidecar, size and transfer guards passed.")
     print("Automatic homebrew B7, writeback-only, and standard fallback routes passed.")

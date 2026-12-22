@@ -229,7 +229,21 @@ int main(){
     Path choice;
     assert(!browserLibrary(choice));
     assert(view->battery==11 && !charging());
-    puts("PASS unplug, replug and unplug in browser, settings and library");
+    auto sample=[](unsigned value) {
+        mockBattery=value;
+        for (int i=0;i<10;++i) browserFrame();
+    };
+    sample(0x8f);
+    assert(charging() && upperMock[7*256+82]==browser::rgb(31,27,5));
+    sample(0x0f); sample(0xff); sample(0x0f);
+    assert(charging());
+    sample(0x8f); sample(0x0f); sample(0x0f); sample(0x0f);
+    assert(!charging() && view->battery==15);
+    sample(0x8f); sample(0xff); sample(0xff); sample(0xff);
+    assert(!view->battery);
+    sample(0x0b);
+    assert(view->battery==11);
+    puts("PASS unplug, replug, noisy full charge and invalid battery readings");
     events={KEY_RIGHT,KEY_B};
     browserSettings();
     assert(level==4 && prefs.value[Volume]==4);

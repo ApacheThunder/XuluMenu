@@ -17,6 +17,13 @@ int main(int argc,char **argv) {
     assert(argc==3);
     Report r{};
     r.reason="Scan complete";
+    auto check=[&](int page,const char *why,Severity level,bool full=true) {
+        r.summarize(full);
+        assert(r.page==page && !strcmp(r.reason,why));
+        assert(r.failed==(level==Severity::Error));
+        assert(r.warning==(level==Severity::Notice || level==Severity::Warning));
+        assert(ui::measure(r.reason)<=144);
+    };
     assert(!mkdir("fat:",0777) && !mkdir("fat:/DSYSTEM",0777));
     scanFiles(r);
     assert(!strcmp(r.data[Files][5].value,"Missing"));
@@ -24,6 +31,24 @@ int main(int argc,char **argv) {
     put("fat:/xmenu.dat",image);
     put("fat:/DSYSTEM/XMENU.BAK",stockFile);
     assert(identifyMenu()==FileMenu::Xulu);
+    put("fat:/DSYSTEM/SYSTEM.SDB","data");
+    put("fat:/DSYSTEM/SAVETYPE.SDB","data");
+    scanFiles(r);
+    check(Files,"Scan complete",Severity::Clear);
+    assert(!unlink("fat:/xmenu.dat"));
+    scanFiles(r);
+    check(Files,"Missing xmenu.dat",Severity::Warning);
+    put("fat:/xmenu.dat",stockFile);
+    assert(!stockMenuCheck("fat:/xmenu.dat"));
+    put("fat:/autorun2.nds","test");
+    assert(stockMenuCheck("fat:/xmenu.dat"));
+    assert(!unlink("fat:/autorun2.nds"));
+    put("fat:/xmenu.dat",stockFile.substr(0,stockFile.size()-1)+char(stockFile.back()^1));
+    assert(stockMenuCheck("fat:/xmenu.dat"));
+    put("fat:/xmenu.dat",stockFile);
+    scanFiles(r);
+    check(Files,"Scan complete",Severity::Clear);
+    put("fat:/xmenu.dat",image);
     put("fat:/boot.nds","");
     assert(!mkdir("fat:/udisk.nds",0777));
     put("fat:/autorun3.nds","test");
@@ -31,6 +56,8 @@ int main(int argc,char **argv) {
     assert(r.data[Files][0].color==coral && r.data[Files][1].color==coral);
     assert(!strcmp(r.data[Files][2].value,"Absent"));
     assert(!strcmp(r.data[Files][4].value,"4 B"));
+    check(Files,"Invalid boot file",Severity::Error);
+    assert(!unlink("fat:/boot.nds") && !rmdir("fat:/udisk.nds"));
     assert(!unlink("fat:/autorun3.nds"));
     scanFiles(r);
     assert(!strcmp(r.data[Files][4].value,"Absent"));
@@ -41,11 +68,14 @@ int main(int argc,char **argv) {
         std::string path=std::string(journalPath)+suffix;
         put(path.c_str(),"transaction");
         assert(!journal(r) && read(path.c_str())=="transaction");
+        scanFiles(r);
+        check(Saves,"Check save journal",Severity::Error);
         assert(!unlink(path.c_str()));
     }
     std::string clear(512,0);
     put(journalPath,clear); assert(journal(r));
     scanFiles(r);
+    check(Files,"Scan complete",Severity::Clear);
     assert(read(journalPath)==clear && !strcmp(r.data[Saves][4].value,"Clear"));
     assert(!strcmp(r.data[Saves][1].value,"3 CRCs OK"));
     char sum[16];
@@ -57,6 +87,7 @@ int main(int argc,char **argv) {
         assert(n>0);
         std::string saved((char*)record,n);
         put(journalPath,saved); assert(!journal(r)); scanFiles(r);
+        check(Saves,"Save pending",Severity::Notice);
         assert(!strcmp(r.data[Saves][4].value,banked?"Banked pending":"Pending"));
         assert(!strcmp(r.data[Saves][5].value,"World.SAV") && read(journalPath)==saved);
     }
@@ -70,6 +101,34 @@ int main(int argc,char **argv) {
     assert(read(journalPath)=="bad" && read("fat:/DSYSTEM/XMENU.BAK")==stockFile);
     assert(r.data[Files][5].color==coral);
     assert(!strcmp(r.data[Files][5].value,"Invalid"));
+    check(Saves,"Check save journal",Severity::Error);
+    put(journalPath,clear);
+    scanFiles(r);
+    check(Saves,"Check XMENU.BAK",Severity::Error);
+    stockFile[0x891d8]^=1;
+    put("fat:/DSYSTEM/XMENU.BAK",stockFile);
+    scanFiles(r);
+    check(Files,"Check xmenu.dat",Severity::Error);
+    r.selected=SaveStatus;
+    check(Saves,"Check complete",Severity::Clear,false);
+    r.selected=Storage;
+    check(System,"Check xmenu.dat",Severity::Error,false);
+    put("fat:/xmenu.dat",image);
+    scanFiles(r);
+    r.flag(System,Severity::Warning,"Space unavailable");
+    check(System,"Space unavailable",Severity::Warning);
+    r.flag(Tools,Severity::Error,"Check built-in tools");
+    check(Tools,"Check built-in tools",Severity::Error);
+    check(System,"Space unavailable",Severity::Warning,false);
+    r.details=true;
+    r.page=System;
+    screen.top(r);
+    assert(screen.pixels[36*256+181+Tools*11]==coral);
+    assert(screen.pixels[36*256+181+System*11]==cyan);
+    r.findings[Tools]={};
+    screen.top(r);
+    assert(screen.pixels[36*256+181+Tools*11]==rule);
+    puts("PASS scan priorities, pending saves, optional files, quick pages, markers and rescan");
     for(int i=0;i<30;++i) { r.start("Boot step"); r.finish("Done"); }
     for(int i=0;i<pages;++i) {
         r.details=true; r.page=i;
@@ -86,6 +145,7 @@ int main(int argc,char **argv) {
             assert(screen.pixels[(36+20*i)*256+9]==cyan);
             assert(ui::measure(choices[i].title)<=153);
             assert(ui::measure(choices[i].first)<=224 && ui::measure(choices[i].second)<=224);
+            assert(ui::measure(choices[i].hint)<=224);
         }
     }
     r.busy=true;

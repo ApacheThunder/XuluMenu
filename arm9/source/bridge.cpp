@@ -9,6 +9,9 @@
 #include "twl-launch.h"
 #include "bridge-checks.h"
 #include "bridge-files.h"
+extern "C" {
+#include "bridge-sram.h"
+}
 
 void InitGUI(bool);
 namespace bridge {
@@ -69,6 +72,7 @@ extern "C" __attribute__((noinline)) void bridgeDisplay() {
 static void start(const char *label,bool force=false) {
     report.start(label);
     report.reason=label;
+    report.warning=false;
     report.page=Trace;
     report.failed=false;
     report.busy=true;
@@ -123,8 +127,17 @@ static bool mount(bool show,bool settings=true) {
 }
 
 static void diagnostic(bool full) {
+    // Keep the previous tool results on a quick check. Never show a prior
+    // filesystem scan as current if a subsequent mount fails.
+    report.findings[System]={};
+    for (int i=4;i<rows;++i) report.data[System][i]={};
+    for (int p=Files;p<=Saves;++p) {
+        report.findings[p]={};
+        for (auto &row:report.data[p]) row={};
+    }
     bool good=true;
     if (full) {
+        report.findings[Tools]={};
         const char *tools[]={"Stock uDisk","Stage 2","USB loader"};
         for (int i=0;i<3;++i) {
             report.scanStage=i+1;
@@ -138,25 +151,31 @@ static void diagnostic(bool full) {
             report.set(Tools,i,tools[i],result,size>0?lime:coral);
             report.finish(size>0?"Unpacked":result,size>0?lime:coral);
         }
+        if (!good) report.flag(Tools,Severity::Error,"Check built-in tools");
         report.set(Tools,3,"Stream checks",good?"3 passed":"Incomplete",good?lime:coral);
         report.scanStage=4;
     }
     if (!mount(true)) {
         report.reason=mounted?"N-Card setup failed":"FAT mount failed";
+        report.page=System;
+        report.flag(System,Severity::Error,report.reason);
         report.failed=true;
         return;
     }
     if (full) report.scanStage=5;
     start("Storage space",true);
     struct statvfs fs={};
-    if (statvfs("fat:/",&fs)==0 && fs.f_bsize && fs.f_bavail<=fs.f_blocks) {
+    bool known=statvfs("fat:/",&fs)==0;
+    uint64_t unit=fs.f_frsize?fs.f_frsize:fs.f_bsize;
+    if (known && unit && fs.f_blocks && fs.f_bavail<=fs.f_blocks) {
         char size[28];
-        snprintf(size,sizeof(size),"%lu MiB",(unsigned long)((uint64_t)fs.f_bsize*fs.f_blocks>>20));
+        snprintf(size,sizeof(size),"%lu MiB",(unsigned long)(unit*fs.f_blocks>>20));
         report.set(System,5,"Capacity",size);
-        snprintf(size,sizeof(size),"%lu MiB",(unsigned long)((uint64_t)fs.f_bsize*fs.f_bavail>>20));
+        snprintf(size,sizeof(size),"%lu MiB",(unsigned long)(unit*fs.f_bavail>>20));
         report.set(System,6,"Free",size);
         report.finish(size);
     } else {
+        report.flag(System,Severity::Warning,"Space unavailable");
         report.set(System,5,"Capacity","Unavailable",amber);
         report.set(System,6,"Free","Unavailable",amber);
         report.finish("Unavailable",amber);
@@ -165,9 +184,25 @@ static void diagnostic(bool full) {
     start("Files and saves",true);
     scanFiles(report);
     report.finish("Scanned",cyan);
-    report.page=!good?Tools:full?Files:report.selected==SaveStatus?Saves:System;
-    report.reason=good?"Scan complete":"Check built-in tools";
-    report.failed=!good;
+    if (full || report.selected==SaveStatus) {
+        start("Read SRAM twice",true);
+        uint32_t crc=0;
+        const auto status=bridge_sram_sample(&crc);
+        const char *result=status==SAMPLE_MATCH?"Match":status==SAMPLE_UNIFORM?"Uniform":
+                           status==SAMPLE_CHANGED?"Unstable":"Read error";
+        const Pixel color=status==SAMPLE_MATCH?lime:status==SAMPLE_UNIFORM?amber:coral;
+        if (!report.data[Saves][5].key) report.set(Saves,5,"Save file","--",muted);
+        char digest[12];
+        snprintf(digest,sizeof digest,"%08lX",(unsigned long)crc);
+        report.set(Saves,6,"SRAM x2 CRC32",status==SAMPLE_MATCH?digest:result,color);
+        report.finish(result,color);
+        if (status==SAMPLE_ERROR || status==SAMPLE_CHANGED) {
+            report.sramFault=true;
+        }
+    }
+    if (report.sramFault) report.flag(Saves,Severity::Error,"Check SRAM");
+    if (report.saveBlocked) report.flag(Saves,Severity::Error,"Save writeback failed");
+    report.summarize(full);
 }
 
 #ifndef XULU_DISK_PREVIEW
@@ -180,8 +215,85 @@ static void handoff(const char *target,int payload) {
     report.failed=true;
     report.reason=target?"File launch failed":"Built-in loader failed";
 }
+// A save warning is distinct from a failed FAT mount. Never offer
+// the unchecked route after we have seen an unsafe journal.
+static bool allowStock() {
+    if (report.saveBlocked || !mounted || !ready) return false;
+    if (report.sramFault) {
+        report.failed=true;
+        report.reason="Check SRAM";
+        return false;
+    }
+    if (journal(report)) return true;
+    report.reason="Check pending save";
+    report.failed=true;
+    report.set(Saves,0,"Stock boot","Locked",coral);
+    report.set(Saves,1,"Pending save","Use XuluMenu",amber);
+    report.set(Saves,2,"Read errors","Use nrioTool",amber);
+    report.set(Saves,3,"Firmware","Unchanged");
+    report.page=Saves;
+    report.details=true;
+    return false;
+}
+
+static void requestStock(bool fromMenu) {
+    if (report.saveBlocked || report.sramFault || (mounted && !ready)) {
+        report.failed=true;
+        report.reason=report.saveBlocked?"Save writeback locked":report.sramFault?"Check SRAM":"N-Card setup failed";
+        return;
+    }
+    if (mounted && !allowStock()) return;
+    report.details=false;
+    report.stockMenu=fromMenu;
+    report.formatMenu=false;
+    report.unchecked=!mounted;
+    report.rescue=false;
+    report.confirm=true;
+}
+
+static void confirmStock(unsigned key) {
+    if (report.saveBlocked) { report.confirm=false; return; }
+    if (report.formatMenu) {
+        if (key!=KEY_Y) return;
+        report.confirm=false;
+        if (mounted ? allowStock() : report.rescue) handoff(nullptr,3);
+        return;
+    }
+    if (report.rescue) {
+        if (key!=KEY_X || mounted) return;
+        report.confirm=false;
+        handoff(nullptr,0);
+        return;
+    }
+    if (key==KEY_Y && report.unchecked && !mounted) {
+        report.rescue=true;
+        return;
+    }
+    const bool format=key==KEY_X && !report.stockMenu;
+    if (!format && key!=KEY_A) return;
+    report.confirm=false;
+    if (!mounted && !mount(true,false)) {
+        report.reason=mounted?"N-Card setup failed":"FAT mount failed";
+        report.failed=true;
+        if (!mounted) {
+            report.busy=false;
+            report.details=false;
+            report.confirm=report.rescue=true;
+            report.formatMenu=format;
+        }
+        return;
+    }
+    if (!allowStock()) return;
+    if (format) {
+        report.unchecked=false;
+        report.confirm=report.formatMenu=true;
+        return;
+    }
+    handoff(nullptr,report.stockMenu?4:0);
+}
+
 static void fileBoot() {
-    if (!mount(true)) {
+    if (!mount(true,false)) {
         report.reason=mounted?"N-Card setup failed":"FAT mount failed";
         report.failed=true;
         return;
@@ -190,8 +302,13 @@ static void fileBoot() {
     FileMenu menu=identifyMenu("/xmenu.dat");
     report.finish(kind(menu),menu==FileMenu::Xulu?lime:amber);
     if (menu==FileMenu::Xulu) handoff("/xmenu.dat",0);
-    else {
-        report.reason=menu==FileMenu::ReadError?"Cannot read xmenu.dat":"Need XuluMenu as xmenu.dat";
+    else if (menu==FileMenu::Stock) {
+        const char *error=stockMenuCheck("/xmenu.dat");
+        if (!error) requestStock(true);
+        else { report.reason=error; report.failed=true; }
+    } else {
+        report.reason=menu==FileMenu::ReadError?"Menu read error":
+                      menu==FileMenu::Missing?"Missing xmenu.dat":"Invalid xmenu.dat";
         report.failed=true;
     }
 }
@@ -216,17 +333,28 @@ static bool finishSave() {
 
 // USB gives the host write access. Never consume or discard a pending
 // save just to expose the disk, including during automatic USB startup.
-static void usbBoot() {
+static void usbBoot(bool manual=false) {
     if (!probed) probe();
     if (!usb.board_type) {
         report.failed=true;
         report.reason="No USB adapter";
         return;
     }
+    if (report.sramFault) {
+        report.failed=true;
+        report.reason="Check SRAM";
+        return;
+    }
     if (report.saveBlocked || !mount(true,false) || !journal(report)) {
         report.failed=true;
         report.page=Saves;
         report.reason=mounted && ready?"Check pending save":"USB needs readable FAT";
+        // Never grant direct PC writes without a readable, idle journal.
+        // The explicit adapter route can offer the stock rescue handoff.
+        if (manual && !mounted && !report.saveBlocked) {
+            report.details=false;
+            report.confirm=report.rescue=true;
+        }
         return;
     }
     handoff(nullptr,2);
@@ -276,7 +404,7 @@ extern "C" __attribute__((noinline)) void bridgeFiles() {
             });
         } else if (!files.confirm && (k&(KEY_UP|KEY_DOWN|KEY_L|KEY_R))) {
             files.move(k&KEY_UP?-1:k&KEY_DOWN?1:k&KEY_L?-Lite::pageSize:Lite::pageSize);
-        } else if ((k&KEY_A) && files.open(report.saveBlocked)) {
+        } else if ((k&KEY_A) && files.open(report.saveBlocked || report.sramFault)) {
 #ifdef XULU_DISK_PREVIEW
             files.confirm=false;
             files.notice="Preview only";
@@ -308,14 +436,19 @@ extern "C" __attribute__((noinline)) void bridgeFiles() {
         fifoSendValue32(FIFO_USER_02,0);
         if (report.confirm) {
             if (k&KEY_B) { report.confirm=false; continue; }
-            if (k!=KEY_A || (keysHeld()&(KEY_START|KEY_SELECT))) continue;
-            report.confirm=false;
+            if (keysHeld()&(KEY_START|KEY_SELECT)) continue;
 #ifndef XULU_DISK_PREVIEW
-            if (report.selected==USB) {
+            if (report.selected==USB && !report.rescue) {
+                if (k!=KEY_A) continue;
+                report.confirm=false;
                 probed=false;
-                usbBoot();
-            } else if (!report.saveBlocked) {
-                handoff(nullptr,0);
+                usbBoot(true);
+            } else confirmStock(k);
+#else
+            if (k==KEY_X && !report.formatMenu) report.formatMenu=true;
+            else if (k==KEY_Y && report.formatMenu) {
+                report.confirm=false;
+                report.reason="Preview only";
             }
 #endif
             continue;
@@ -323,6 +456,7 @@ extern "C" __attribute__((noinline)) void bridgeFiles() {
         if (k&KEY_B) {
             report.details=false;
             report.reason=report.preview?"Read-only preview":"Recovery";
+            report.warning=false;
             report.failed=false;
         } else if (k&(KEY_L|KEY_R)) {
             report.details=true;
@@ -352,15 +486,18 @@ extern "C" __attribute__((noinline)) void bridgeFiles() {
             if (report.saveBlocked) { report.failed=true; report.reason="Save writeback failed"; }
             else if (!report.failed) report.reason=report.preview?"Read-only preview":"Recovery";
 #ifdef XULU_DISK_PREVIEW
+        } else if (report.selected==Stock) {
+            report.details=report.formatMenu=false;
+            report.confirm=true;
         } else {
             report.failed=false;
             report.reason=report.selected==USB?"DSi has no Slot-2":"Launch disabled";
 #else
-        } else if (report.selected==Launch) {
+        } else if (report.selected==Launch && !report.sramFault) {
             fileBoot();
-        } else if (report.saveBlocked) {
+        } else if (report.saveBlocked || report.sramFault) {
             report.failed=true;
-            report.reason="Save writeback locked";
+            report.reason=report.sramFault?"Check SRAM":"Save writeback locked";
         } else {
             if (report.selected==USB) {
                 probe();
@@ -369,8 +506,10 @@ extern "C" __attribute__((noinline)) void bridgeFiles() {
                     report.reason="No USB adapter";
                     continue;
                 }
-            }
-            report.confirm=true;
+                report.rescue=report.formatMenu=false;
+                report.details=false;
+                report.confirm=true;
+            } else requestStock(false);
 #endif
         }
     }

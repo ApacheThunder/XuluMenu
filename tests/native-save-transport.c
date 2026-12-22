@@ -1,4 +1,5 @@
 #include "native/save-transport.h"
+#include "bridge-sram.h"
 #include "native/save-files.h"
 #include "native/save-record.h"
 #include <sys/stat.h>
@@ -11,7 +12,7 @@
 static uint8_t save[XULU_STOCK_SRAM_BYTES], sram[XULU_STOCK_SRAM_BYTES];
 static uint8_t readback[XULU_STOCK_SRAM_BYTES];
 
-struct mock { bool window, fail_read, blank_fifo, miss_first_byte, drop_first_byte, clear_on_close, wrote; unsigned starts, ends, reads, writes, eeprom, base; };
+struct mock { bool window, change_read, fail_read, blank_fifo, miss_first_byte, drop_first_byte, clear_on_close, wrote; unsigned starts, ends, reads, writes, eeprom, base; };
 
 static bool transfer(void *p, enum xulu_sram_operation operation, const uint8_t frame[8],
                      uint32_t timing, uint32_t *words, unsigned count)
@@ -66,6 +67,7 @@ static bool transfer(void *p, enum xulu_sram_operation operation, const uint8_t 
         assert(address >= 0x08000000 && address < 0x08080000 && !(address & 511));
         unsigned base = (address - 0x08000000) / 2;
         ++mock->reads;
+        if (mock->change_read && mock->reads==1025) sram[0]^=1;
         for (unsigned j = 0; j < 128; ++j)
             words[j] = mock->blank_fifo ? UINT32_MAX :
                 (uint32_t)sram[base + j * 2 + 1] << 16 | sram[base + j * 2] | 0xff00ff00;
@@ -242,6 +244,19 @@ static void file_roundtrip(struct mock *mock, const struct xulu_sram_bus *bus)
 int main(int argc, char **argv)
 {
     for (unsigned i = 0; i < sizeof(save); ++i) save[i] = i ^ (i >> 8) ^ (i >> 16);
+    static uint8_t samples[2*XULU_STOCK_SRAM_BYTES];
+    struct mock check={0};
+    const struct xulu_sram_bus readOnly={&check,transfer,NULL};
+    assert(bridge_compare_sram(&readOnly,samples)==SAMPLE_UNIFORM);
+    sram[1]=1;
+    assert(bridge_compare_sram(&readOnly,samples)==SAMPLE_MATCH);
+    check.reads=0;
+    check.change_read=true;
+    assert(bridge_compare_sram(&readOnly,samples)==SAMPLE_CHANGED);
+    check.fail_read=true;
+    assert(bridge_compare_sram(&readOnly,samples)==SAMPLE_ERROR);
+    assert(!check.writes && !check.window && check.starts==check.ends);
+    puts("PASS read-only SRAM comparison, uniform, unstable and failed reads");
     struct mock mock = {0};
     const struct xulu_sram_bus bus = {&mock, transfer, paired_transfer};
     assert(xulu_sram_write(&bus, save));

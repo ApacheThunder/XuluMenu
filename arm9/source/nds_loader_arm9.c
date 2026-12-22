@@ -31,6 +31,7 @@
 #include "load_bin.h"
 #ifdef XULU_BRIDGE
 #include "udiskloader_bin.h"
+#include "bridge-stock.h"
 #include "bridge_loader_bin.h"
 #include <zlib.h>
 #include "recovery_nriousb_bin.h"
@@ -296,6 +297,8 @@ int runSRLbinary(int srlType)
 {
 	int unpacked = unpackSRL(srlType, (uint8_t *)TMP_DATA);
 	if (unpacked < 0) return -1;
+	if (srlType!=1 && srlType!=2 && !bridge_stock_prepare((uint8_t *)TMP_DATA,unpacked,srlType))
+		return -1;
 	DC_FlushRange((const void *)TMP_DATA, unpacked);
 
 	// Start Bootloader

@@ -12,7 +12,7 @@ from unicorn.arm_const import (UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_A
 MAILBOX, STOP, STAGING = 0x023fc000, 0x023ff000, 0x02600000
 
 
-def replay(image, sym, rom, save_ok, enhanced=False, file_bytes=None, native=False):
+def replay(image, sym, rom, save_ok, enhanced=False, file_bytes=None, native=False, selector=2):
     offset, _, base, size = struct.unpack_from("<4I", image, 0x20)
     cpu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
     cpu.mem_map(base, 0x1000000)
@@ -62,17 +62,19 @@ def replay(image, sym, rom, save_ok, enhanced=False, file_bytes=None, native=Fal
         elif address == sym["launch_prompt"]:
             events.append("prompt")
         elif address == sym["xulu_prepare_retail_save"]:
-            assert native and r2 == 0
+            assert native and r1 == selector and r2 == 0
             events.append("save")
             result = 2  # simulate user cancellation before mapping
         elif address == sym["xulu_launch_selector"]:
-            result = 2
+            assert bytes(emu.mem_read(r1, 4)) == rom[12:16]
+            result = selector
         elif address == sym["prepare_twl_save"]:
+            assert r1 == selector
             assert r2 == 0, "DS save destination required"
             events.append("save")
             result = save_ok
         elif address == sym["xulu_select_twl_rom_map"]:
-            assert r3 == 0, "DS map required"
+            assert r2 == selector and r3 == 0, "DS map must preserve selector"
             events.append("map")
             result = False
         elif address == sym["puts"]:
@@ -115,7 +117,9 @@ if __name__ == "__main__":
     rows = subprocess.check_output(["arm-none-eabi-nm", elf], text=True).splitlines()
     symbols = {fields[2]: int(fields[0], 16) for row in rows if len(fields := row.split()) == 3}
     image, rom = build.read_bytes(), game.read_bytes()
-    replay(image, symbols, rom, save_ok=True)
+    for selector in (1, 2, 3, 4):
+        replay(image, symbols, rom, save_ok=True, selector=selector)
+    print("PASS DS save selector propagation to staging and mapping")
     for size in (0x0fffffff,0x10000000,0x10000001,0x20000000):
         replay(image,symbols,rom,True,file_bytes=size)
     print("PASS DS map limit and early stop before save preparation")

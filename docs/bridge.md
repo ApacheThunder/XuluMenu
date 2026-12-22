@@ -1,4 +1,4 @@
-# XuluDisk v0.4
+# XuluDisk v0.5
 
 This experimental build has its own recovery interface. It is separate
 from the file-based launcher. A working cart needs no firmware update
@@ -8,7 +8,7 @@ The B shortcut belongs to XuluDisk. Updating only the root `xmenu.dat`
 file leaves the installed firmware and its boot shortcuts unchanged.
 
 **Experimental rollback.** The nrioTool stock installer can recognize
-XuluDisk v0.4 (`6a9f7d797d57` and `1fbff4c00e8f`) and two v0.3 builds (`755b432b2978` and
+XuluDisk v0.5 (`702f59554020`), v0.4.1 (`5b38b2cee6d2`), v0.4 (`e935e9752c88`, `6a9f7d797d57` and `1fbff4c00e8f`) and two v0.3 builds (`755b432b2978` and
 `8d9c0fa251fc`) by their fingerprints on a standard secondary map. The
 identifiers shown here are SHA-256 prefixes. **Install stock uDisk 1.45** requires separate
 backup storage, a recognized safe-mode route and a match for all six
@@ -42,6 +42,10 @@ photograph the last step. On the next boot use L + R to avoid mounting.
 
 ## Recovery controls
 
+The [stock comparison](recovery-review.md) describes v0.4.1. Version
+0.5 keeps seven actions. It adds a save check before manual stock boot
+and puts format access behind a separate warning in the stock submenu.
+
 Use D-pad Up/Down to highlight an action and A to select. The upper
 screen explains each action. L/R shoulder buttons page through reports.
 B cancels confirmation or returns to the description. Y toggles verbose
@@ -49,30 +53,67 @@ output for this session. X starts a full six-step scan from the menu.
 
 | Action | What it does |
 | --- | --- |
-| Launch XuluMenu | Checks the root menu header and starts XuluMenu directly, skipping overrides |
+| Boot XMenu/XuluMenu | Starts XuluMenu directly. A recognized stock XMenu opens a checked uDisk confirmation. |
 | Browse files | Opens the six-row browser |
 | Enter USB mode | Checks for a D12 or D14 adapter and asks for confirmation |
 | Run diagnostics | Checks all three embedded tools before checking the card |
-| Check save status | Opens the save report after a file and storage scan |
+| Check save status | Checks the journal and resources, then compares two reads of the active 256 KiB SRAM window |
 | View storage and boot | Opens the system report after the same scan |
 | Boot stock uDisk | Requests confirmation before starting the embedded copy for one session |
 
-The automatic USB route still takes priority unless skipped at boot.
-Both USB routes require readable FAT and a clear or absent save journal.
-A pending record, a leftover journal transaction or a read error keeps
-USB locked. Use XuluMenu to finish the save or nrioTool to inspect it.
-A PC connected in USB mode has write access. Eject before disconnecting.
+### Which menu will start?
 
-Stock boot is locked after a failed writeback. Stock firmware controls
-its own startup after handoff. The recovery menu has no format command.
-Manage backups, flashing, formatting and repairs in nrioTool. Stage 2
-remains a legacy shortcut for compatible direct-boot carts only.
+The first row reads the root xmenu.dat. A valid XuluMenu file goes directly
+to its launcher, which handles pending saves. For stock XMenu the direct
+choice recognizes the 1,310,720-byte reference with CRC32 D766D235.
+It stops on an unknown file or a numbered autorun that would take priority.
+Use **Boot stock uDisk** for other stock startup routes. No menu is installed.
+
+### Save protection and rescue
+
+- **A** on the stock options screen checks the save journal before handoff.
+  Pending, interrupted and unreadable records block the handoff. Open
+  XuluMenu to finish saving or capture a snapshot in nrioTool. A failed
+  writeback locks stock and USB for the session.
+- If mounting hangs, restart with both shoulder buttons held. Select
+  **Boot stock uDisk** without running a scan. **Y** opens a warning
+  before any mount attempt. **B** cancels. Only a separate **X** press
+  starts stock with unknown save status. This route exists only before
+  a successful mount. A failed FAT mount also offers this warning.
+  Unsaved progress is at risk. Use independent backups if available.
+- Automatic and manual direct USB require readable FAT and a clear or
+  absent journal. On a manual FAT mount failure with a detected D12 or
+  D14, XuluDisk can offer stock rescue. Stock controls its own USB and
+  format behavior. This cannot recover an unreadable filesystem by
+  itself. A PC can write files. Decline any PC format prompt and eject
+  the drive before unplugging. Slot-2 testing remains deferred.
+- Stage 2 remains a legacy startup shortcut on compatible direct-boot
+  carts. It is separate from USB storage.
+
+### Stock format menu
+
+**Both Quick and Full erase files, including games and saves.** Do not
+test formatting on a working cart. Use verified independent backups.
+From the **Boot stock uDisk** options, **X** requests the format menu.
+If the journal is unsafe on a mounted cart the request stops. If FAT
+cannot mount the warning reports unknown save status. **B** backs out.
+Only **Y** at the warning opens the stock menu. There is no automatic
+format choice. Selecting Cancel returns control to stock startup.
+
+XuluDisk verifies the exact embedded uDisk payload before changing the
+temporary RAM copy. Both stock adapter paths skip legacy key combinations.
+The explicit format route requests stock's menu. Its initial cursor waits
+for A, Up and Down to be released and selects Cancel, including on a failed
+filesystem initialization. Never assume that a format is safe because a
+menu is visible. The boot and format paths have been simulated only.
 
 ## DSi preview
 
 Build `make XuluDiskTest.dsi` for the separate read-only SD preview.
 It opens recovery directly. It can read card files and check headers,
-checksums and embedded tools. It cannot launch programs, write saves or
+checksums, embedded tools and SRAM. Choose **Boot stock uDisk**, then X,
+to inspect the warning. B cancels and Y ends the preview. Neither enters
+the stock runtime. The preview cannot launch programs, write saves or
 probe Slot-2. The unavailable rows explain those limits. Keep the preview
 off the firmware installation path.
 
@@ -109,6 +150,17 @@ changing compression tools. The packer checks every stream by decoding it.
 
 ## Reports
 
+A full scan opens the page with the highest severity. Errors take
+priority over warnings and notices. Save issues win ties. A pending
+journal is a notice, while a malformed or unreadable one is an error.
+Missing optional boot overrides are normal. Missing save resources
+produce a warning. The quick checks stay on their requested page.
+
+The selected page has a cyan dot. Red and amber dots mark other pages
+with findings. Use the L/R shoulder buttons to see the individual rows.
+Quick checks leave the last built-in tool results in place. Press X for
+a fresh check of all three tools.
+
 - **Boot trace** keeps the latest seven stages and their results.
 - **System** shows the Slot-2 USB board, chip ID and revision, N-Card
   setup, FAT mount, Auto XMenu, capacity and free space.
@@ -117,7 +169,11 @@ changing compression tools. The packer checks every stream by decoding it.
   means the header is not recognized as XuluMenu. It does not certify stock.
 - **Save checks** lists XMENU.BAK, SAVETYPE.SDB and SYSTEM.SDB. It checks
   the three stock patch resource CRCs and reads LASTSAVE.SDB for the pending
-  save type and filename. It does not test physical SRAM or validate game data.
+  save type and filename. Full diagnostics and Check save status also read
+  SRAM twice. A CRC32 means both non-uniform samples matched. Uniform
+  is inconclusive. Unstable or failed reads lock stock and USB until
+  reboot. This does not test retention over power-off or validate progress.
+  Use nrioTool for a verified SD baseline.
 - **Built-in tools** checks the three compressed payloads in scratch RAM
   before mounting. A successful unpack does not establish hardware compatibility.
 - **Loader messages** shows recent save handler output when available.
@@ -131,6 +187,7 @@ If a scan hangs during mount, use L + R again and skip X.
 ```sh
 make split XuluDiskTest.dsi
 python3 tests/bridge-preview.py
+python3 tests/recovery-audit.py /path/to/nrioTool/data/nrio_bundle.bin
 python3 tests/boot-routing.py --split
 sh tests/bridge-checks.sh /path/to/stock/xmenu.dat
 python3 tests/bridge-loader.py
@@ -146,8 +203,8 @@ need a console with Slot-2 and the corresponding adapter.
 
 ## Size and wear review
 
-The current v0.4 build occupies 660,544 raw bytes. Six 128 KiB allocations
-leave 125,888 bytes free. The packed update
+The current v0.5 build occupies 664,640 raw bytes. Six 128 KiB allocations
+leave 121,792 bytes free. The packed update
 uses 791,040 bytes including sector metadata. Check each new build with
 `python3 tests/updater-size.py /path/to/nrioTool`. The generator tests
 round-trip 6, 7, 8, 9 and 15 units and reject a byte beyond 15. That
