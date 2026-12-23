@@ -63,8 +63,10 @@ repair file has not yet been checked against NAND.
 Use **D-pad Up/Down** to pick a setting and **D-pad Left/Right** to
 change it. **Start** previews this file's defaults. **A** saves changes,
 and **B** cancels them. A DS-only game has a fixed launch mode.
-**Compact** shows the latest launch step. **Verbose** retains scrolling
-progress and reports the selected B7 slot and actual entry count.
+**Compact** shows the latest launch step, a percentage during full ROM
+checks and a short explanation if a step fails. **Verbose** keeps
+scrolling progress, repair counts, physical addresses on verification
+errors and the selected B7 slot and entry count.
 Verbose output is local to the screen. The separate launch log setting
 controls recording to disk. Up to 16 paths can use verbose mode.
 
@@ -74,6 +76,13 @@ restriction and native DSi 4 Mbit limitation are shown separately.
 No additional secure-area test is performed.
 
 ### Choose DS mode for one game
+
+If a DSi-enhanced game fails the browser's DSi save check but can use
+the DS path, the warning offers **A — DS mode once**. **B** goes back.
+The choice applies to that launch only and uses the separate DS save.
+It leaves the stored launch setting unchanged. Normal DS save checks
+still apply. The option is unavailable for DSi-only games, unsupported
+NAND saves and files over the map limit.
 
 In the DSi browser, highlight a compatible DSi-E retail game and press
 **X**. Use **D-pad Left/Right** to preview DS or DSi mode and the save

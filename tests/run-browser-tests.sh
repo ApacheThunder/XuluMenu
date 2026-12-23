@@ -15,7 +15,8 @@ build tests/ui-font.cpp -o "$tmp/ui"
 build tests/browser-art.cpp -o "$tmp/art"
 build tests/browser-frame.cpp -o "$tmp/frame"
 mkdir "$tmp/data" "$tmp/mock"
-(cd "$tmp/data"; ../state)
+build -D__getline=getline tests/args-path.cpp arm9/source/args.cpp -o "$tmp/args"
+(cd "$tmp/data"; ../args; ../state)
 (cd "$tmp/mock"; ../host)
 "$tmp/ui"
 "$tmp/art" "$@"

@@ -8,7 +8,7 @@ from unicorn.arm_const import (UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2,UC_ARM_
 def syms(elf):
     return {r[2]:int(r[0],16) for l in subprocess.check_output(['arm-none-eabi-nm',elf],text=True).splitlines() if len(r:=l.split())==3}
 
-def replay(file):
+def replay(file,cancel=False):
     rom=file.read_bytes()
     path=b'fat:/'+file.name.encode()+b'\0'
     u=Uc(UC_ARCH_ARM,UC_MODE_ARM)
@@ -37,7 +37,7 @@ def replay(file):
         result=0
         if name=='swiWaitForVBlank':
             u.mem_write(0x023fc004,struct.pack('<7I',0x4d4b4237,0,0,0,0x8000,1,0))
-        elif name=='keysDown':result=1
+        elif name=='keysDown':result=2 if cancel else 1
         elif name=='xulu_finish_pending_native_save':
             setup.append('finish')
             result=1
@@ -69,6 +69,12 @@ def replay(file):
         ('keysHeld','keysDown','scanKeys','retail_transfer','xulu_finish_pending_native_save','stat','__errno','fopen','fread','fclose','ftell','fseek','swiWaitForVBlank','DC_FlushRange','DC_InvalidateRange','snprintf','getcwd','puts')]
     stop=0x023ef800
     u.reg_write(UC_ARM_REG_LR,stop|1)
+    if raw and cancel:
+        u.emu_start(s['xulu_launch_twl_homebrew']|1,stop,count=30000000)
+        assert u.reg_read(UC_ARM_REG_PC)==stop and u.reg_read(UC_ARM_REG_R0)==1
+        assert not setup and any(b'Raw SRAM test' in line for line in steps)
+        print(file.name,'PASS homebrew B cancel before SRAM activation')
+        return
     if rom[0x12]==3:
         u.emu_start(s['xulu_launch_twl_homebrew']|1,stop,count=30000000)
         assert u.reg_read(UC_ARM_REG_PC)==stop and steps[-1].startswith(b'DSi-only header.')
@@ -120,4 +126,8 @@ def replay(file):
     assert u.mem_read(d+16384,n-(d-dest)-16384)==rom[src+d-dest+16384:src+n]
     print(file.name,'DS entry, ARM7 image, ARM9 image, NRIO V2 and argv passed')
 
-for name in sys.argv[1:]:replay(Path(name))
+for name in sys.argv[1:]:
+    file=Path(name)
+    replay(file)
+    if (file.stat().st_size,zlib.crc32(file.read_bytes())) in ((131072,0xbeb19b72),(308288,0xdefcf224)):
+        replay(file,True)

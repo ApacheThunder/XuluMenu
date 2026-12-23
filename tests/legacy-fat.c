@@ -16,6 +16,8 @@ static bool sector(void *context, uint32_t at, uint8_t *b)
         b[22]=121; b[32]=0xc0; b[33]=0xb6; b[34]=0x3c;
         if (mode==5) b[22]=120;
         memcpy(b+54,"FAT16   ",8);
+        if(mode==6) { b[13]=64; memset(b+54,0,8); uint32_t n=384+31000*64; memcpy(b+32,&n,4); }
+        if(mode==7) b[16]=1;
         b[510]=0x55; b[511]=0xaa;
         return true;
     }
@@ -30,7 +32,7 @@ static bool sector(void *context, uint32_t at, uint8_t *b)
 static bool visit(void *context, uint32_t first, uint32_t n)
 {
     (void)context;
-    assert(n==128 && (first==384 || first==384+(30975-2)*128));
+    assert(n==(mode==6?64:128) && (first==384 || first==384+(30975-2)*n));
     ++visits;
     return true;
 }
@@ -45,6 +47,10 @@ int main(void)
         assert(rc==expected[mode]);
         assert(visits==(mode<2 ? 2 : (mode==5 ? 0 : 1)));
     }
+    mode=6; visits=0;
+    assert(nrio_walk_launch_chain(sector,NULL,visit,NULL,2,65536,&chain)==NRIO_LAUNCH_CHAIN_OK && visits==2);
+    mode=7;
+    assert(nrio_walk_launch_chain(sector,NULL,visit,NULL,2,1,&chain)==NRIO_LAUNCH_CHAIN_LAYOUT);
     mode=visits=0;
     assert(nrio_walk_launch_chain(sector,NULL,visit,NULL,30976,1,&chain)==NRIO_LAUNCH_CHAIN_INVALID);
     assert(!visits);

@@ -5,13 +5,26 @@ matching `.4MB` marker if used, and existing repair files beside it.
 Launch with **A**.
 Hold **L** when pressing **A** to request a full check.
 
-## Split chunks without a banked save
+## Split ROM chunks
 
-If a normal launch finds a 16 KiB chunk split across physical NAND
-locations, it rebuilds the map and checks only the split chunks. It can
-reuse or create a verified `.FIX` or `.FX2` beside the ROM. Leave these
-files in place. A repair write triggers another map read before launch.
-This check does not create or refresh a full B7 verification record.
+One B7 entry represents one continuous 16 KiB range. During a pending
+NAND update the start can be in the new block and the end in the old
+one. XuluMenu first checks whether the missing pages are identical.
+If that check is inconclusive it can use an existing verified repair
+or compare both physical ranges with the logical file data. Reusing a
+whole range requires clean ECC and a second matching read. This check
+does not force the NAND driver to finish a pending write.
+
+When neither range matches, the launcher can save the verified chunk
+in a new `.FIX` or `.FX2` beside the game. It rebuilds the map after
+writing. Leave those files in place. An interrupted transaction or
+unusable chain in one slot does not hide a valid second slot. Read
+errors still stop the launch.
+
+For ordinary games, only split chunks need this scan. A split entirely
+in unused trailing allocation does not require a repair. If a trimmed
+file ends within the split chunk, new repair data uses FF padding beyond
+the end of the file. This partial scan never creates a full B7 record.
 
 ## Where the verification record lives
 
@@ -55,14 +68,3 @@ and the optimized build used 546. This excludes NAND transfer latency,
 screen updates, error correction and all other launch work. End-to-end
 timings require the same cart, title and mode with a forced full check
 on each build.
-
-## Split chunks during ordinary launches
-
-The file menu and standalone launcher now check physical continuity for
-each chunk on the first pass, including ordinary EEPROM games. A split
-that cannot be resolved from equal pages is matched against verified
-repair data. Both .FIX and .FX2 are checked independently. A missing or
-incomplete first file does not hide a usable second file. Existing files
-are never overwritten. New repair data requires a fresh map after writing.
-A clean ordinary launch does not run a full B7 scan. A card bus fault,
-unreadable data or unverified repair still stops launch.

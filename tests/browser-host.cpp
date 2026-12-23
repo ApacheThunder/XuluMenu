@@ -31,7 +31,8 @@ static int queries;
 static XuluNdsKind mockKind=XULU_NDS_RETAIL;
 XuluNdsKind xuluNdsKind(const char *){ ++queries; return mockKind; }
 extern "C" unsigned xulu_launch_selector(const char *,const uint8_t *){return 4;}
-extern "C" unsigned xulu_save_type(const uint8_t *){return 2;}
+static unsigned dsiSaveType=2;
+extern "C" unsigned xulu_save_type(const uint8_t *){return dsiSaveType;}
 
 static void file(const char *name,unsigned bytes) {
     FILE *f=fopen(name,"wb");
@@ -317,6 +318,15 @@ int main(){
     assert(browseForFile({".nds"},selected)=="test.nds" && forceDS("test.nds") && events.empty());
     events={KEY_X,KEY_LEFT,KEY_A,KEY_A};
     assert(browseForFile({".nds"},selected)=="test.nds" && !forceDS("test.nds") && events.empty());
+    dsiSaveType=4;
+    bool once=false;
+    events={KEY_A,KEY_B,KEY_A,KEY_A|KEY_B,KEY_A,KEY_A};
+    assert(browseForFile({".nds"},selected,&once)=="test.nds" && once && events.empty());
+    assert(!forceDS("test.nds"));
+    dsiSaveType=2;
+    events={KEY_A};
+    assert(browseForFile({".nds"},selected,&once)=="test.nds" && !once && events.empty());
+    puts("PASS DS once, B and chord cancel, unchanged setting and next launch");
     mockKind=XULU_NDS_RETAIL;
     dsiHost=false;
     puts("PASS X shortcut, mode selection and subsequent A open");

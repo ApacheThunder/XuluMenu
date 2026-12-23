@@ -105,7 +105,9 @@ fresh **A** press at launch. **B** cancels. Back up saves first.
   test can mask data loss.
 
 These profiles apply in the regular browser on DSi and on DS for local
-N-Card images of at least 0x8200 bytes. They do not add bank switching.
+N-Card images. On DS, images from 512 bytes through 0x81FF can use a
+save profile while skipping B7 mapping. The loader still requires a
+valid executable. These profiles do not add bank switching.
 
 If a compatible image cannot be mapped, the browser offers a standard
 launch without B7. Programs that depend on raw B7 reads need the mapped

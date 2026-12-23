@@ -114,7 +114,7 @@ assert files[backup]==previous and b"SaveDetails=1\n" in files[primary]
 previous=files[primary]
 failure="unlink"
 assert not run(store,1) and files[primary]==previous
-assert string(run("_ZN7browser10stateErrorEv"))==b"Old backup failed (5)"
+assert string(run("_ZN7browser10stateErrorEv"))==b"Cannot rotate DSYSTEM backup."
 assert unlinks==[backup] and b"SaveDetails=0\n" in files[backup]
 failure=""
 assert b"Volume=4\n" in previous

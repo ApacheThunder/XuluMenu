@@ -12,7 +12,7 @@ from unicorn.arm_const import (UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_A
 MAILBOX, STOP, STAGING = 0x023fc000, 0x023ff000, 0x02600000
 
 
-def replay(image, sym, rom, save_ok, enhanced=False, file_bytes=None, native=False, selector=2):
+def replay(image, sym, rom, save_ok, enhanced=False, file_bytes=None, native=False, selector=2, verbose=False):
     offset, _, base, size = struct.unpack_from("<4I", image, 0x20)
     cpu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
     cpu.mem_map(base, 0x1000000)
@@ -22,6 +22,7 @@ def replay(image, sym, rom, save_ok, enhanced=False, file_bytes=None, native=Fal
     start = sym["__bss_start__"]
     cpu.mem_write(start, bytes(sym["__bss_end__"] - start))
     cpu.mem_write(sym["__dsimode"],bytes([not native]))
+    cpu.mem_write(sym["_ZN7browser13verboseLaunchE"],bytes([verbose]))
     cpu.reg_write(UC_ARM_REG_SP, STOP - 0x100)
     cpu.reg_write(UC_ARM_REG_LR, STOP)
     cpu.reg_write(UC_ARM_REG_R0, STOP + 0x100)
@@ -76,6 +77,8 @@ def replay(image, sym, rom, save_ok, enhanced=False, file_bytes=None, native=Fal
         elif address == sym["xulu_select_twl_rom_map"]:
             assert r2 == selector and r3 == 0, "DS map must preserve selector"
             events.append("map")
+            # The mapper prints the actionable failure before returning.
+            messages.append(b"Game file changed or missing.")
             result = False
         elif address == sym["puts"]:
             messages.append(bytes(emu.mem_read(r0, 48)).split(b"\0", 1)[0])
@@ -105,8 +108,13 @@ def replay(image, sym, rom, save_ok, enhanced=False, file_bytes=None, native=Fal
         assert messages == [b"\x1b[2JReading game header..."] and events == ["header", "save"]
         print("PASS DSi cancel returned without map or error message")
         return
-    failure = b"Could not prepare game map." if save_ok else b"Could not prepare game save."
-    assert messages == [b"\x1b[2JReading game header...", failure], messages
+    expected = [b"\x1b[2JReading game header..."]
+    if save_ok:
+        expected.append(b"Game file changed or missing.")
+        if verbose: expected.append(b"Could not prepare game map.")
+    else:
+        expected.append(b"Could not prepare game save.")
+    assert messages == expected, messages
     assert events == (["header", "save", "map"] if save_ok else ["header", "save"])
     if not save_ok:
         assert cpu.mem_read(STAGING + 0x2000, 16) == bytes(16)
@@ -119,7 +127,8 @@ if __name__ == "__main__":
     image, rom = build.read_bytes(), game.read_bytes()
     for selector in (1, 2, 3, 4):
         replay(image, symbols, rom, save_ok=True, selector=selector)
-    print("PASS DS save selector propagation to staging and mapping")
+    replay(image, symbols, rom, save_ok=True, verbose=True)
+    print("PASS compact mapper errors, verbose context and DS selector propagation")
     for size in (0x0fffffff,0x10000000,0x10000001,0x20000000):
         replay(image,symbols,rom,True,file_bytes=size)
     print("PASS DS map limit and early stop before save preparation")

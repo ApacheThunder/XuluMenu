@@ -58,9 +58,10 @@ stop before launching again and follow the [snapshot guide](save-recovery.md).
 ### Archived ExpressCard and MK5 GIGA volumes
 
 The stock DSGBAFLS FAT16 images with 3,978,944 sectors and two 121-sector
-FATs describe 108 more entries than the tables can hold. The file menu and nrioTool recognize the geometry even if the OEM name
-is different. Both bound chain reads to the available entries and compares both copies of
-each FAT sector it uses. A missing mirror, disagreement or invalid link
+FATs describe 108 more entries than the tables can hold. XuluMenu and
+nrioTool also handle other mirrored FAT16 layouts where each table
+falls short by less than one sector. They limit reads to addressable
+entries and compare both copies of each FAT sector used by the chain. A missing mirror, disagreement or invalid link
 still stops mapping. This changes neither formatting nor allocation.
 Keep backups and avoid filling a volume with inconsistent geometry.
 
