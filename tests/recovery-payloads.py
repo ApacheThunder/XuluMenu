@@ -137,7 +137,7 @@ if __name__ == "__main__":
     image = Path(nds).read_bytes()
     for i, asset in enumerate(ASSETS):
         path = Path(__file__).resolve().parents[1] / "arm9" / "binaries" / (asset + ".srl")
-        original = decode(path.read_bytes())
+        original = path.read_bytes() if i==2 else decode(path.read_bytes())
         replay(image, symbols, i, original)
         replay(image, symbols, i, original, corrupt=True)
         replay(image, symbols, i, original, check=True)

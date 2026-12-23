@@ -60,6 +60,10 @@ data:
 data/xulumenu-banner.bin: arm9/source/xulumenu-icon.inc tools/build-banner.py | data
 	$(PYTHON) tools/build-banner.py XuluMenu "$<" "$@"
 
+# USB is the same raw, integrated NDS image embedded in nrioTool.
+data/recovery_nriousb.bin: arm9/binaries/nriousb.srl tools/pack-recovery.py | data
+	$(PYTHON) tools/pack-recovery.py --raw "$<" "$@"
+
 data/recovery_%.bin: arm9/binaries/%.srl tools/pack-recovery.py | data
 	$(PYTHON) tools/pack-recovery.py "$<" "$@"
 

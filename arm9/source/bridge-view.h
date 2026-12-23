@@ -128,7 +128,7 @@ struct Canvas {
                 v=='E'?rgb(11,12,14):v=='W'?ink:v=='S'?rgb(23,25,27):v=='B'?rgb(5,5,6):rgb(1,1,1);
         }
         text(32,6,118,"XuluDisk",ink);
-        text(139,6,106,"v0.5.1",muted,ui::Right);
+        text(139,6,106,"v0.5.2",muted,ui::Right);
     }
     void top(const Report &r) {
         base();
