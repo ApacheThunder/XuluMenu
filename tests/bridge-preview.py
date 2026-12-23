@@ -9,6 +9,7 @@ from unicorn.arm_const import (UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0,
 lines = subprocess.check_output(["arm-none-eabi-nm", "arm9/disk-preview.elf"], text=True)
 sym = {w[2]: int(w[0], 16) for line in lines.splitlines() if len(w:=line.split()) == 3}
 assert not {"runNdsFile", "runSRLbinary", "DLDI_WriteSectors", "nrio_usb_detect",
+            "disk_run", "disk_plan_read", "nand_program_page", "nand_erase_block",
             "xulu_finish_pending_native_save"} & sym.keys()
 rom = Path("XuluDiskTest.dsi").read_bytes()
 off, _, base, n = struct.unpack_from("<4I", rom, 32)
@@ -26,7 +27,7 @@ def replay(mount, bad_tool=False):
     events, stages, selections = [], [], []
     enabled = False
     summaries = []
-    buttons = [A, B, UP, A, X, Y, DOWN, DOWN, A, DOWN, A, R, L, Y, X, DOWN, DOWN, A, DOWN, A]
+    buttons = [A, B, UP, A, X, Y, UP, A, DOWN, DOWN, DOWN, A, DOWN, A, R, L, Y, X, DOWN, DOWN, A, DOWN, A]
 
     def hook(c, pc, size, context):
         nonlocal enabled
@@ -80,7 +81,7 @@ def replay(mount, bad_tool=False):
     assert not buttons and cpu.reg_read(UC_ARM_REG_PC) == sym["keysDown"]
     assert events == ["files",0,1,2,"mount"] + (["scan","sram","scan","sram","scan"] if mount else ["mount"]*2), events
     assert set(stages) == set(range(1,7 if mount else 5)), stages
-    assert set(selections) == set(range(7)), selections
+    assert set(selections) == set(range(8)), selections
     if mount:
         # The mock reports an unavailable statvfs. A tool error outranks it.
         assert (4,b"Check built-in tools") in summaries if bad_tool else (1,b"Space unavailable") in summaries
@@ -88,7 +89,7 @@ def replay(mount, bad_tool=False):
         assert summaries[-1]==(1,b"Space unavailable")
     else:
         assert summaries[-1]==(1,b"FAT mount failed")
-    print("PASS read-only preview, seven actions, full scan and quick reports, mount",mount)
+    print("PASS read-only preview, eight actions, full scan and quick reports, mount",mount)
 
 
 for available in (0,1):

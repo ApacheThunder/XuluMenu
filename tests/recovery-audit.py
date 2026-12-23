@@ -77,8 +77,20 @@ for held in (START,SELECT,START|SELECT):
 replay(image,sym,[],keys=L|R,buttons=[UP,A,A|B])
 replay(image,sym,normal,fat=False,buttons=[UP,A,Y,B])
 replay(image,sym,normal+['payload 0'],keys=L|R,fat=False,buttons=[UP,A,A,X])
-replay(image,sym,normal+['stock check','journal','journal','payload 4'],
-       keys=L|R,menu=bytes(4096),buttons=[A,A])
+replay(image,sym,normal+['stock check','journal','payload 4'],
+       keys=L|R,menu=bytes(4096),buttons=[A])
+replay(image,sym,[],keys=L|R,menu=bytes(4096),buttons=[A|B])
+replay(image,sym,normal+['stock check'],keys=L|R,menu=bytes(4096),
+       buttons=[A],fault='journal',reason='Check pending save')
+for file in sys.argv[2:]:
+    sample=Path(file).read_bytes()
+    replay(image,sym,normal+['stock check','journal','payload 4'],
+           keys=L|R,menu=sample,buttons=[A],fault='real menu')
+    replay(image,sym,normal+['stock check'],keys=L|R,menu=sample,buttons=[A],
+           files=('fat:/autorun3.nds',),fault='real menu',reason='Autorun has priority')
+    replay(image,sym,normal+['stock check'],keys=L|R,menu=sample,buttons=[A],
+           fault='short menu',reason='Menu read error')
+    print('PASS stock menu one-press handoff, short read and autorun block',Path(file).name)
 replay(image,sym,normal+['save check'],files=('/boot.nds',),saved=False,buttons=[UP,A,A],
        reason='Save writeback locked')
 for button,extra in ((B,[]),(X,['payload 0'])):
@@ -90,3 +102,19 @@ replay(image,sym,normal+['journal'],keys=L|R,buttons=[UP,A,X,A,B])
 replay(image,sym,normal+['payload 3'],keys=L|R,fat=False,buttons=[UP,A,X,Y])
 replay(image,sym,normal,keys=L|R,fault='journal',buttons=[UP,A,X],reason='Check pending save')
 print('PASS guarded stock boot, USB rescue, format warning, cancellation and failed journal locks')
+
+options=[UP,UP,A]
+replay(image,sym,normal+['journal'],keys=L|R,buttons=options+[B])
+replay(image,sym,normal,keys=L|R,fat=False,buttons=options,reason='FAT mount failed')
+replay(image,sym,normal,keys=L|R,fault='journal',buttons=options,reason='Check pending save')
+replay(image,sym,normal+['journal','journal','payload 3'],keys=L|R,buttons=[UP,A,X,A,Y])
+for full in (0,1):
+    for aligned in (0,1):
+        review=options+[DOWN]*full+[16]*aligned+[A]
+        checked=normal+['journal','format plan']
+        for cancel in ([B],[L|R|A,B],[0,A,B],[0,L|R|A|B]):
+            replay(image,sym,checked,keys=L|R,buttons=review+cancel,format_keys=True)
+        replay(image,sym,checked+['journal','unmount',('format',full,aligned)],
+               keys=L|R,buttons=review+[0,L|R,L|R|A],format_keys=True)
+replay(image,sym,checked,keys=L|R,buttons=options+[A],format_keys=True,fault='bad plan',reason='Check boot maps')
+print('PASS native format options, release, cancel, chord, journal recheck, unmount and unsafe map')

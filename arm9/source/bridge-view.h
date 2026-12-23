@@ -15,7 +15,7 @@ constexpr Pixel bg=ui::diskBackground, card=rgb(3,3,4), rule=rgb(6,6,7),
     lime=rgb(12,29,21), amber=rgb(31,24,10), coral=rgb(31,14,12);
 constexpr int rows=7, pages=6;
 enum Page { Trace, System, Files, Saves, Tools, Messages };
-enum Action { Launch, Browse, USB, Diagnostics, SaveStatus, Storage, Stock, ActionCount };
+enum Action { Launch, Browse, USB, Diagnostics, SaveStatus, Storage, Format, Stock, ActionCount };
 struct Choice { const char *title,*first,*second,*hint; };
 constexpr Choice choices[]={
     {"Boot XMenu/XuluMenu","XuluMenu starts directly.","Stock XMenu uses uDisk.","Checks the root xmenu.dat"},
@@ -24,6 +24,7 @@ constexpr Choice choices[]={
     {"Run diagnostics","Check the three built-in tools,","storage, files and saves.","Read only   /   Six steps"},
     {"Check save status","Inspect saves and read SRAM","twice without writing.","Not a battery retention test"},
     {"View storage and boot","Check free space, startup files","and the menu checksum.","L / R to switch reports"},
+    {"Format N-Card","Quick or Full, 32 or 64 KiB.","Erases all games and saves.","A  Format options"},
     {"Boot stock uDisk","Boot once without installing.","Check saves before handoff.","A  Options and format menu"}
 };
 struct Row {
@@ -46,7 +47,11 @@ struct Report {
     bool details, confirm, preview;
     Finding findings[pages];
     bool warning;
-    bool rescue, unchecked, stockMenu, sramFault, formatMenu;
+    bool rescue, unchecked, sramFault, formatMenu;
+
+    enum FormatState { Closed, Options, Review, Progress, Success, Stopped } formatState;
+    bool fullFormat, aligned32;
+    char formatInfo[44];
 
     void flag(int p,Severity level,const char *why) {
         if (level>findings[p].level) findings[p]={level,why};
@@ -128,11 +133,20 @@ struct Canvas {
                 v=='E'?rgb(11,12,14):v=='W'?ink:v=='S'?rgb(23,25,27):v=='B'?rgb(5,5,6):rgb(1,1,1);
         }
         text(32,6,118,"XuluDisk",ink);
-        text(139,6,106,"v0.5.3",muted,ui::Right);
+        text(139,6,106,"v0.6.1",muted,ui::Right);
     }
     void top(const Report &r) {
         base();
         brand();
+        if (r.formatState) {
+            center(35,"Format N-Card",cyan);
+            box(8,58,240,124,card,6);
+            center(69,r.fullFormat?"Full Format":"Quick Format",ink);
+            center(91,r.aligned32?"32 KiB clusters (experimental)":"64 KiB clusters (stock)",r.aligned32?amber:lime);
+            center(119,r.fullFormat?"Tests each usable block.":"Skips the full block test.",muted);
+            center(145,"Erases games, saves and menu!",coral);
+            return;
+        }
         if (!r.details && !r.busy) {
             const Choice &item=choices[r.selected];
             text(12,30,170,r.confirm?"Confirm action":"Recovery",cyan);
@@ -150,10 +164,11 @@ struct Canvas {
             center(116,item.second,muted);
             const char *hint=item.hint;
             if (r.confirm && r.selected!=USB) hint=r.preview?"Preview only":"No firmware installation";
+            else if (r.preview && r.selected==Format) hint="Preview only   /   No format";
             else if (r.preview && r.selected==USB) hint="DSi has no Slot-2";
             else if (r.preview && (r.selected==Launch || r.selected==Stock)) hint="Preview only   /   No launch";
-            else if (r.sramFault && (r.selected==Stock || r.selected==USB || r.selected==Launch)) hint="Check SRAM before reboot";
-            else if (r.saveBlocked && (r.selected==Stock || r.selected==USB)) hint="Locked after save failure";
+            else if (r.sramFault && (r.selected==Format || r.selected==Stock || r.selected==USB || r.selected==Launch)) hint="Check SRAM before reboot";
+            else if (r.saveBlocked && (r.selected==Format || r.selected==Stock || r.selected==USB)) hint="Locked after save failure";
             center(151,hint,(r.confirm||r.saveBlocked)?amber:cyan);
             return;
         }
@@ -190,6 +205,31 @@ struct Canvas {
     }
     void bottom(const Report &r) {
         base();
+        if (r.formatState) {
+            box(8,14,240,164,card,6);
+            if (r.formatState==Report::Options) {
+                center(26,"XuluDisk format options",cyan);
+                center(54,r.fullFormat?"Up / Down     < Full >":"Up / Down     < Quick >",ink);
+                center(79,r.aligned32?"Left / Right   < 32 KiB >":"Left / Right   < 64 KiB >",ink);
+                center(111,"Back up all cart files first.",amber);
+                center(145,"A  Review     B  Cancel",cyan);
+            } else if (r.formatState==Report::Review) {
+                center(24,"Erase ALL N-Card files?",coral);
+                center(50,"This cannot be undone.",ink);
+                center(72,"Restore files via USB or SD.",muted);
+                center(94,"Keep power connected.",amber);
+                center(123,"Release buttons, then hold",ink);
+                center(146,"L + R + A  Erase     B  Cancel",cyan);
+            } else {
+                bool working=r.formatState==Report::Progress, ok=r.formatState==Report::Success;
+                center(31,working?"Formatting...":ok?"Format complete":"Format stopped",working?cyan:ok?lime:coral);
+                center(64,r.reason,ink);
+                center(87,r.formatInfo,muted);
+                if (!working) center(117,ok?"Restore menu and files.":"Check cart with nrioTool.",ink);
+                center(148,working?"Do not turn off power.":"Power off the console.",amber);
+            }
+            return;
+        }
         if (r.scanStage) {
             center(13,"Diagnostics",ink);
             box(15,43,226,104,card,6);
@@ -232,10 +272,10 @@ struct Canvas {
                 center(112,"Formatting erases files.",amber);
                 center(143,"X  Boot once      B  Cancel",cyan);
             } else {
-                center(29,r.stockMenu?"Stock XMenu":"Stock uDisk 1.45",amber);
+                center(29,"Stock uDisk 1.45",amber);
                 center(55,"Stock startup rules apply.",ink);
                 center(78,"Formatting erases files.",amber);
-                if (!r.stockMenu) center(99,"X  Format menu",cyan);
+                center(99,"X  Stock format menu",cyan);
                 if (r.unchecked) center(119,"Y  Rescue without FAT check",muted);
                 center(147,r.preview?"B  Back":r.unchecked?"A  Check & boot    B  Back":"A  Boot once      B  Cancel",cyan);
             }
@@ -243,14 +283,15 @@ struct Canvas {
         }
         text(10,4,144,r.reason,r.failed?coral:r.warning?amber:cyan);
         text(155,4,92,r.verbose?"Y  Verbose on":"Y  Verbose off",r.verbose?lime:muted,ui::Right);
-        box(6,25,244,142,card,5);
-        int y=26+20*r.selected+r.slide;
-        box(9,y,238,20,cyan,3);
-        box(10,y+1,236,18,highlight,2);
+        constexpr int pitch=18;
+        box(6,22,244,pitch*ActionCount+2,card,5);
+        int y=23+pitch*r.selected+r.slide;
+        box(9,y,238,pitch,cyan,3);
+        box(10,y+1,236,pitch-2,highlight,2);
         for (int i=0;i<ActionCount;++i) {
-            int row=28+20*i;
-            bool locked=((i==Stock || i==USB) && (r.saveBlocked || r.sramFault)) || (i==Launch && r.sramFault);
-            bool disabled=locked || (r.preview && (i==USB || i==Stock || i==Launch));
+            int row=24+pitch*i;
+            bool locked=((i==Format || i==Stock || i==USB) && (r.saveBlocked || r.sramFault)) || (i==Launch && r.sramFault);
+            bool disabled=locked || (r.preview && (i==Format || i==USB || i==Stock || i==Launch));
             text(18,row,153,choices[i].title,disabled?muted:ink);
             if (disabled) {
                 text(171,row,66,locked?"Locked":i==USB?"No Slot-2":"Preview",locked?amber:muted,ui::Right);

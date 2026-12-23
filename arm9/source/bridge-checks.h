@@ -74,52 +74,51 @@ inline bool readCrc(FILE *f,unsigned offset,unsigned bytes,uint32_t &crc) {
     return true;
 }
 
-// Stock boot honors numbered overrides. Never present another program
-// as XMenu just because it has a non-Xulu header.
-inline const char *stockMenuCheck(const char *path) {
+// Stock uDisk loads compact menus. Validate their layout independently
+// of the skin, release, padding, or full-file CRC used in diagnostics.
+inline bool stockLayout(const uint32_t *h, uint32_t bytes) {
+    const auto *data=reinterpret_cast<const uint8_t *>(h);
+    uint16_t crc=0xffff;
+    for (unsigned i=0;i<0x15e;++i) {
+        crc^=data[i];
+        for (unsigned j=0;j<8;++j)
+            crc=(crc>>1)^((crc&1)?0xa001:0);
+    }
+    if (crc!=(data[0x15e]|(data[0x15f]<<8)) || h[0]!=0xea00002e ||
+        h[3]!=0x23232323 || data[0x12] || h[0x84/4]!=512) return false;
+    const uint32_t used=h[0x80/4];
+    if (used>bytes || used<512 || h[8]!=512 || !h[11] || !h[15] ||
+        h[12]>=used || h[12]%512 || h[12]<h[8] || h[11]>h[12]-h[8] ||
+        h[15]>used-h[12]) return false;
+    return h[9]==0x02000000 && h[10]==h[9] &&
+           h[13]==0x037f8000 && h[14]==h[13] && h[15]<=0x18000;
+}
+
+inline __attribute__((noinline)) const char *stockMenuCheck(const char *path) {
     struct stat st;
     for (unsigned i=2;i<5;++i) {
         if (!stat(bootFiles[i],&st)) return "Autorun has priority";
         if (errno!=ENOENT) return "Autorun read error";
     }
     if (stat(path,&st) || !S_ISREG(st.st_mode)) return "Menu read error";
-    if (st.st_size!=0xc0000 && st.st_size!=0x100000 && st.st_size!=0x140000) return "Unknown xmenu.dat";
+    if (st.st_size<0x214 || st.st_size>0x200000) return "Bad menu size";
     FILE *f=fopen(path,"rb");
     if (!f) return "Menu open failed";
-    uint32_t crc=0;
-    bool ok=readCrc(f,0,st.st_size,crc) && fgetc(f)==EOF && !ferror(f);
-    if (fclose(f) || !ok) return "Menu read error";
-    // Whole-file matches for manual handoff to stock uDisk only.
-    // Older menus may lack the resources needed for 4 Mbit saves.
-    static constexpr struct { unsigned bytes, crc; } menus[] = {
-        {0x140000,0xd766d235}, // bundled stock XMenu
-        {0x100000,0x0eb6af26}, // DSLinker_v1.39_v2.39.rar
-        {0x100000,0xc23c762d}, // DSLinker_v1.45_v2.53_method2.rar
-        {0x100000,0xb20bc417}, // DSLinker_xMenu_v2.55.zip
-        {0x100000,0xc56409db}, // DS_Fire_Link_XMenu_v2.43.zip
-        {0x100000,0xe5cad68b}, // MK5_v1.39_v2.42.zip
-        {0x100000,0xdaf93007}, // NCard_v1.33beta.zip
-        {0x100000,0x39e1f72b}, // NCard_v1.41.zip
-        {0x100000,0x9b546d3c}, // NCard_v1.42_v2.47.zip
-        {0x100000,0x80addc78}, // NCard_v1.43_v2.49.zip
-        {0x100000,0x0b20bf6f}, // NCard_v1.44_v2.50_v23.zip
-        {0x100000,0x8ac5f538}, // NCard_v1.45_v2.52_v24.zip
-        {0x100000,0xcb9dcb03}, // NCard_v1.45_v2.53_v25.zip
-        {0x100000,0xbf1c41c5}, // NCard_xMenu_v2.54_v26.zip
-        {0x100000,0x721c4854}, // NCard_xMenu_v2.55_v27.zip
-        {0x140000,0xc0065d02}, // DS_Fire_Link_XMenu_v2.54.zip
-        {0x140000,0xeb9a248c}, // DS_Fire_Link_v1.45_v2.55.rar
-        {0x140000,0x218465ab}, // MK5_v1.45_v2.52.zip
-        {0x140000,0xeca3109a}, // MK5_v1.45_v2.53.zip
-        {0x140000,0xd3743a04}, // MK5_v1.45_v2.54.zip
-        {0x140000,0x1dc78c29}, // MK5_v1.45_v2.56.zip
-        {0x140000,0x403fb6be}, // Ultra_FlashPass_EX_v1.45_XMenu_v2.52.zip
-        {0xc0000,0x1699663c}, // DSLinker_OS_stable_139_242.rar
-        {0xc0000,0x829bd09a}, // DSLinker_v1.40_v2.43_method2.rar
-    };
-    for (const auto &menu:menus)
-        if ((unsigned)st.st_size==menu.bytes && crc==menu.crc) return nullptr;
-    return "Unknown xmenu.dat";
+    static uint32_t buffer[512];
+    const char *error=nullptr;
+    unsigned remaining=st.st_size;
+    while (remaining) {
+        unsigned n=remaining<sizeof buffer ? remaining : sizeof buffer;
+        if (fread(buffer,1,n,f)!=n) { error="Menu read error"; break; }
+        if (remaining==(unsigned)st.st_size && !stockLayout(buffer,remaining)) {
+            error="Bad menu layout";
+            break;
+        }
+        remaining-=n;
+    }
+    if (!error && (fgetc(f)!=EOF || ferror(f))) error="Menu read error";
+    if (fclose(f)) error="Menu read error";
+    return error;
 }
 
 // Compare only the resources consumed by bank_try_patch. No NAND commands,

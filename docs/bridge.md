@@ -1,4 +1,4 @@
-# XuluDisk v0.5.3
+# XuluDisk v0.6.1
 
 This experimental build has its own recovery interface. It is separate
 from the file-based launcher. A working cart needs no firmware update
@@ -8,7 +8,7 @@ The B shortcut belongs to XuluDisk. Updating only the root `xmenu.dat`
 file leaves the installed firmware and its boot shortcuts unchanged.
 
 **Experimental rollback.** The nrioTool stock installer can recognize
-XuluDisk v0.5.3 (`c0555480eeae`), v0.5.2 (`035e6b582fe3`), v0.5.1 (`4b4ef64b65fb`), v0.5 (`702f59554020`), v0.4.1 (`5b38b2cee6d2`), v0.4 (`e935e9752c88`, `6a9f7d797d57` and `1fbff4c00e8f`) and two v0.3 builds (`755b432b2978` and
+XuluDisk v0.6.1 (`ba1cd599742f`), v0.6 (`00aa2a77ebe5`), v0.5.5 (`cc1e3ba849dc`), v0.5.4 (`ad830c8b4195`), v0.5.3 (`c0555480eeae`), v0.5.2 (`035e6b582fe3`), v0.5.1 (`4b4ef64b65fb`), v0.5 (`702f59554020`), v0.4.1 (`5b38b2cee6d2`), v0.4 (`e935e9752c88`, `6a9f7d797d57` and `1fbff4c00e8f`) and two v0.3 builds (`755b432b2978` and
 `8d9c0fa251fc`) by their fingerprints on a standard secondary map. The
 identifiers shown here are SHA-256 prefixes. **Install stock uDisk 1.45** requires separate
 backup storage, a recognized safe-mode route and a match for all six
@@ -73,8 +73,8 @@ photograph the last step. On the next boot use L + R to avoid mounting.
 ## Recovery controls
 
 The [stock comparison](recovery-review.md) describes v0.4.1. Version
-0.5 keeps seven actions. It adds a save check before manual stock boot
-and puts format access behind a separate warning in the stock submenu.
+0.6.1 has eight recovery actions. The native formatter and the embedded
+stock uDisk have separate entries. Both check for pending saves.
 
 Use D-pad Up/Down to highlight an action and A to select. The upper
 screen explains each action. L/R shoulder buttons page through reports.
@@ -83,26 +83,32 @@ output for this session. X starts a full six-step scan from the menu.
 
 | Action | What it does |
 | --- | --- |
-| Boot XMenu/XuluMenu | Starts XuluMenu directly. A recognized stock XMenu opens a checked uDisk confirmation. |
+| Boot XMenu/XuluMenu | Starts XuluMenu directly. Stock XMenu starts through uDisk with one press of A. |
 | Browse files | Opens the six-row browser |
 | Enter USB mode | Checks for a D12 or D14 adapter and asks for confirmation |
 | Run diagnostics | Checks all three embedded tools before checking the card |
 | Check save status | Checks the journal and resources, then compares two reads of the active 256 KiB SRAM window |
 | View storage and boot | Opens the system report after the same scan |
+| Format N-Card | Opens XuluDisk’s Quick and Full options with 32 or 64 KiB clusters |
 | Boot stock uDisk | Requests confirmation before starting the embedded copy for one session |
 
 ### Which menu will start?
 
-The first row reads the root xmenu.dat. A valid XuluMenu file goes directly
-to its launcher, which handles pending saves. For stock XMenu the direct
-choice recognizes the bundled reference and 23 additional complete
-archived images by file size and CRC32. This allows the stock handoff
-only. Save resources and restoration eligibility are checked separately.
-Set `NRIO_ARCHIVE` to the Fire Card archive root to exercise these
-matches in `tests/bridge-checks.sh`. Install bsdtar and unrar for RAR
-members requiring additional filters.
-It stops on an unknown file or a numbered autorun that would take priority.
-Use **Boot stock uDisk** for other stock startup routes. No menu is installed.
+Select **Boot XMenu/XuluMenu** and press **A** once. XuluMenu starts
+directly and handles pending saves. A readable stock-style `xmenu.dat`
+starts through the embedded uDisk loader. The separate **Boot stock uDisk**
+action retains its confirmation and format options.
+
+The manual route checks the compact header checksum, ARM9 and ARM7
+layout, file bounds and readability. Stock menus up to 2 MiB can use
+different graphics and padding without a full-file checksum match.
+Only use files you trust. These checks cannot establish that every byte
+of an unfamiliar program is correct. The full-file CRC remains available
+in diagnostics. Installation and restoration use separate checks.
+
+A numbered autorun takes priority in stock uDisk, so the manual XMenu
+action stops if one is present. A pending or unreadable save record
+also stops the handoff. The remaining recovery shortcuts are unchanged.
 
 ### Save protection and rescue
 
@@ -124,6 +130,35 @@ Use **Boot stock uDisk** for other stock startup routes. No menu is installed.
   the drive before unplugging. Slot-2 testing remains deferred.
 - Stage 2 remains a legacy startup shortcut on compatible direct-boot
   carts. It is separate from USB storage.
+
+### Format N-Card
+
+**Both modes erase all files on the N-Card, including the installed menu,
+games and saves.** Verify an independent backup before formatting. The
+native formatter has only been tested on simulated NAND.
+
+1. Hold **L + R** at boot. Select **Format N-Card** and press **A**.
+   This opens XuluDisk’s own options. No files are erased at this step.
+2. Press Up or Down for Quick or Full. Both erase the data area. Full
+   also tests usable blocks and updates the bad-block bitmap. It takes
+   longer and adds wear.
+3. Press Left or Right for stock 64 KiB or experimental aligned 32 KiB
+   clusters. Press **A** to review. **B** cancels before the erase.
+4. Only if you intend to erase the cart, release all buttons, then hold
+   **L + R** and press **A**. Keep power connected until the result.
+5. Power off. Restore the menu and files with nrioTool or USB. If the
+   format stopped, check the cart with nrioTool before restoring files.
+
+Native format requires a mounted N-Card and a clear save journal. For a
+missing filesystem use nrioTool from independent storage. The firmware
+checks both boot maps before confirmation, rechecks the save journal,
+unmounts FAT, then repeats the geometry and map checks. It runs from RAM
+and only permits writes to the data and applicable FTL metadata regions.
+The separate SD preview omits the writer.
+
+Use `python3 tools/sync-disk-format.py /path/to/nrioTool --check` to compare
+the imported sources. Run `sh tests/disk-format.sh` for the simulated NAND
+tests. The linked input replay is part of `tests/recovery-audit.py`.
 
 ### Stock format menu
 
@@ -238,8 +273,8 @@ need a console with Slot-2 and the corresponding adapter.
 
 ## Size and wear review
 
-The current v0.5.3 build occupies 665,152 raw bytes. Six 128 KiB allocations
-leave 121,280 bytes free. The packed update
+The current v0.6.1 build occupies 674,368 raw bytes. Six 128 KiB allocations
+leave 112,064 bytes free. The packed update
 uses 791,040 bytes including sector metadata. Check each new build with
 `python3 tests/updater-size.py /path/to/nrioTool`. The generator tests
 round-trip 6, 7, 8, 9 and 15 units and reject a byte beyond 15. That

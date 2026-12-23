@@ -1,6 +1,7 @@
 #ifdef XULU_BRIDGE
 #include <nds.h>
 #include <fat.h>
+#include <sys/iosupport.h>
 #include <unistd.h>
 #include "browser-state.h"
 #include "native/launch.h"
@@ -11,6 +12,9 @@
 #include "bridge-files.h"
 extern "C" {
 #include "bridge-sram.h"
+#ifndef XULU_DISK_PREVIEW
+#include "format/disk-format.h"
+#endif
 }
 
 void InitGUI(bool);
@@ -241,7 +245,7 @@ static bool allowStock() {
     return false;
 }
 
-static void requestStock(bool fromMenu) {
+static void requestStock() {
     if (report.saveBlocked || report.sramFault || (mounted && !ready)) {
         report.failed=true;
         report.reason=report.saveBlocked?"Save writeback locked":report.sramFault?"Check SRAM":"N-Card setup failed";
@@ -249,11 +253,56 @@ static void requestStock(bool fromMenu) {
     }
     if (mounted && !allowStock()) return;
     report.details=false;
-    report.stockMenu=fromMenu;
     report.formatMenu=false;
     report.unchecked=!mounted;
     report.rescue=false;
     report.confirm=true;
+}
+
+static const char *formatStage(udisk_native_format_stage stage) {
+    static const char *const labels[]={"Checking layout","Reading bad blocks","Erasing data",
+        "Writing filesystem","Writing block map","Complete","Testing blocks","Saving bad blocks"};
+    return labels[stage];
+}
+
+static void formatProgress(void *,udisk_native_format_stage stage,uint32_t done,uint32_t total) {
+    report.reason=formatStage(stage);
+    report.formatInfo[0]=0;
+    if (total) snprintf(report.formatInfo,sizeof report.formatInfo,"%lu / %lu blocks",
+                        (unsigned long)done,(unsigned long)total);
+    bridgeDisplay();
+}
+
+static disk_plan plan;
+static bool released;
+
+static void runFormat() {
+    report.confirm=false;
+    report.formatState=Report::Closed;
+    if (!allowStock()) return;
+    // No filesystem calls, launches or remounts once the driver is detached.
+    // The formatter, UI, fonts and progress buffers all live in RAM.
+    report.formatState=Report::Progress;
+    formatProgress(nullptr,UDISK_FORMAT_CHECK,0,0);
+    fatUnmount("fat:");
+    mounted=ready=false;
+    udisk_native_format_report result{};
+    if (FindDevice("fat:/")>=0) {
+        report.formatState=Report::Stopped;
+        report.reason="Cannot unmount N-Card";
+        strcpy(report.formatInfo,"No format writes made.");
+    } else if (disk_run(&plan,report.fullFormat,report.aligned32,formatProgress,&result)) {
+        report.formatState=Report::Success;
+        report.reason="Filesystem verified";
+        snprintf(report.formatInfo,sizeof report.formatInfo,"%lu blocks skipped",(unsigned long)result.bad_blocks);
+    } else {
+        report.formatState=Report::Stopped;
+        report.reason=formatStage(result.stage);
+        if (result.stage==UDISK_FORMAT_CHECK) strcpy(report.formatInfo,"No format writes made.");
+        else snprintf(report.formatInfo,sizeof report.formatInfo,"Page %08lX",(unsigned long)result.page);
+    }
+    bridgeDisplay();
+    for (;;) swiWaitForVBlank();
 }
 
 static void confirmStock(unsigned key) {
@@ -274,7 +323,7 @@ static void confirmStock(unsigned key) {
         report.rescue=true;
         return;
     }
-    const bool format=key==KEY_X && !report.stockMenu;
+    const bool format=key==KEY_X;
     if (!format && key!=KEY_A) return;
     report.confirm=false;
     if (!mounted && !mount(true,false)) {
@@ -294,7 +343,7 @@ static void confirmStock(unsigned key) {
         report.confirm=report.formatMenu=true;
         return;
     }
-    handoff(nullptr,report.stockMenu?4:0);
+    handoff(nullptr,0);
 }
 
 static void fileBoot() {
@@ -309,8 +358,8 @@ static void fileBoot() {
     if (menu==FileMenu::Xulu) handoff("/xmenu.dat",0);
     else if (menu==FileMenu::Stock) {
         const char *error=stockMenuCheck("/xmenu.dat");
-        if (!error) requestStock(true);
-        else { report.reason=error; report.failed=true; }
+        if (error) { report.reason=error; report.failed=true; }
+        else if (allowStock()) handoff(nullptr,4);
     } else {
         report.reason=menu==FileMenu::ReadError?"Menu read error":
                       menu==FileMenu::Missing?"Missing xmenu.dat":"Invalid xmenu.dat";
@@ -442,14 +491,36 @@ extern "C" __attribute__((noinline)) void bridgeFiles() {
         fifoSendValue32(FIFO_USER_02,1);
         bridgeDisplay();
         unsigned k;
-        do { swiWaitForVBlank(); scanKeys(); k=keysDown(); }
-        while (!(k&(KEY_L|KEY_R|KEY_A|KEY_B|KEY_X|KEY_Y|KEY_DOWN|KEY_UP)));
+        do {
+            swiWaitForVBlank();
+            scanKeys();
+            k=keysDown();
+#ifndef XULU_DISK_PREVIEW
+            if (report.formatState==Report::Review && !(keysHeld()&(KEY_L|KEY_R|KEY_A))) released=true;
+#endif
+        } while (!(k&(KEY_L|KEY_R|KEY_A|KEY_B|KEY_X|KEY_Y|KEY_DOWN|KEY_UP|
+                    (report.formatState ? KEY_LEFT|KEY_RIGHT : 0))));
         fifoSendValue32(FIFO_USER_02,0);
         if (report.confirm) {
-            if (k&KEY_B) { report.confirm=false; continue; }
+            if (k&KEY_B) { report.confirm=false; report.formatState=Report::Closed; continue; }
             if (keysHeld()&(KEY_START|KEY_SELECT)) continue;
 #ifndef XULU_DISK_PREVIEW
-            if (report.selected==USB && !report.rescue) {
+            if (report.formatState==Report::Options) {
+                if (k==KEY_UP || k==KEY_DOWN) report.fullFormat=!report.fullFormat;
+                if (k==KEY_LEFT || k==KEY_RIGHT) report.aligned32=!report.aligned32;
+                if (k==KEY_A) {
+                    released=false;
+                    if (disk_plan_read(&plan)) report.formatState=Report::Review;
+                    else {
+                        report.formatState=Report::Closed;
+                        report.confirm=false;
+                        report.reason="Check boot maps";
+                        report.failed=true;
+                    }
+                }
+            } else if (report.formatState==Report::Review) {
+                if (released && (k&KEY_A) && keysHeld()==(KEY_L|KEY_R|KEY_A)) runFormat();
+            } else if (report.selected==USB && !report.rescue) {
                 if (k!=KEY_A) continue;
                 report.confirm=false;
                 probed=false;
@@ -502,7 +573,7 @@ extern "C" __attribute__((noinline)) void bridgeFiles() {
             report.confirm=true;
         } else {
             report.failed=false;
-            report.reason=report.selected==USB?"DSi has no Slot-2":"Launch disabled";
+            report.reason=report.selected==Format?"Format disabled":report.selected==USB?"DSi has no Slot-2":"Launch disabled";
 #else
         } else if (report.selected==Launch && !report.sramFault) {
             fileBoot();
@@ -520,7 +591,18 @@ extern "C" __attribute__((noinline)) void bridgeFiles() {
                 report.rescue=report.formatMenu=false;
                 report.details=false;
                 report.confirm=true;
-            } else requestStock(false);
+            } else if (report.selected==Format) {
+                if (!mount(true,false)) {
+                    report.failed=true;
+                    report.reason=mounted?"N-Card setup failed":"FAT mount failed";
+                    continue;
+                }
+                if (!allowStock()) continue;
+                report.details=report.rescue=report.formatMenu=false;
+                report.fullFormat=report.aligned32=false;
+                report.formatState=Report::Options;
+                report.confirm=true;
+            } else requestStock();
 #endif
         }
     }

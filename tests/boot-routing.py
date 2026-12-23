@@ -58,7 +58,7 @@ def quiet_log(image,sym):
 
 
 def replay(image, sym, expected, keys=0, usb=False, fat=True, dsi=False, files=(), auto=True, ready=True, saved=True, menu=None, buttons=None,
-           fault=None, lookups=None, reason=None, trace=None, browse=False, board=None, boot_verbose=False, quiet=False):
+           fault=None, lookups=None, reason=None, trace=None, browse=False, board=None, boot_verbose=False, quiet=False, format_keys=False):
     offset, _, base, size = struct.unpack_from("<4I", image, 32)
     assert base == BASE
     cpu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
@@ -80,6 +80,7 @@ def replay(image, sym, expected, keys=0, usb=False, fat=True, dsi=False, files=(
     xy_enabled = False
     repeat = 0
     header_reads = 0
+    menu_pos = 0
     if browse:
         send = next(addr for name,addr in sym.items() if name.startswith("_ZN6bridgeL4sendE"))
     # XuluDisk has its own minimal browser. Neither menu contains recovery.
@@ -94,7 +95,7 @@ def replay(image, sym, expected, keys=0, usb=False, fat=True, dsi=False, files=(
         return bytes(emu.mem_read(at, 32)).split(b"\0", 1)[0].decode()
 
     def hook(emu, pc, _, __):
-        nonlocal directory, repeat, header_reads, xy_enabled
+        nonlocal directory, repeat, header_reads, xy_enabled, menu_pos
         r0 = emu.reg_read(UC_ARM_REG_R0)
         if keys&B and buttons is None and pc in (sym.get("stat"),sym.get("access"),
                                                sym.get("fopen"),sym.get("_ZN7browser9readStateEv")):
@@ -132,6 +133,7 @@ def replay(image, sym, expected, keys=0, usb=False, fat=True, dsi=False, files=(
             result = 0
         elif pc == sym.get("_ZN6bridge14stockMenuCheckEPKc"):
             events.append("stock check")
+            if fault in ("real menu","short menu"): return
             result=0
         elif pc == sym.get("checkSRLbinary"):
             assert not xy_enabled
@@ -143,10 +145,27 @@ def replay(image, sym, expected, keys=0, usb=False, fat=True, dsi=False, files=(
             assert r0 == 9
             xy_enabled = bool(emu.reg_read(UC_ARM_REG_R1))
             result = 1
+        elif pc == sym.get("disk_plan_read"):
+            assert format_keys
+            events.append("format plan")
+            result = int(fault!="bad plan")
+        elif pc == sym.get("fatUnmount"):
+            assert format_keys and path(emu)=="fat:"
+            events.append("unmount")
+            result = 0
+        elif format_keys and pc == sym.get("FindDevice"):
+            assert path(emu)=="fat:/"
+            result = 0xffffffff
+        elif pc == sym.get("disk_run"):
+            assert format_keys
+            events.append(("format",emu.reg_read(UC_ARM_REG_R1),emu.reg_read(UC_ARM_REG_R2)))
+            emu.emu_stop()  # Never enter raw I/O during input replay.
+            return
         elif pc == sym["scanKeys"]:
             result = 0
         elif pc == sym["keysHeld"]:
-            result = keys if xy_enabled or "bridgeFiles" not in sym else keys & ~(X|Y)
+            if format_keys and len(presses)<len(buttons): result=repeat
+            else: result = keys if xy_enabled or "bridgeFiles" not in sym else keys & ~(X|Y)
         elif pc == sym["keysDown"]:
             assert not dsi, "DSi startup should enter the browser without waiting for A"
             if buttons is not None and not presses:
@@ -215,6 +234,16 @@ def replay(image, sym, expected, keys=0, usb=False, fat=True, dsi=False, files=(
         elif pc == sym.get("fopen"):
             assert path(emu)=="/xmenu.dat"
             result = 0 if fault == ("/xmenu.dat","open") else 1
+            menu_pos=0
+        elif fault in ("real menu","short menu") and pc in (sym.get("fgetc"),sym.get("ferror")):
+            result=0xffffffff if pc==sym.get("fgetc") else 0
+        elif fault in ("real menu","short menu") and pc==sym.get("fread"):
+            result=emu.reg_read(UC_ARM_REG_R2)
+            if fault=="short menu" and menu_pos: result-=1
+            chunk=menu[menu_pos:menu_pos+result]
+            assert len(chunk)==result
+            emu.mem_write(r0,chunk)
+            menu_pos+=result
         elif pc == sym.get("fread"):
             emu.mem_write(r0,menu[:0x214])
             result = 0x213 if fault == ("/xmenu.dat","read") else 0x214
@@ -245,7 +274,7 @@ def replay(image, sym, expected, keys=0, usb=False, fat=True, dsi=False, files=(
         emu.reg_write(UC_ARM_REG_PC, emu.reg_read(UC_ARM_REG_LR))
 
     cpu.hook_add(UC_HOOK_CODE, hook)
-    cpu.emu_start(sym["main"] | 1, STOP, count=100000)
+    cpu.emu_start(sym["main"] | 1, STOP, count=300000 if fault=="real menu" else 100000)
     if browse and (fault == "handoff" or not events[-1].startswith("fat:/")):
         assert cpu.reg_read(UC_ARM_REG_PC) == sym["keysDown"], events
     assert events == expected and not presses, (events, expected, presses)

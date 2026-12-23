@@ -41,6 +41,9 @@ int main(int argc,char **argv) {
         assert(!unlink("fat:/autorun1.nds"));
         archived[0x8000]^=1;
         put("fat:/xmenu.dat",archived);
+        assert(!stockMenuCheck("fat:/xmenu.dat"));
+        archived[0x15e]^=1;
+        put("fat:/xmenu.dat",archived);
         assert(stockMenuCheck("fat:/xmenu.dat"));
     }
     if (argc>3) printf("PASS %d archive menus, overrides and changed bytes\n",argc-3);
@@ -60,6 +63,24 @@ int main(int argc,char **argv) {
     assert(stockMenuCheck("fat:/xmenu.dat"));
     assert(!unlink("fat:/autorun2.nds"));
     put("fat:/xmenu.dat",stockFile.substr(0,stockFile.size()-1)+char(stockFile.back()^1));
+    assert(!stockMenuCheck("fat:/xmenu.dat"));
+    put("fat:/xmenu.dat",stockFile+std::string(512,'Z'));
+    assert(!stockMenuCheck("fat:/xmenu.dat"));
+    // Section overlap and invalid entry points still fail with a valid header CRC.
+    for (int offset : {0x24,0x30,0x34,0x3c,0x80}) {
+        std::string bad=stockFile;
+        memset(&bad[offset],offset==0x30 ? 0 : 0xff,4);
+        uint16_t crc=0xffff;
+        for (int j=0;j<0x15e;++j) {
+            crc^=uint8_t(bad[j]);
+            for (int k=0;k<8;++k) crc=(crc>>1)^((crc&1)?0xa001:0);
+        }
+        bad[0x15e]=char(crc);
+        bad[0x15f]=char(crc>>8);
+        put("fat:/xmenu.dat",bad);
+        assert(stockMenuCheck("fat:/xmenu.dat"));
+    }
+    put("fat:/xmenu.dat",stockFile.substr(0,0x4000));
     assert(stockMenuCheck("fat:/xmenu.dat"));
     put("fat:/xmenu.dat",stockFile);
     scanFiles(r);
@@ -158,7 +179,7 @@ int main(int argc,char **argv) {
         for (bool preview:{false,true}) {
             r.preview=preview;
             screen.top(r);screen.bottom(r);
-            assert(screen.pixels[(36+20*i)*256+9]==cyan);
+            assert(screen.pixels[(32+18*i)*256+9]==cyan);
             assert(ui::measure(choices[i].title)<=153);
             assert(ui::measure(choices[i].first)<=224 && ui::measure(choices[i].second)<=224);
             assert(ui::measure(choices[i].hint)<=224);

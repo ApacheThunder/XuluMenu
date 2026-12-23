@@ -1,0 +1,106 @@
+// Exercise the installed formatter through the raw NAND API on a sparse fake cart.
+#include "disk-format.h"
+#include "raw_nand.h"
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+
+static struct nand_geometry chip;
+static uint32_t floor_page, spare_page, mutations, data_page;
+static bool unsafe, broken, fail_read;
+static uint8_t records[1024][PAGE_RECORD_SIZE];
+static uint32_t pages[1024], used;
+
+static unsigned find(uint32_t page) {
+    unsigned i=0;
+    while (i<used && pages[i]!=page) ++i;
+    return i;
+}
+
+bool nand_probe(struct nand_geometry *out) { *out=chip; return true; }
+bool nand_load_page(u32 page,bool spare) { assert(spare); spare_page=page; return true; }
+bool nand_read_spare(u8 *buf) {
+    unsigned i=find(spare_page);
+    if (i<used) memcpy(buf,records[i]+PAGE_SIZE,SPARE_SIZE);
+    else memset(buf,255,SPARE_SIZE);
+    return true;
+}
+static void put(u8 *p,u32 n) {
+    for (int i=0;i<4;++i) p[i]=n>>(8*i);
+}
+bool nand_read_main(u32 sector,u32 count,u8 *buf) {
+    if (count==1) {
+        u32 at=sector*512;
+        memset(buf,0,512);
+        if (at==1024) {
+            if (!broken) memcpy(buf,"DSGB",4);
+            memcpy(buf+12,"DSGB",4);
+        } else if (at==0x8000 || at==0x40000) {
+            for (unsigned i=0;i<48;++i) put(buf+i*4,(at==0x8000?0x20000:0x80000)+i*0x4000);
+            if (unsafe && at==0x40000) put(buf+47*4,floor_page*PAGE_SIZE);
+        } else {
+            assert(at==0x20000 || at==0x80000);
+            put(buf+128,at==0x20000?0x17640:0xa4a40);
+        }
+        return true;
+    }
+    assert(count==4 && sector%4==0 && sector<chip.sectors);
+    if (fail_read) return false;
+    unsigned i=find(sector/4);
+    if (i<used) memcpy(buf,records[i],PAGE_SIZE);
+    else memset(buf,255,PAGE_SIZE);
+    return true;
+}
+bool nand_erase_block(u32 page) {
+    assert(page>=floor_page && page<chip.sectors/4 && !(page%chip.pages_per_block));
+    ++mutations;
+    for (unsigned i=0;i<used;) {
+        if (pages[i]-page<chip.pages_per_block) {
+            pages[i]=pages[--used];
+            if (i!=used) memcpy(records[i],records[used],PAGE_RECORD_SIZE);
+        } else ++i;
+    }
+    return true;
+}
+bool nand_program_page(u32 page,const u8 *record) {
+    assert(page>=floor_page && page<chip.sectors/4 && used<1024 && find(page)==used);
+    ++mutations;
+    pages[used]=page;
+    memcpy(records[used++],record,PAGE_RECORD_SIZE);
+    return true;
+}
+int main(void) {
+    for (unsigned n=64;n<=128;n*=2) for (int mode=0;mode<4;++mode) {
+        bool full=mode&2, small=mode&1;
+        chip=(struct nand_geometry){123,n==64?0x40000:0x200000,n};
+        data_page=64*n;
+        floor_page=data_page-(full?1024:512);
+        used=mutations=0;
+        struct disk_plan plan;
+        struct udisk_native_format_report result;
+        broken=true;
+        assert(!disk_plan_read(&plan));
+        broken=false;
+        unsafe=true;
+        assert(!disk_plan_read(&plan));
+        unsafe=false;
+        assert(disk_plan_read(&plan));
+        ++chip.id;
+        assert(!disk_run(&plan,full,small,NULL,&result));
+        --chip.id;
+        fail_read=true;
+        assert(!disk_run(&plan,full,small,NULL,&result));
+        fail_read=false;
+        assert(!mutations);
+        assert(disk_run(&plan,full,small,NULL,&result));
+        assert(mutations && result.stage==UDISK_FORMAT_COMPLETE && !result.bad_blocks);
+        assert(result.tested_blocks==(full?chip.sectors/(4*n)-64:0));
+        unsigned boot=find(data_page+62*n/4);
+        assert(boot<used && records[boot][510]==0x55 && records[boot][511]==0xaa);
+        assert(records[boot][13]==(small?64:128));
+        assert(result.map_address==(data_page-512)*PAGE_SIZE);
+        assert(result.bitmap_address==(full?(data_page-1024)*PAGE_SIZE:0));
+        printf("PASS %u pages, %s, %u KiB, protected prefix and preflight failures\n",
+               n,full?"Full":"Quick",small?32:64);
+    }
+}

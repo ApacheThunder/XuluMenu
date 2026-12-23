@@ -17,6 +17,9 @@ include $(DEVKITARM)/ds_rules
 #---------------------------------------------------------------------------------
 BUILD		:= build
 SOURCES		:= source source/native
+ifeq ($(TARGET),xulu-bridge)
+SOURCES += source/format
+endif
 INCLUDES	:= include
 DATA		:= ../data
 GRAPHICS	:= gfx
