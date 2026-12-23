@@ -14,6 +14,7 @@ extern "C" {
 }
 
 void InitGUI(bool);
+namespace ui { void connectConsole(); }
 namespace bridge {
 static Report report{};
 static Canvas frame;
@@ -28,8 +29,8 @@ static unsigned used;
 static bool capture, escape;
 
 // Preserve the actual save handler's output separately from boot decisions.
-void logText(const char *data,size_t size) {
-    if (!capture) return;
+bool logText(const char *data,size_t size) {
+    if (!capture) return graphics;
     for (size_t i=0;i<size;++i) {
         if (data[i]==27) { escape=true; continue; }
         if (escape) {
@@ -43,6 +44,7 @@ void logText(const char *data,size_t size) {
         }
         if (data[i]>=32) message[used++]=data[i];
     }
+    return report.verbose && graphics;
 }
 
 extern "C" __attribute__((noinline)) void bridgeVideo() {
@@ -120,6 +122,9 @@ static bool mount(bool show,bool settings=true) {
     if (!settings) return true;
     start("Read settings",show);
     browser::readState();
+    // Only normal startup uses the preference. Never override a recovery
+    // session's Y toggle, or force settings reads on B and USB shortcuts.
+    if (!show && browser::prefs.value[browser::BootVerbose]) report.verbose=true;
     bool automatic=browser::prefs.value[browser::AutoXMenu];
     report.finish(automatic?"Auto XMenu on":"Auto XMenu off");
     report.set(System,4,"Auto XMenu",automatic?"On":"Off");
@@ -315,8 +320,11 @@ static void fileBoot() {
 
 static bool finishSave() {
     if (report.saveBlocked) return false;
-    bridgeVideo();
+    if (!graphics && !report.verbose) ui::connectConsole();
     start("Save writeback");
+    used=0;
+    escape=false;
+    for (auto &row:report.data[Messages]) row={};
     capture=true;
     bool saved=xulu_finish_pending_native_save();
     logText("\n",1);
@@ -326,7 +334,10 @@ static bool finishSave() {
         report.saveBlocked=true;
         report.failed=true;
         report.reason="Save writeback failed";
-        if (report.data[Messages][0].key) report.page=Messages;
+        if (!report.data[Messages][0].key)
+            report.append(Messages,"","Keep the cart and save files.",coral);
+        report.page=Messages;
+        report.details=true;
     }
     return saved;
 }

@@ -51,6 +51,10 @@ other games the checks verify file integrity, not in-game validity.
 Pending journals or unfinished save swaps block changes. The operation works
 on files only. It never writes directly to the SRAM or raw save banks.
 
+**Verbose boot** controls XuluDisk 0.5.3 startup messages. It defaults to
+off and does not suppress save errors. Hold X on startup for a single
+verbose boot.
+
 ### Game information and per-game settings
 
 Highlight a retail game and press **X**. The heading shows the game code,

@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 from unicorn import Uc, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_CODE, UC_HOOK_MEM_READ
-from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_SP
+from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3, UC_ARM_REG_SP
 
 X, Y = 1024, 2048
 BASE, STOP = 0x02000000, 0x023f0000
@@ -35,8 +35,30 @@ def slot2(cpu, sym, d14, d12):
     return reads
 
 
+def quiet_log(image,sym):
+    # No LCD memory is mapped. A quiet write must still record the reason.
+    offset,_,base,size=struct.unpack_from("<4I",image,32)
+    cpu=Uc(UC_ARCH_ARM,UC_MODE_ARM)
+    cpu.mem_map(base,0x400000)
+    cpu.mem_write(base,image[offset:offset+size])
+    start=sym["__bss_start__"]
+    cpu.mem_write(start,bytes(sym["__bss_end__"]-start))
+    cpu.mem_write(sym["_ZN6bridgeL7captureE"],b"\1")
+    msg=b"\x1b[2JWriting previous save...\nSave read failed.\n"
+    cpu.mem_write(STOP+64,msg)
+    for reg,val in ((UC_ARM_REG_R2,STOP+64),(UC_ARM_REG_R3,len(msg)),
+                    (UC_ARM_REG_SP,STOP-128),(UC_ARM_REG_LR,STOP|1)):
+        cpu.reg_write(reg,val)
+    cpu.emu_start(sym["_ZN2uiL12writeConsoleEP6_reentPvPKcj"]|1,STOP,count=100000)
+    assert cpu.reg_read(UC_ARM_REG_PC)==STOP and cpu.reg_read(UC_ARM_REG_R0)==len(msg)
+    messages=sym["_ZN6bridgeL6reportE"]+5*7*72
+    for i,line in enumerate((b"Writing previous save...",b"Save read failed.")):
+        assert bytes(cpu.mem_read(messages+i*72+4,64)).split(b"\0")[0]==line
+    print("PASS quiet writeback captures messages without initialized video")
+
+
 def replay(image, sym, expected, keys=0, usb=False, fat=True, dsi=False, files=(), auto=True, ready=True, saved=True, menu=None, buttons=None,
-           fault=None, lookups=None, reason=None, trace=None, browse=False, board=None):
+           fault=None, lookups=None, reason=None, trace=None, browse=False, board=None, boot_verbose=False, quiet=False):
     offset, _, base, size = struct.unpack_from("<4I", image, 32)
     assert base == BASE
     cpu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
@@ -100,7 +122,11 @@ def replay(image, sym, expected, keys=0, usb=False, fat=True, dsi=False, files=(
             result = 0
         elif browse and pc == sym["keysDownRepeat"]:
             result = repeat
+        elif pc == sym.get("_ZN2ui14connectConsoleEv"):
+            result = 0
         elif pc in (sym.get("bridgeVideo"),sym.get("bridgeDisplay")):
+            if quiet:
+                raise AssertionError("Quiet stock startup touched video")
             if pc == sym.get("bridgeDisplay"):
                 screens.append(pc)
             result = 0
@@ -151,6 +177,7 @@ def replay(image, sym, expected, keys=0, usb=False, fat=True, dsi=False, files=(
             result = ready
         elif pc == sym["_ZN7browser9readStateEv"]:
             emu.mem_write(sym["_ZN7browser5prefsE"]+8*4, struct.pack("<I", auto))
+            emu.mem_write(sym["_ZN7browser5prefsE"]+9*4, struct.pack("<I", boot_verbose))
             result = 0
         elif pc == sym["xulu_finish_pending_native_save"]:
             events.append("save check")
@@ -275,6 +302,7 @@ if __name__ == "__main__":
             start=banner+0x240+256*i
             assert bridge[start:start+256].decode("utf-16le").rstrip("\0")=="XuluDisk"
         assert recovery <= bs.keys() and not (browser | {"menu_ds_bin"}) & bs.keys()
+        quiet_log(bridge,bs)
         normal = ["USB probe", "retail init", "mount"]
         autoruns = ("/autorun1.nds", "/autorun2.nds", "/autorun3.nds")
         replay(bridge, bs, normal+["mount failure"], fat=False)
@@ -323,7 +351,10 @@ if __name__ == "__main__":
         struct.pack_into("<I",broken,0x30,len(menu)-1)
         replay(bridge, bs, normal+["lite","blocked"], menu=bytes(broken))
         stock = bytes(0x1000)
-        replay(bridge, bs, normal+["save check","payload 0"], menu=stock)
+        assert replay(bridge, bs, normal+["save check","payload 0"], menu=stock,quiet=True)==0
+        assert replay(bridge, bs, normal+["save check","payload 0"], menu=stock,boot_verbose=True)>0
+        assert replay(bridge, bs, normal+["save check","payload 0"], menu=stock,keys=X)>0
+        assert replay(bridge, bs, normal+["save check","blocked"], menu=stock,saved=False,reason="Save writeback failed")>0
         replay(bridge, bs, normal+["blocked"], menu=stock, auto=False)
         replay(bridge, bs, normal+["lite","blocked"], menu=None)
         replay(bridge, bs, ["shortcut"], keys=L|R)

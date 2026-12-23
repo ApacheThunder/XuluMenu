@@ -6,7 +6,7 @@
 #include "native/launch-spinner.h"
 
 #ifdef XULU_BRIDGE
-namespace bridge { void logText(const char *,size_t); }
+namespace bridge { bool logText(const char *,size_t); }
 #endif
 
 namespace ui {
@@ -16,7 +16,7 @@ static ssize_t writeConsole(struct _reent *,void *,const char *data,size_t len) 
     browser::traceText(data,len);
     const bool verbose=browser::verboseLaunch;
 #else
-    bridge::logText(data,len);
+    if (!bridge::logText(data,len)) return len;
     const bool verbose=false;
 #endif
     for (size_t i=0;i<len;++i) console.put(uint8_t(data[i]),verbose);
@@ -31,6 +31,16 @@ void consoleInk(uint16_t fg,uint16_t bg,uint16_t wallpaper) {
 #else
     Console::launchInk(BG_PALETTE_SUB,fg,bg,wallpaper);
 #endif
+}
+// A quiet recovery boot needs the save log without initializing video.
+void connectConsole() {
+    static devoptab_t device={};
+    if (devoptab_list[STD_OUT]==&device && devoptab_list[STD_ERR]==&device) return;
+    device.name="ui";
+    device.write_r=writeConsole;
+    devoptab_list[STD_OUT]=devoptab_list[STD_ERR]=&device;
+    setvbuf(stdout,nullptr,_IONBF,0);
+    setvbuf(stderr,nullptr,_IONBF,0);
 }
 void initConsole() {
     int layer=bgInitSub(0,BgType_Text4bpp,BgSize_T_256x256,14,0);
@@ -53,11 +63,6 @@ void initConsole() {
     xulu_spinner_init(map,gfx,BG_PALETTE_SUB);
     irqSet(IRQ_VBLANK,xulu_spinner_vblank);
 #endif
-    static devoptab_t device={};
-    device.name="ui";
-    device.write_r=writeConsole;
-    devoptab_list[STD_OUT]=devoptab_list[STD_ERR]=&device;
-    setvbuf(stdout,nullptr,_IONBF,0);
-    setvbuf(stderr,nullptr,_IONBF,0);
+    connectConsole();
 }
 }

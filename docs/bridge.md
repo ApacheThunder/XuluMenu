@@ -1,4 +1,4 @@
-# XuluDisk v0.5.2
+# XuluDisk v0.5.3
 
 This experimental build has its own recovery interface. It is separate
 from the file-based launcher. A working cart needs no firmware update
@@ -8,7 +8,7 @@ The B shortcut belongs to XuluDisk. Updating only the root `xmenu.dat`
 file leaves the installed firmware and its boot shortcuts unchanged.
 
 **Experimental rollback.** The nrioTool stock installer can recognize
-XuluDisk v0.5.2 (`035e6b582fe3`), v0.5.1 (`4b4ef64b65fb`), v0.5 (`702f59554020`), v0.4.1 (`5b38b2cee6d2`), v0.4 (`e935e9752c88`, `6a9f7d797d57` and `1fbff4c00e8f`) and two v0.3 builds (`755b432b2978` and
+XuluDisk v0.5.3 (`c0555480eeae`), v0.5.2 (`035e6b582fe3`), v0.5.1 (`4b4ef64b65fb`), v0.5 (`702f59554020`), v0.4.1 (`5b38b2cee6d2`), v0.4 (`e935e9752c88`, `6a9f7d797d57` and `1fbff4c00e8f`) and two v0.3 builds (`755b432b2978` and
 `8d9c0fa251fc`) by their fingerprints on a standard secondary map. The
 identifiers shown here are SHA-256 prefixes. **Install stock uDisk 1.45** requires separate
 backup storage, a recognized safe-mode route and a match for all six
@@ -35,6 +35,20 @@ The build packs it with zlib. The other two embedded programs use the
 original LZ10 inputs. To refresh, run `make nrio` in the updated
 nrio-usb-disk source, then `python3 tools/sync-usb.py /path/to/XuluMenu /path/to/nrioTool`
 and rebuild both consumers. See [USB notices](../USB-MOUNT-LICENSES.txt).
+
+## Quiet save writeback
+
+Normal stock XMenu startup still checks and finishes pending saves.
+Successful writeback stays off-screen by default. A failure stops the
+handoff and opens recovery with the captured messages. Leave power on
+until the menu appears.
+
+Hold **X** during startup for a one-time trace. For persistent output,
+enable **Verbose boot** in XuluMenu settings or in nrioTool under
+**Utility Menu → XuluMenu → Settings**. Both store `BootVerbose=1` in
+`DSYSTEM/XULU.INI`. A missing setting defaults to off. This option is
+independent of per-game diagnostics and launch logging. The recovery
+screen's **Y** toggle remains temporary.
 
 ## Startup controls
 
@@ -224,7 +238,7 @@ need a console with Slot-2 and the corresponding adapter.
 
 ## Size and wear review
 
-The current v0.5.2 build occupies 665,152 raw bytes. Six 128 KiB allocations
+The current v0.5.3 build occupies 665,152 raw bytes. Six 128 KiB allocations
 leave 121,280 bytes free. The packed update
 uses 791,040 bytes including sector metadata. Check each new build with
 `python3 tests/updater-size.py /path/to/nrioTool`. The generator tests
