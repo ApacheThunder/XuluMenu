@@ -52,7 +52,8 @@ static bool xulu_browser_writes(bool enabled) {
 }
 #endif
 #include "native/b7-auto.h"
-static bool read_checked_chunk(uint32_t lba,void *buf) {
+static bool read_checked_chunk(uint32_t lba,void *buf,unsigned bytes) {
+    assert(bytes==BANK_CHUNK);
     memset(buf,0,16384);
     for (unsigned i=0;i<8;i++) ((uint32_t*)buf)[512*i]=lba;
     return true;

@@ -1,4 +1,5 @@
 #include "native/retail-slot.h"
+#include "native/retail-map.h"
 
 #include <assert.h>
 #include <stdio.h>
@@ -80,6 +81,15 @@ int main(void)
     static uint32_t map[1562];
     for (unsigned i = 0; i < 1562; ++i) map[i] = 0x084b4000 + i * 0x4000;
     for (unsigned size = 0x20000; size <= 0x40000; size *= 2) {
+        // A full 256 MiB map can reuse one verified padding address.
+        static uint32_t padded[XULU_RETAIL_TABLE_BYTES/4];
+        memcpy(padded,map,sizeof map);
+        for (unsigned i=1562;i<sizeof padded/4;i++) padded[i]=0x12000000;
+        start(size);
+        assert(publish(BASE,padded,sizeof padded/4)==XULU_SLOT_OK);
+        assert(!memcmp(card.data,padded,sizeof padded));
+        assert(publish(BASE,padded,sizeof padded/4)==XULU_SLOT_OK);
+        assert(card.erases==1 && card.writes==32);
         const unsigned neighbor = size / 2048;
         start(size);
         card.data[0][0] = 0xdeadbeef; // An older map need not match our own encoding rules.

@@ -30,9 +30,17 @@ static uint32_t whole, trim;
 static unsigned logical_reads;
 static int bad_chain, extra_padding;
 static unsigned boundary=24;
+#define XULU_PAD_PATH "XULUPAD.BIN"
+enum { PAD=0x1f000000, PAD_LBA=0x220000 };
+static unsigned pad_creates,pad_count,pad_start,pad_fault,pad_address=PAD;
 static uint32_t nrio_cached_logical_page;
 
 static bool physical_sector(void *ctx,uint32_t sector,uint32_t *out) {
+    if(sector>=PAD_LBA){
+        *out=pad_address+(sector-PAD_LBA)*512;
+        return !(pad_fault==1 && sector==PAD_LBA+31);
+    }
+    if(damage==9 && sector>=LBA+28 && sector<LBA+32) return false;
     if(sector>=0x200000 && (sector-0x200000)/32==2 && sector%32>=24){
         *out=FIX+(sector-0x200000)*512+0x200000;
         return true;
@@ -48,7 +56,7 @@ static bool equal_pending_pages(void *ctx,uint32_t from,uint32_t to,uint32_t n){
 }
 static bool DLDI_ReadSectors(uint32_t lba,unsigned count,void *buf){
     if(count==1){ assert(lba==LBA-AT/512); memcpy(buf,rom,512); return true; }
-    assert(lba==LBA && count==32);
+    assert(lba==LBA && count==(trim?(trim+511)/512:32));
     for(unsigned i=0;i<count;i++){
         uint32_t a; physical_sector(NULL,lba+i,&a);
         uint32_t delta=a-(i<boundary?PREFIX:SUFFIX);
@@ -60,6 +68,13 @@ static bool DLDI_ReadSectors(uint32_t lba,unsigned count,void *buf){
 }
 static bool read_slot_page(void *ctx,uint32_t address,uint32_t *out,uint32_t *spare){
     memset(spare,0,64);
+    if(address>=pad_address && address<pad_address+BANK_CHUNK){
+        memset(out,255,2048);
+        if(pad_fault!=2) spare[0]=0xaa55aa55;
+        if(pad_fault==3 && address==pad_address+14336) out[511]=0;
+        if(pad_fault==4) spare[12]=3;
+        return true;
+    }
     unsigned run=address&~(BANK_CHUNK-1u);
     if(run==PREFIX || run==SUFFIX) {
         unsigned off=address-run;
@@ -85,7 +100,7 @@ static bool read_slot_page(void *ctx,uint32_t address,uint32_t *out,uint32_t *sp
     if(damage==2) spare[12]=3;
     return damage!=4;
 }
-static int nrio_check_sector(uint8_t *data,const uint8_t *spare){return *spare;}
+static int nrio_check_sector(uint8_t *data,const uint8_t *spare){return *spare==0x55?0:*spare;}
 static bool read_checked_chunk"""+chunk+r"""
 #include "b7-verify.inc"
 #include <sys/stat.h>
@@ -102,7 +117,7 @@ static bool read_checked_chunk"""+chunk+r"""
 #define nrio_use_stock_map_transfers(x) ((void)0)
 #define DLDI_Shutdown() ((void)0)
 #define DLDI_Startup() true
-#define map_overlay(...) false
+#define map_overlay(...) true
 #define nrio_current_zone 38
 #define nrio_pending_page_count 102
 #define nrio_pages_per_block 128
@@ -123,6 +138,12 @@ static bool read_linked_nrio(void *ctx,uint32_t sector,uint8_t *buf){
 #define read_sector read_linked_nrio
 static enum nrio_launch_chain_result collect(nrio_launch_read read,void *ctx,uint32_t inode,
     uint32_t size,uint32_t *map,uint32_t capacity,struct xulu_native_map *out){
+    if(size==BANK_CHUNK) {
+        out->chain.visited=1;
+        out->entries=2;
+        map[0]=PAD_LBA; map[1]=PAD_LBA+32;
+        return NRIO_LAUNCH_CHAIN_OK;
+    }
     uint32_t start=size==65536?0x200000:LBA-AT/512;
     if(size!=65536) ++walks;
     if(size==65536 && bad_chain) {bad_chain=0;return NRIO_LAUNCH_CHAIN_INVALID;}
@@ -134,6 +155,14 @@ static enum nrio_launch_chain_result collect(nrio_launch_read read,void *ctx,uin
 }
 #define xulu_collect_rom_lbas collect
 static bool xulu_write_fix(const char *name,const uint8_t *data,unsigned n){
+    if(!strcmp(name,XULU_PAD_PATH)) {
+        assert(n==BANK_CHUNK);
+        for(unsigned i=0;i<n;i++) assert(data[i]==255);
+        ++pad_creates;
+        FILE *f=fopen(name,"wbx");
+        assert(f && fwrite(data,1,n,f)==n && !fclose(f));
+        return true;
+    }
     assert(n==65536 && !strcmp(name,writes?"VPFV.FX2":"VPFV.FIX"));
     for(unsigned i=0;i<n;i+=BANK_CHUNK) {
         assert(!memcmp(data+i,rom+AT,trim?trim:BANK_CHUNK));
@@ -145,10 +174,16 @@ static bool xulu_write_fix(const char *name,const uint8_t *data,unsigned n){
     return true;
 }
 static uint32_t publish_game_map(const uint32_t *map,unsigned entries){
+    if(pad_count){
+        assert(entries==pad_count);
+        for(unsigned i=pad_start;i<entries;++i) assert(map[i]==pad_address);
+        entries=pad_start;
+    }
     for(unsigned i=0;i<entries;i++)assert(map[i]==(!clean && i*BANK_CHUNK==AT?(whole?whole:FIX):ORIGINAL+i*BANK_CHUNK));
     ++published;
     return 0x300000;
 }
+#include "b7-padding.inc"
 """+collect+prepare+r"""
 int main(int argc,char **argv){
     FILE *f=fopen(argv[1],"rb");assert(f);
@@ -170,7 +205,7 @@ int main(int argc,char **argv){
             m.entries=bytes/BANK_CHUNK;
             memcpy(map,logical,m.entries*sizeof(*map));
         }
-        assert(b7_discover(map,&m,physical_sector,equal_pending_pages)==NRIO_LAUNCH_CHAIN_OK);
+        assert(b7_discover(map,&m,bytes,physical_sector,equal_pending_pages)==NRIO_LAUNCH_CHAIN_OK);
         assert(map[AT/BANK_CHUNK]==UINT32_MAX);
         struct b7_plan plan={.logical=logical};
         struct b7_key key={.magic=B7_MAGIC,.chunks=m.entries,.bytes=bytes};
@@ -188,6 +223,29 @@ int main(int argc,char **argv){
         for(unsigned i=0;i<m.entries;i++)assert(map[i]==(!clean && i*BANK_CHUNK==AT?(whole?whole:FIX):ORIGINAL+i*BANK_CHUNK));
         printf("PASS %u entries, split padding ignored, one redirect, other entries unchanged\n",m.entries);
     }
+    // Reproduce a 3988-chunk banked ROM with no mapping for the last
+    // 2 KiB outside EOF. Moving EOF one byte into that page must fail.
+    if (bytes>=3988*BANK_CHUNK) {
+        selective=0;
+        damage=9; boundary=32; trim=28*512;
+        AT=3987*BANK_CHUNK; LBA=AT/512+0x800;
+        struct xulu_native_map m={.entries=3988},pool={.entries=4};
+        for(unsigned i=0;i<3988;i++) map[i]=logical[i]=0x800+32*i;
+        assert(b7_discover(map,&m,AT+trim+1,physical_sector,equal_pending_pages)!=NRIO_LAUNCH_CHAIN_OK);
+        assert(m.failed_entry==3987 && m.failed_lba==LBA+28);
+        m=(struct xulu_native_map){.entries=3988};
+        memcpy(map,logical,3988*sizeof(*map));
+        assert(b7_discover(map,&m,AT+trim,physical_sector,equal_pending_pages)==NRIO_LAUNCH_CHAIN_OK);
+        assert(map[3987]==UINT32_MAX);
+        uint32_t fix[]={0x200000,0x200020,0x200040,0x200060};
+        struct b7_plan plan={.logical=logical};
+        struct b7_key key={.magic=B7_MAGIC,.chunks=3988,.bytes=AT+trim,.overlay=1};
+        bool refresh=false;
+        assert(verify_repairs(map,fix,&pool,key,B7_MANUAL,&refresh,false,&plan,NULL));
+        assert(!plan.count && map[3987]==FIX);
+        puts("PASS banked 3988-chunk trimmed ROM, missing padding vs one missing byte");
+        trim=0; boundary=24; layout(true);
+    }
     // Execute the production mapping loop without a save overlay.
     selective=1;
     struct stat st;
@@ -195,61 +253,61 @@ int main(int argc,char **argv){
     damage=0;
     extra_padding=1;
     st.st_size=AT;
-    assert(prepare_b7_map("VPFV.NDS",&st,true,0)==0x300000 && !writes);
+    assert(prepare_b7_map("VPFV.NDS",&st,true,0,false)==0x300000 && !writes);
     extra_padding=0; st.st_size=bytes; published=0;
     puts("PASS split outside actual file does not write a repair");
     // Either pending run can contain a complete clean copy even when the
     // fast spare comparison cannot prove it.
     for(boundary=4;boundary<32;boundary+=4) {
         whole=PREFIX;
-        assert(prepare_b7_map("VPFV.NDS",&st,true,0)==0x300000 && !writes);
+        assert(prepare_b7_map("VPFV.NDS",&st,true,0,false)==0x300000 && !writes);
         whole=SUFFIX;
-        assert(prepare_b7_map("VPFV.NDS",&st,false,0)==0x300000 && !writes);
+        assert(prepare_b7_map("VPFV.NDS",&st,false,0,false)==0x300000 && !writes);
     }
     assert(published==14); boundary=24;
     // An otherwise identical run with bad ECC must not be selected.
     damage=7;
     uint32_t chosen=UINT32_MAX;
     uint32_t *checked=malloc(BANK_CHUNK);
-    assert(checked && read_checked_chunk(LBA,checked));
+    assert(checked && read_checked_chunk(LBA,checked,BANK_CHUNK));
     assert(b7_try_runs(&chosen,LBA,checked,physical_sector)==B7_COPY_ECC);
     assert(chosen==UINT32_MAX);
     free(checked);
     damage=6;
-    assert(!prepare_b7_map("VPFV.NDS",&st,true,0) && published==14 && !writes);
+    assert(!prepare_b7_map("VPFV.NDS",&st,true,0,false) && published==14 && !writes);
     damage=8;
-    assert(!prepare_b7_map("VPFV.NDS",&st,true,0) && published==14 && !writes);
+    assert(!prepare_b7_map("VPFV.NDS",&st,true,0,false) && published==14 && !writes);
     whole=0; published=0; boundary=24;
     puts("PASS verified old and new runs without sidecars, unstable logical and raw reads rejected");
     damage=3;
-    assert(!prepare_b7_map("VPFV.NDS",&st,true,0) && !writes && !published);
+    assert(!prepare_b7_map("VPFV.NDS",&st,true,0,false) && !writes && !published);
     damage=0;
     walks=0;
-    assert(prepare_b7_map("VPFV.NDS",&st,true,0)==0x300000 && walks==2 && writes==1 && published==1);
+    assert(prepare_b7_map("VPFV.NDS",&st,true,0,false)==0x300000 && walks==2 && writes==1 && published==1);
     walks=0;
-    assert(prepare_b7_map("VPFV.NDS",&st,true,0)==0x300000 && walks==1 && writes==1 && published==2);
+    assert(prepare_b7_map("VPFV.NDS",&st,true,0,false)==0x300000 && walks==1 && writes==1 && published==2);
     damage=4;
-    assert(!prepare_b7_map("VPFV.NDS",&st,true,0) && published==2 && writes==1);
+    assert(!prepare_b7_map("VPFV.NDS",&st,true,0,false) && published==2 && writes==1);
     damage=0;
     assert(!rename("VPFV.FIX","VPFV.FX2"));
     for (boundary=4;boundary<32;boundary+=4) {
         walks=0;
-        assert(prepare_b7_map("VPFV.NDS",&st,false,0)==0x300000 && walks==1 && writes==1);
+        assert(prepare_b7_map("VPFV.NDS",&st,false,0,false)==0x300000 && walks==1 && writes==1);
     }
     assert(!unlink("VPFV.FX2"));
     FILE *other=fopen("VPFV.FIX","wbx");
     assert(other && fputs("keep",other)>=0 && !fclose(other));
     boundary=24;
     walks=0;
-    assert(prepare_b7_map("VPFV.NDS",&st,true,0)==0x300000 && walks==2 && writes==2);
+    assert(prepare_b7_map("VPFV.NDS",&st,true,0,false)==0x300000 && walks==2 && writes==2);
     unsigned prior=published;
     nrio_bus_fault=1;
-    assert(!prepare_b7_map("VPFV.NDS",&st,true,0) && published==prior && writes==2);
+    assert(!prepare_b7_map("VPFV.NDS",&st,true,0,false) && published==prior && writes==2);
     nrio_bus_fault=0;
     assert(!unlink("VPFV.FX2"));
     clean=1;
     walks=0;
-    assert(prepare_b7_map("VPFV.NDS",&st,true,0)==0x300000 && walks==1 && writes==2);
+    assert(prepare_b7_map("VPFV.NDS",&st,true,0,false)==0x300000 && walks==1 && writes==2);
     other=fopen("VPFV.FIX","rb");
     char marker[4];
     assert(other && fread(marker,1,4,other)==4 && !memcmp(marker,"keep",4) && fgetc(other)==EOF && !fclose(other));
@@ -258,16 +316,50 @@ int main(int argc,char **argv){
     clean=0; damage=0;
     FILE *left=fopen("VPFV.FIX.xulu-new","wbx");
     assert(left && fputs("keep",left)>=0 && !fclose(left));
+    damage=9; boundary=32;
+    trim=28*512+1;
+    st.st_size=AT+trim;
+    assert(!prepare_b7_map("VPFV.NDS",&st,true,0,false) && writes==2);
     trim=12345;
     st.st_size=AT+trim;
-    assert(prepare_b7_map("VPFV.NDS",&st,true,0)==0x300000 && writes==3);
+    assert(prepare_b7_map("VPFV.NDS",&st,true,0,false)==0x300000 && writes==3);
+    damage=0; boundary=24;
     assert(!access("VPFV.FX2",F_OK) && access("VPFV.FIX",F_OK));
     assert(!unlink("VPFV.FIX.xulu-new"));
     assert(!link("VPFV.FX2","VPFV.FIX"));
     bad_chain=1;
-    assert(prepare_b7_map("VPFV.NDS",&st,true,0)==0x300000 && writes==3 && !bad_chain);
+    assert(prepare_b7_map("VPFV.NDS",&st,true,0,false)==0x300000 && writes==3 && !bad_chain);
     assert(!unlink("VPFV.FIX") && !unlink("VPFV.FX2") && !unlink("VPFV.NDS"));
     puts("PASS trimmed tail, erased padding, interrupted FIX, invalid chain and independent FX2");
+    // A synthetic 62.3105 MiB file in a 64 MiB cart, including a partial last chunk.
+    if(bytes>=3988*BANK_CHUNK){
+        AT=3987*BANK_CHUNK; LBA=AT/512+0x800; trim=14336;
+        unsigned size=AT+trim;
+        rom[20]=9; memcpy(rom+128,&size,4);
+        assert(!padding_entries(rom,size-1));
+        assert(!padding_entries(rom,64*1024*1024));
+        rom[20]=255; assert(!padding_entries(rom,size));
+        rom[20]=11; assert(padding_entries(rom,size)==16384);
+        rom[20]=9;
+        FILE *h=fopen("VPFV.NDS","wbx");
+        assert(h && fwrite(rom,1,512,h)==512 && !fclose(h));
+        st.st_size=size; damage=9; boundary=32; pad_count=4096; pad_start=3988;
+        writes=0; published=0;
+        assert(prepare_b7_map("VPFV.NDS",&st,true,0,true)==0x300000);
+        assert(pad_creates==1 && published==1 && writes==1);
+        pad_address+=0x40000;
+        assert(prepare_b7_map("VPFV.NDS",&st,false,0,true)==0x300000);
+        assert(pad_creates==1 && published==2 && writes==1);
+        selective=0;
+        assert(prepare_b7_map("VPFV.NDS",&st,true,1,true)==0x300000);
+        assert(pad_creates==1 && published==3 && writes==1);
+        for(pad_fault=1;pad_fault<=4;pad_fault++) assert(!padding_address(PAD_LBA));
+        pad_fault=0;
+        st.st_size++;
+        assert(!prepare_b7_map("VPFV.NDS",&st,true,0,true) && published==3);
+        assert(!unlink("VPFV.FIX") && !unlink("VPFV.NDS") && !unlink(XULU_PAD_PATH));
+        puts("PASS 108 shared FF entries, trimmed last chunk, moved padding and invalid data rejection");
+    }
     free(rom);
     puts("PASS single-pass ordinary map, one repair write, reuse, no publication on I/O error");
     puts("PASS wrong data, ECC error, logical read fault, raw read fault, missing pool");

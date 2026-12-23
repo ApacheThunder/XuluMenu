@@ -21,10 +21,36 @@ writing. Leave those files in place. An interrupted transaction or
 unusable chain in one slot does not hide a valid second slot. Read
 errors still stop the launch.
 
-For ordinary games, only split chunks need this scan. A split entirely
-in unused trailing allocation does not require a repair. If a trimmed
-file ends within the split chunk, new repair data uses FF padding beyond
-the end of the file. This partial scan never creates a full B7 record.
+For both ordinary and banked games, a missing NAND address beyond EOF
+can be unused padding. If a trimmed game ends partway through that chunk,
+the launcher reads only the sectors containing file bytes and pads the
+rest with FF in the repair copy. It checks repeated reads before writing
+a new copy. A missing sector containing even one file byte stops launch
+and reports the zero-based chunk and logical sector (LBA). The earlier
+mapping progress count is only updated every 512 chunks.
+
+Ordinary games only scan chunks needing repair. This partial scan never
+creates a full B7 record.
+
+## Shared padding for trimmed retail games
+
+When a retail header reports a larger cartridge and the declared used
+data fits in the file, XuluMenu can fill the remaining whole 16 KiB
+map entries with one shared address. The map supports capacities up to
+256 MiB. Homebrew uses its original mapping.
+
+The first eligible launch may create `fat:/DSYSTEM/XULUPAD.BIN` on the
+N-Card. It contains 16 KiB of FF bytes and occupies one FAT cluster.
+Leave it in place. XuluMenu checks the current FAT chain, physical
+continuity, page markers, data and ECC before reusing the address.
+If the file is unavailable or fails validation, the normal ROM mapping
+remains available. An existing file is never overwritten.
+
+A partial last chunk keeps its real file bytes. If its trailing bytes
+need padding, XuluMenu can create a verified repair beside the game.
+Only complete chunks after EOF share the padding address. The ROM and
+save files do not store the padding. This feature has been tested on
+simulated storage and still needs a hardware check.
 
 ## Where the verification record lives
 
