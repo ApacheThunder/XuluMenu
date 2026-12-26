@@ -14,6 +14,8 @@ extern "C" {
 #include "bridge-sram.h"
 #ifndef XULU_DISK_PREVIEW
 #include "format/disk-format.h"
+#include "format/format-check.h"
+#include "../nrio-driver/dldi/iointerface.h"
 #endif
 }
 
@@ -69,9 +71,13 @@ static void send(Canvas &frame,Pixel *dest) {
 extern "C" __attribute__((noinline)) void bridgeDisplay() {
     bridgeVideo();
     ui::clearConsole();
-    frame.top(report);
+    bool light=report.startup && report.verbose && report.busy;
+    ui::consoleInk(light?Canvas::black:ink,light?Canvas::paper:bg,bg);
+    if (light) frame.startupPage(report,false);
+    else frame.top(report);
     send(frame,upper);
-    frame.bottom(report);
+    if (light) frame.startupPage(report,true);
+    else frame.bottom(report);
     send(frame,BG_GFX_SUB+16384);
 }
 
@@ -292,9 +298,24 @@ static void runFormat() {
         report.reason="Cannot unmount N-Card";
         strcpy(report.formatInfo,"No format writes made.");
     } else if (disk_run(&plan,report.fullFormat,report.aligned32,formatProgress,&result)) {
-        report.formatState=Report::Success;
-        report.reason="Filesystem verified";
-        snprintf(report.formatInfo,sizeof report.formatInfo,"%lu blocks skipped",(unsigned long)result.bad_blocks);
+        // Rebuild the logical map after the raw writer. Do not remount FAT.
+        report.reason="Checking FAT readback";
+        report.formatInfo[0]=0;
+        bridgeDisplay();
+        static uint8_t boot[512] __attribute__((aligned(4)));
+        bool read=DLDI_Startup() && DLDI_ReadSectors(0,1,boot);
+        DLDI_Shutdown();
+        unsigned actual=read?nrio_cluster_kib(boot):0;
+        if (read && nrio_format_matches(boot,result.sectors,report.aligned32)) {
+            report.formatState=Report::Success;
+            report.reason=report.aligned32?"Verified 32 KiB clusters":"Verified 64 KiB clusters";
+            snprintf(report.formatInfo,sizeof report.formatInfo,"%lu blocks skipped",(unsigned long)result.bad_blocks);
+        } else {
+            report.formatState=Report::Stopped;
+            report.reason=read?"FAT readback mismatch":"Cannot reread FAT";
+            if (actual) snprintf(report.formatInfo,sizeof report.formatInfo,"Cart reports %u KiB",actual);
+            else strcpy(report.formatInfo,"Data was written.");
+        }
     } else {
         report.formatState=Report::Stopped;
         report.reason=formatStage(result.stage);
@@ -422,6 +443,7 @@ static void usbBoot(bool manual=false) {
 #endif
 
 extern "C" __attribute__((noinline)) void bridgeFiles() {
+    report.startup=false;
     static Lite files{};
     if (!mounted && !mount(true)) {
         report.reason=mounted?"N-Card setup failed":"FAT mount failed";
@@ -484,6 +506,7 @@ extern "C" __attribute__((noinline)) void bridgeFiles() {
 }
 
 [[noreturn]] static void recover() {
+    report.startup=false;
     for (;;) {
         // X/Y arrive from ARM7. The two display transfers wait for VBlank,
         // giving ARM7 time to start sampling before the first key scan.
@@ -648,6 +671,7 @@ int bridgeBoot() {
         handoff(nullptr,1);
         recover();
     }
+    report.startup=true;
     probe();
     if (!(held&(KEY_B|KEY_SELECT)) && usb.board_type) {
         usbBoot();

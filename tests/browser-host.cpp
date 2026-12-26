@@ -4,6 +4,7 @@
 #include <unistd.h>
 #include <cstdio>
 #define XULU_IRAI_MENU 1
+#define XULU_MENU 1
 #include "../arm9/source/iconTitle.cpp"
 #include "../arm9/source/file_browse.cpp"
 
@@ -30,9 +31,39 @@ void ui::consoleInk(uint16_t fg,uint16_t,uint16_t paper){startupInk=fg;startupPa
 static int queries;
 static XuluNdsKind mockKind=XULU_NDS_RETAIL;
 XuluNdsKind xuluNdsKind(const char *){ ++queries; return mockKind; }
-extern "C" unsigned xulu_launch_selector(const char *,const uint8_t *){return 4;}
 static unsigned dsiSaveType=2;
+extern "C" unsigned xulu_launch_selector(const char *,const uint8_t *){
+    return dsiHost && mockKind==XULU_NDS_TWL_ENHANCED?dsiSaveType:4;
+}
 extern "C" unsigned xulu_save_type(const uint8_t *){return dsiSaveType;}
+
+static unsigned arSaved, arWrites;
+const char *ar_catalog_open(const char *,ar_catalog *c) {
+    memset(c,0,sizeof *c);
+    c->count=8;
+    for (unsigned i=0;i<c->count;i++) {
+        auto &item=c->item[i];
+        item.enabled=(arSaved>>i)&1;
+        item.supported=i!=2;
+        strcpy(item.title,"Sample code");
+    }
+    return nullptr;
+}
+void ar_toggle(ar_catalog *c,unsigned i) {
+    assert(i<c->count);
+    if (c->item[i].supported) c->item[i].enabled=!c->item[i].enabled;
+}
+unsigned ar_total(const ar_catalog *c) {
+    unsigned count=0;
+    for (unsigned i=0;i<c->count;i++) count+=c->item[i].enabled;
+    return count;
+}
+const char *ar_save_choices(const char *,const ar_catalog *c) {
+    ++arWrites;
+    arSaved=0;
+    for (unsigned i=0;i<c->count;i++) if (c->item[i].enabled) arSaved|=1u<<i;
+    return nullptr;
+}
 
 static void file(const char *name,unsigned bytes) {
     FILE *f=fopen(name,"wb");
@@ -162,6 +193,13 @@ int main(){
     events={KEY_A,KEY_B};
     assert(!browserLaunchMode(names[0]) && events.empty());
     mockKind=XULU_NDS_RETAIL;
+    events={KEY_Y,KEY_A,KEY_B,KEY_B};
+    assert(!browserLaunchMode(names[0]) && !arWrites && !arSaved && events.empty());
+    events={KEY_Y,KEY_A,KEY_RIGHT,KEY_A,KEY_UP,KEY_UP,KEY_UP,KEY_A,KEY_START,KEY_B};
+    assert(!browserLaunchMode(names[0]) && arSaved==33 && arWrites==1 && events.empty());
+    events={KEY_Y,KEY_SELECT,KEY_START,KEY_B};
+    assert(!browserLaunchMode(names[0]) && !arSaved && arWrites==2 && events.empty());
+    puts("PASS AR picker, disabled lines, paging, cancellation, saving, all off");
     events={KEY_RIGHT,KEY_A};
     assert(browserLaunchMode(names[0]) && verboseGames.count==1 && !forcedDS.count);
     events={KEY_START,KEY_B};
@@ -179,7 +217,7 @@ int main(){
     assert(nativeBW("Other.nds",whiteGame,0xc460000));
     assert(!nativeBW("IRAI.nds",whiteGame,4096));
     whiteGame.revision=1;
-    assert(!nativeBW("IRAI.nds",whiteGame,0x10000000));
+    assert(nativeBW("IRAI.nds",whiteGame,0xc470000));
     whiteGame.revision=0;
     whiteGame.gameCode[3]='O';
     assert(nativeBW("White.nds",whiteGame,0x10000000));
@@ -191,6 +229,19 @@ int main(){
     file("White.SAV",524288);
     assert(!gameWarning(0xc460000,false,false,true,4,true,"White.nds"));
     assert(!unlink("White.SAV"));
+    events={KEY_B};
+    assert(!bankOverride("White.nds",false) && access("White.4MB",F_OK));
+    events={KEY_A};
+    assert(!strcmp(bankOverride("White.nds",false),"4 Mbit override enabled"));
+    assert(!access("White.4MB",F_OK));
+    events={KEY_A};
+    assert(!strcmp(bankOverride("White.nds",true),"Using database save type"));
+    assert(access("White.4MB",F_OK));
+    file("White.4MB",10);
+    events={KEY_A};
+    assert(!strcmp(bankOverride("White.nds",true),"Check .4MB file"));
+    assert(!unlink("White.4MB"));
+    puts("PASS native 4 Mbit selector, cancel, enable, disable, preserve nonempty marker");
     assert(gameWarning(0xc460000,false,false,true,4,false));
     assert(gameWarning(0xc460000,false,false,true,2,true));
     puts("PASS native White profile, filename, size, revision and selector");

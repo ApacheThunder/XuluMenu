@@ -22,7 +22,7 @@ use four staged binaries and a B7 sample check.
 | --- | --- | --- |
 | NDS (0) | DS | DS |
 | DSi-E (2) | DS | DSi by default, or DS via **X** for compatible games |
-| DSI (3) | Unsupported for retail games | Unsupported for retail games |
+| DSI (3) | Unsupported for retail games | Experimental 4 Mbit retail layouts only |
 
 The native enhanced path requires a DSi-mode host with extended RAM
 available to ARM7 and a compatible memory-bank configuration. XuluMenu
@@ -32,12 +32,20 @@ A DSi console booted through the N-Card's DS entry still uses the DS
 column. The same applies to a DS or DS Lite.
 
 A DSi-exclusive retail game needs a DSi-capable system running in DSi
-mode. Current XuluMenu retail routing accepts only unit codes 0 and 2.
-Even with four valid segments, unit 3 cannot use the enhanced loader
-or the forced DS setting. The DS browser's standard loader prompt is
+mode. Unit 3 requires the cartridge title category, matching game ID,
+four valid segments and the native 4 Mbit adapter. The compatible
+cartridge path has only been exercised with synthetic unit 3 metadata.
+Forced DS mode is unavailable. The DS browser's standard loader prompt is
 for possible DS-compatible homebrew. DSiWare is outside this retail path.
 
 ## Retail ROM size limit
+
+Run `python3 tools/rom-map-audit.py game.nds` to compare a file and its
+declared used data with the 16,384-entry B7 table. This check reads
+only the header. It does not rewrite the game or validate the FAT chain.
+The local IREO and IRDO images need 17,980 and 17,948 entries respectively
+for their declared data, so trailing padding removal alone cannot fit them.
+
 
 The current limit is **256 MiB (268,435,456 bytes)**. The launcher uses
 the actual file length and checks the FAT chain. A file that fits can

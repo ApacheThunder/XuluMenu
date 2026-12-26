@@ -52,6 +52,7 @@ struct Report {
     enum FormatState { Closed, Options, Review, Progress, Success, Stopped } formatState;
     bool fullFormat, aligned32;
     char formatInfo[44];
+    bool startup;
 
     void flag(int p,Severity level,const char *why) {
         if (level>findings[p].level) findings[p]={level,why};
@@ -133,7 +134,28 @@ struct Canvas {
                 v=='E'?rgb(11,12,14):v=='W'?ink:v=='S'?rgb(23,25,27):v=='B'?rgb(5,5,6):rgb(1,1,1);
         }
         text(32,6,118,"XuluDisk",ink);
-        text(139,6,106,"v0.6.1",muted,ui::Right);
+        text(139,6,106,"v0.6.3",muted,ui::Right);
+    }
+    static constexpr Pixel paper=rgb(30,30,31), black=rgb(2,3,4);
+    void startupPage(const Report &r,bool lower) {
+        const Pixel blue=rgb(2,10,18), line=rgb(23,26,29);
+        box(0,0,256,192,paper);
+        // Leave space for live save messages from the console overlay.
+        if (lower) {
+            box(14,151,228,1,line);
+            center(161,"Keep power connected",blue);
+            return;
+        }
+        text(13,10,142,"XuluDisk",blue);
+        text(140,10,103,"Starting",blue,ui::Right);
+        box(13,33,230,1,line);
+        for (int i=0;i<rows;i++) {
+            const Row &row=r.data[Trace][i];
+            if (!row.key) break;
+            int y=42+i*20;
+            text(13,y,113,row.key,black);
+            text(128,y,115,row.value,row.color==cyan?blue:black,ui::Right);
+        }
     }
     void top(const Report &r) {
         base();

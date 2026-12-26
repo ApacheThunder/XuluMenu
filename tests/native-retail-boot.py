@@ -67,13 +67,15 @@ def replay_handoff(arm7, addresses, rom):
     print("DS handoff reached both entries using the relocated ARM9 stub.")
 
 
-def run(code, addresses, rom, ecc, wrong_header=False, stock=None, from_dsi=False):
+def run(code, addresses, rom, ecc, wrong_header=False, stock=None, from_dsi=False, ar=None):
     u = Uc(UC_ARCH_ARM, UC_MODE_ARM)
     for start, length in ((BASE, 0x20000), (0x02000000, 0x1000000),
                           (0x03fff000, 0x1000),
                           (0x037F8000, 0x18000), (IO, 0x5000), (0x04100000, 0x1000)):
         u.mem_map(start, length)
     u.mem_write(BASE, code)
+    if ar:
+        u.mem_write(0x06038000,ar)
     if from_dsi:
         u.mem_write(addresses["dsiMode"], struct.pack("<I", 2))
         u.mem_write(0x02fffc80, b"TWL settings")
@@ -232,7 +234,13 @@ def run(code, addresses, rom, ecc, wrong_header=False, stock=None, from_dsi=Fals
         assert u.reg_read(UC_ARM_REG_R0) == 0, (len(commands), hex(u.reg_read(UC_ARM_REG_R0)))
     for offset in (0x20, 0x30):
         source, entry, destination, size = struct.unpack_from("<4I", rom, offset)
-        assert u.mem_read(destination, size) == rom[source:source + size], (hex(source), hex(destination))
+        expected_image=bytearray(rom[source:source+size])
+        if ar and offset==0x30:
+            original,site=struct.unpack_from("<II",ar,2048)
+            assert struct.unpack_from("<I",expected_image,site)[0]==original
+            struct.pack_into("<I",expected_image,site,0x023fb000)
+            assert u.mem_read(0x023fb000,len(ar))==ar
+        assert u.mem_read(destination, size) == expected_image, (hex(source), hex(destination))
     assert struct.unpack("<I", u.mem_read(0x02fffff4, 4))[0] == struct.unpack_from("<I", rom, 0x24)[0]
     expected = bytearray(rom[:0x170])
     if not handoff:

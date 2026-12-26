@@ -114,6 +114,7 @@ XuluDiskTest.dsi: arm7/xulumenu-twl.elf data/xuludisk-banner.bin bootloader udis
 		-u 00030004 -z 80040000 -a 00000138 -p 0001
 
 clean:
+	@rm -rf bootloader/build-ar data/arload.bin data/arengine.bin data/arengine.elf
 	$(MAKE) -C arm9 TARGET=disk-preview BUILD=build-preview clean
 	rm -f XuluDiskTest.dsi
 	$(MAKE) -C arm9 TARGET=irai-write BUILD=build-irai-write clean
@@ -129,3 +130,5 @@ clean:
 	$(MAKE) -C udiskloader clean
 	rm -rf data
 	rm -f $(TARGET).nds xulumenu.dsi XuluRead.dsi XuluWrite.dsi
+
+include cheats/build.mk

@@ -49,6 +49,9 @@ Helpful information:
 #include "sdmmc.h"
 #include "nds/card.h"
 #include "retail_boot.h"
+#ifdef XULU_AR_LOADER
+#include "../../common/ar.h"
+#endif
 #include "dsi-nds-peripherals.h"
 #include "../../common/twl-native-boot.h"
 #include "../../arm9/nrio-driver/card/nand_ecc.h"
@@ -512,6 +515,7 @@ static void install_ds_header(u32 *header, u32 entry)
     }
 }
 
+#ifndef XULU_AR_LOADER
 static void install_twl_header(const struct xulu_twl_staging *stage, u32 entry)
 {
     copyLoop((u32 *)TWL_HEAD, (const u32 *)stage->header, sizeof(stage->header));
@@ -558,6 +562,7 @@ static unsigned load_ds_homebrew(bool enhanced)
     return 0;
 }
 
+#endif
 
 static unsigned load_native_retail(void)
 {
@@ -583,6 +588,15 @@ static unsigned load_native_retail(void)
         if (!retail_read(images[i].source, (u8 *)images[i].destination, images[i].length))
             return 0x13;
 
+#ifdef XULU_AR_LOADER
+    const struct ar_list *list=(const struct ar_list *)(AR_STAGE+AR_OFFSET);
+    if (images[1].destination!=0x02380000 || list->site<4 || list->site>=512 ||
+        (list->site&3) || list->site+4>images[1].length) return 0x13;
+    u32 *literal=(u32 *)(images[1].destination+list->site);
+    if (literal[-1]!=0x0380fffc || *literal!=list->original) return 0x13;
+    copyLoop((u32 *)AR_BASE,(const u32 *)AR_STAGE,AR_OFFSET+sizeof(*list));
+    *literal=AR_BASE;
+#endif
     // In DS mode the libnds transfer region aliases the SDK's cached
     // cart header at 027ff000. Button state at +0x0c looks like a game
     // code. Release the cache so the game can populate it from NDS_HEAD.
@@ -592,6 +606,7 @@ static unsigned load_native_retail(void)
     return 0;
 }
 
+#ifndef XULU_AR_LOADER
 // Verify the prepared DSi stage and fetch a late ROM sector through the
 // selected B7 map on ARM7 before either CPU enters the game.
 static unsigned load_native_twl(void)
@@ -635,6 +650,7 @@ static unsigned load_native_twl(void)
     clear_words(XULU_TWL_STAGE_BASE, XULU_TWL_STAGE_END);
     return 0;
 }
+#endif
 
 /*-------------------------------------------------------------------------
 startBinary_ARM7
@@ -742,8 +758,13 @@ int main (void) {
                 clear_words(XULU_TWL_STAGE_BASE, XULU_TWL_STAGE_END);
         }
         // XMenu hands ARM7 the selected NAND map for both DS binaries.
+#ifdef XULU_AR_LOADER
+        // ARM9 selects this loader only for DS retail games with cheats.
+        const unsigned error = ds_from_dsi ? load_native_retail() : 0x12;
+#else
         const unsigned error = retailSlot == XULU_DS_HOMEBREW_SLOT ? load_ds_homebrew(!ds_from_dsi) :
             !ds_from_dsi ? load_native_twl() : load_native_retail();
+#endif
         if (!error) {
             if (ds_from_dsi) {
                 prepare_dsi_nds_peripherals();

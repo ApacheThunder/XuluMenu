@@ -116,7 +116,10 @@ if __name__ == "__main__":
            if len(parts := line.split()) == 3}
     image = Path(nds).read_bytes()
     replay(image, sym, ["writeback", "map", "B7"])
-    replay(image, sym, ["standard"], size=0x81ff)
+    # Small programs still finish the last retail save and can use
+    # managed saves, but cannot issue the B7 transfer at offset 0x8000.
+    replay(image, sym, ["writeback", "standard"], size=0x81ff)
+    replay(image, sym, ["writeback", "back"], size=0x81ff, save_ok=False)
     replay(image, sym, ["standard"], dsi=True)
     replay(image, sym, ["standard"], path="sd:/tool.nds")
     replay(image, sym, ["writeback", "back"], save_ok=False)
@@ -128,7 +131,10 @@ if __name__ == "__main__":
     for size in (None, 262144):
         replay(image, sym, start+["managed"]+flash+["B7"], marker=b"3\r\n",
                response=1, save_size=size)
-    for value,answer in ((b"4",1), (b"3\0",1), (b"3",2), (b"raw3",3)):
+    replay(image,sym,["writeback","managed"]+flash+["standard"],size=0x81ff,marker=b"3",response=1)
+    for value,answer in ((b"3",2),(b"raw3",3)):
+        replay(image,sym,start,marker=value,response=answer)
+    for value,answer in ((b"4",1), (b"3\0",1)):
         replay(image, sym, start+["back"], marker=value, response=answer)
     replay(image, sym, start+["back"], marker=b"3", response=1, save_size=512)
     replay(image, sym, start+["writeback", flash[0], "back"], marker=b"raw3",

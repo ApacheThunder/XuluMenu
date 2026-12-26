@@ -84,6 +84,8 @@ def stage(header,size,arm,overlay,index):
     cpu.mem_write(ptr,bytes(header))
     word(cpu,ptr+0x1200,size)
     cpu.mem_write(at,arm)
+    arm7i=at+((len(arm)+3)&~3)+((unpack_from('<I',header,0x1cc)[0]+3)&~3)
+    cpu.mem_write(arm7i+0x470d8,pack('<8I',0x03000000,0x1f340,0,0x11104,0x02f88000,0x27d94,0,0x23f60))
     cpu.mem_write(0x02300000,pack('<5I',armoff,0x2380000,0x2380000,len(arm),at))
     def intercept(u,pc,n,what):
         result=0

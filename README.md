@@ -49,6 +49,13 @@ This skips settings, USB autoboot, overrides and `xmenu.dat`. A missing or malfo
 XuluMenu file opens the fallback DS homebrew browser when FAT is available. Stock uDisk handles numbered
 slots and stock XMenu. See [settings](docs/browser-plus.md) for controls.
 
+## Action Replay codes
+
+Highlight a retail game, then press **X → Y** to choose codes in DS mode.
+Use a matching `.cht` file beside the game or `DSYSTEM/usrcheat.dat` on
+the N-Card. [Setup, limits and controls](docs/cheats.md). Back up your
+save before enabling any code. The runtime is experimental and off by default.
+
 ## Saves and compatibility
 
 Check the [hardware matrix and game results](docs/compatibility.md) for
@@ -60,10 +67,11 @@ the specific build and boot route. If progress is missing, use the
   finish before copying a save or removing the battery. Keep the
   original files and journal if the browser reports an error.
 - The DS route launches DS and compatible DSi-enhanced games in DS mode.
-  Native DSi mode supports 4 Mbit saves for [verified Black and White profiles](docs/browser-plus.md#native-dsi-banked-saves)
-  with a verified DS save. Other 4 Mbit titles still require DS mode.
-  The cart's retail map supports
-  up to 256 MiB. DSi-exclusive and NAND-save titles remain unsupported.
+  Native DSi mode supports [compatible SDK5 4 Mbit layouts](docs/browser-plus.md#native-dsi-banked-saves).
+  Game Info offers **Select** for an optional per-game override. Black and
+  White retain their trainer checks. DSi-only cartridge support is experimental
+  and limited to compatible banked titles. The retail map supports up to
+  256 MiB. NAND-save titles remain unsupported.
   [Experimental selector-4 support](BANKED-SAVES.md) requires existing stock
   bank metadata and a matching DS-mode ARM7 layout. GodMode9Nrio goes through
   the standard homebrew loader. Other TWL-only headers show a warning and offer

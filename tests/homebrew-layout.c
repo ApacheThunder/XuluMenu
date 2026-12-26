@@ -58,7 +58,18 @@ int main(void)
         assert(!xulu_twl_homebrew_layout(&bad,images));
         assert(xulu_ds_homebrew_layout(&bad,images));
     }
-    puts("PASS all unit codes with four valid segments, DSi-exclusive refused");
+    full.header[18]=3;
+    put(full.header+12,0x58545354);
+    put(full.header+0x230,0x54535458);
+    put(full.header+0x234,0x00030000);
+    assert(xulu_twl_layout(&full,images,true));
+    assert(!xulu_twl_layout(&full,images,false) && !xulu_ds_homebrew_layout(&full,images));
+    full.header[0x96]=1;
+    assert(!xulu_twl_layout(&full,images,true));
+    full.header[0x96]=0;
+    put(full.header+0x234,0x00030004);
+    assert(!xulu_twl_layout(&full,images,true));
+    puts("PASS unit codes, DSi-only retail layout, wrong medium, NAND and DS-mode exclusion");
     h[0x12]=2;
     assert(xulu_ds_homebrew_layout(&stage,images));
     assert(images[1].staging==XULU_TWL_STAGE_DATA+0x2000);

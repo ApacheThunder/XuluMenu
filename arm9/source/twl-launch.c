@@ -378,11 +378,22 @@ enum xulu_twl_result xulu_launch_twl(const char *path, bool enhanced)
         return XULU_TWL_FAILED;
     }
 #ifdef XULU_IRAI_PREVIEW
-    const bool preview = bw_title(stage->header+12)!=NULL;
+    const bool pokemon = bw_title(stage->header+12)!=NULL;
 #ifndef XULU_IRAI_MENU
-    if (preview) enhanced=true;
-#else
-    if (preview && enhanced && !bw_supported(path,stage->header+12,stage->header[30],stage->size)) {
+    if (pokemon) enhanced=true;
+#endif
+    unsigned native_type=enhanced?xulu_launch_selector(path,stage->header+12):0;
+    const bool preview = enhanced && (pokemon || native_type==4);
+#ifdef XULU_IRAI_MENU
+    if (stage->header[18]==3 && (!preview || !xulu_twl_only_cart(stage->header))) {
+        puts("Unsupported DSi cart layout.");
+        return XULU_TWL_FAILED;
+    }
+    if (preview && (stage->header[0x96] || stage->header[0x97])) {
+        puts("Cartridge NAND save unsupported.");
+        return XULU_TWL_FAILED;
+    }
+    if (pokemon && enhanced && !bw_supported(path,stage->header+12,stage->header[30],stage->size)) {
         puts("This version needs DS mode.\nPress X and choose DS.");
         return XULU_TWL_FAILED;
     }
@@ -425,12 +436,13 @@ enum xulu_twl_result xulu_launch_twl(const char *path, bool enhanced)
                 return XULU_TWL_FAILED;
             }
         }
-        save_type = xulu_save_type(header + 0x0c);
 #ifdef XULU_IRAI_PREVIEW
+        save_type=native_type;
         if (preview) {
             XULU_STEP("Checking 4 Mbit save...");
             if (save_type!=4 || !irai_preview_prepare(path,stage,&images[1])) {
-                puts("Check DS save and ROM layout.");
+                puts(pokemon?"Check DS save and ROM layout.":"Check 4 Mbit files and banks.");
+                if (!pokemon && header[18]==2) puts("X: choose DS to try DS mode.");
                 return XULU_TWL_FAILED;
             }
 #ifdef XULU_IRAI_WRITE
@@ -447,6 +459,8 @@ enum xulu_twl_result xulu_launch_twl(const char *path, bool enhanced)
             DC_FlushRange((void *)images[1].staging,images[1].length);
             overlay=1; // Fetch the worker only. ARM7 comes from the staged copy.
         } else
+#else
+        save_type=xulu_save_type(header+12);
 #endif
         {
             const enum xulu_stage_result saved = prepare_twl_save(path, save_type, enhanced, &overlay);

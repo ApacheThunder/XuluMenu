@@ -72,8 +72,8 @@ conditions](docs/save-recovery.md#game-specific-checks-for-512-kib-saves).
   without the save patch. Progress may be lost if you proceed. Pressing
   both buttons together cancels. This choice applies to one launch.
   The menu still processes any previous game's pending save first.
-  Missing bank records, patch errors and other native enhanced 4 Mbit
-  titles remain blocked.
+  Missing bank records or an incompatible native save handler stop the
+  banked launch. See the native DSi layout checks linked above.
 - The raw bank restore can erase and program only the validated stock
   pair, below the physical table and filesystem. The corrected ARM7 worker
   performs its own bank switches during gameplay. A power failure,

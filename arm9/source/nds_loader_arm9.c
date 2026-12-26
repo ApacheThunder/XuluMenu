@@ -29,6 +29,11 @@
 #include <stdio.h>
 
 #include "load_bin.h"
+#ifdef XULU_MENU
+#include "arload_bin.h"
+#include "arengine_bin.h"
+#include "../../common/ar.h"
+#endif
 #ifdef XULU_BRIDGE
 #include "udiskloader_bin.h"
 #include "bridge-stock.h"
@@ -331,6 +336,13 @@ int runSRLbinary(int srlType)
 static void stage_native_loader(uint32_t slot, uint32_t size, uint32_t headerHash, unsigned mode)
 {
     VRAM_D_CR = VRAM_ENABLE | VRAM_D_LCD;
+#ifdef XULU_MENU
+    if (ar_selected.count && slot!=XULU_DS_HOMEBREW_SLOT && mode!=XULU_NATIVE_DSI) {
+        vramcpy(LCDC_BANK_D,arload_bin,arload_bin_size);
+        vramcpy(LCDC_BANK_D+0xc000,arengine_bin,arengine_bin_size);
+        vramcpy(LCDC_BANK_D+0xc000+AR_OFFSET/2,&ar_selected,sizeof ar_selected);
+    } else
+#endif
     vramcpy(LCDC_BANK_D, load_bin, load_bin_size);
     writeAddr((data_t *)LCDC_BANK_D, DSIMODE_OFFSET, mode);
     writeAddr((data_t *)LCDC_BANK_D, 36, slot);

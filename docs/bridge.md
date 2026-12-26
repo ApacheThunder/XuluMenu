@@ -1,14 +1,17 @@
-# XuluDisk v0.6.1
+# XuluDisk v0.6.3
 
 This experimental build has its own recovery interface. It is separate
 from the file-based launcher. A working cart needs no firmware update
-for normal XuluMenu use. Build XuluDisk with `make XuluDisk.nds`.
+for normal XuluMenu use. Build a development image with `make XuluDisk.nds`.
+The shared loader can change between builds, so the displayed version alone
+does not establish a match. For installation use the verified release image
+identified by nrioTool. The approved 0.6.3 SHA-256 starts with `cc2e50b2d88c`.
 
 The B shortcut belongs to XuluDisk. Updating only the root `xmenu.dat`
 file leaves the installed firmware and its boot shortcuts unchanged.
 
 **Experimental rollback.** The nrioTool stock installer can recognize
-XuluDisk v0.6.1 (`ba1cd599742f`), v0.6 (`00aa2a77ebe5`), v0.5.5 (`cc1e3ba849dc`), v0.5.4 (`ad830c8b4195`), v0.5.3 (`c0555480eeae`), v0.5.2 (`035e6b582fe3`), v0.5.1 (`4b4ef64b65fb`), v0.5 (`702f59554020`), v0.4.1 (`5b38b2cee6d2`), v0.4 (`e935e9752c88`, `6a9f7d797d57` and `1fbff4c00e8f`) and two v0.3 builds (`755b432b2978` and
+XuluDisk v0.6.3 (`cc2e50b2d88c`), v0.6.2 (`38eff86923e5`), v0.6.1 (`ba1cd599742f`), v0.6 (`00aa2a77ebe5`), v0.5.5 (`cc1e3ba849dc`), v0.5.4 (`ad830c8b4195`), v0.5.3 (`c0555480eeae`), v0.5.2 (`035e6b582fe3`), v0.5.1 (`4b4ef64b65fb`), v0.5 (`702f59554020`), v0.4.1 (`5b38b2cee6d2`), v0.4 (`e935e9752c88`, `6a9f7d797d57` and `1fbff4c00e8f`) and two v0.3 builds (`755b432b2978` and
 `8d9c0fa251fc`) by their fingerprints on a standard secondary map. The
 identifiers shown here are SHA-256 prefixes. **Install stock uDisk 1.45** requires separate
 backup storage, a recognized safe-mode route and a match for all six
@@ -43,6 +46,7 @@ Successful writeback stays off-screen by default. A failure stops the
 handoff and opens recovery with the captured messages. Leave power on
 until the menu appears.
 
+Verbose startup uses dark text on a light background. The recovery menu keeps its dark theme.
 Hold **X** during startup for a one-time trace. For persistent output,
 enable **Verbose boot** in XuluMenu settings or in nrioTool under
 **Utility Menu → XuluMenu → Settings**. Both store `BootVerbose=1` in
@@ -146,7 +150,10 @@ native formatter has only been tested on simulated NAND.
    clusters. Press **A** to review. **B** cancels before the erase.
 4. Only if you intend to erase the cart, release all buttons, then hold
    **L + R** and press **A**. Keep power connected until the result.
-5. Power off. Restore the menu and files with nrioTool or USB. If the
+5. Wait for **Verified 32 KiB clusters** or **Verified 64 KiB clusters**.
+   XuluDisk restarts the driver and checks the logical boot sector against
+   the expected filesystem. A mismatch or read failure stops here.
+6. Power off. Restore the menu and files with nrioTool or USB. If the
    format stopped, check the cart with nrioTool before restoring files.
 
 Native format requires a mounted N-Card and a clear save journal. For a
@@ -273,8 +280,8 @@ need a console with Slot-2 and the corresponding adapter.
 
 ## Size and wear review
 
-The current v0.6.1 build occupies 674,368 raw bytes. Six 128 KiB allocations
-leave 112,064 bytes free. The packed update
+The current v0.6.3 build occupies 676,416 raw bytes. Six 128 KiB allocations
+leave 110,016 bytes free. The packed update
 uses 791,040 bytes including sector metadata. Check each new build with
 `python3 tests/updater-size.py /path/to/nrioTool`. The generator tests
 round-trip 6, 7, 8, 9 and 15 units and reject a byte beyond 15. That

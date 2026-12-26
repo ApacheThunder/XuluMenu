@@ -7,8 +7,11 @@ reserve:
     bne original
     ldr ip,=0x02fd3d00
     cmp r1,ip
-    ldreq ip,=0x02ffc000
-    cmpeq r2,ip
+    @ Some SDK revisions end their static allocation one alignment unit
+    @ earlier. Reserve the same known free range and skip any leading gap.
+    movlo r1,ip
+    ldrls ip,=0x02ffc000
+    cmpls r2,ip
     cmpeq r3,#1
     bne halt
     mov ip,#0

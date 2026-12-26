@@ -58,7 +58,7 @@ def quiet_log(image,sym):
 
 
 def replay(image, sym, expected, keys=0, usb=False, fat=True, dsi=False, files=(), auto=True, ready=True, saved=True, menu=None, buttons=None,
-           fault=None, lookups=None, reason=None, trace=None, browse=False, board=None, boot_verbose=False, quiet=False, format_keys=False):
+           fault=None, lookups=None, reason=None, trace=None, browse=False, board=None, boot_verbose=False, quiet=False, format_keys=False, formatted=None):
     offset, _, base, size = struct.unpack_from("<4I", image, 32)
     assert base == BASE
     cpu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
@@ -159,7 +159,25 @@ def replay(image, sym, expected, keys=0, usb=False, fat=True, dsi=False, files=(
         elif pc == sym.get("disk_run"):
             assert format_keys
             events.append(("format",emu.reg_read(UC_ARM_REG_R1),emu.reg_read(UC_ARM_REG_R2)))
-            emu.emu_stop()  # Never enter raw I/O during input replay.
+            if formatted is None:
+                emu.emu_stop()
+                return
+            out=struct.unpack("<I",emu.mem_read(emu.reg_read(UC_ARM_REG_SP),4))[0]
+            emu.mem_write(out,struct.pack("<4I",5,0,0,488064))
+            result=1
+        elif formatted is not None and pc==sym["DLDI_Startup"]:
+            events.append("reopen")
+            result=1
+        elif formatted is not None and pc==sym["DLDI_ReadSectors"]:
+            assert r0==0 and emu.reg_read(UC_ARM_REG_R1)==1
+            events.append("read back")
+            if formatted: emu.mem_write(emu.reg_read(UC_ARM_REG_R2),formatted)
+            result=int(bool(formatted))
+        elif formatted is not None and pc==sym["DLDI_Shutdown"]:
+            events.append("closed")
+            result=1
+        elif formatted is not None and events and events[-1]=="closed" and pc==sym["swiWaitForVBlank"]:
+            emu.emu_stop()
             return
         elif pc == sym["scanKeys"]:
             result = 0

@@ -80,13 +80,22 @@ static inline bool xulu_layout_segments(const struct xulu_twl_staging *stage,
     return true;
 }
 
+// DSi cartridge titles use the retail title category and reversed game
+// code. Do not send downloadable applications through the Slot-1 route.
+static inline bool xulu_twl_only_cart(const uint8_t *h)
+{
+    if (h[0x12]!=3 || h[0x96] || h[0x97] || xulu_twl_word(h+0x234)!=0x00030000) return false;
+    for (unsigned i=0;i<4;i++) if (h[0x230+i]!=h[15-i]) return false;
+    return true;
+}
+
 static inline bool xulu_twl_layout(const struct xulu_twl_staging *stage,
                                    struct xulu_twl_segment images[4], bool enhanced)
 {
     // Enhanced retail cards also provide the legacy DS executable pair.
     // Keep the original header intact for the ARM7 readback comparison.
     const unsigned unit = stage->header[0x12];
-    return (unit == 2 || (!enhanced && unit == 0)) &&
+    return (unit == 2 || (!enhanced && unit == 0) || (enhanced && xulu_twl_only_cart(stage->header))) &&
            xulu_layout_segments(stage, images, enhanced);
 }
 

@@ -1,0 +1,32 @@
+"""Check ARM9 selects the AR loader only for DS retail launches with codes."""
+from pathlib import Path
+from unicorn import Uc,UC_MODE_ARM,UC_ARCH_ARM
+from unicorn.arm_const import UC_ARM_REG_R0,UC_ARM_REG_PC,UC_ARM_REG_SP,UC_ARM_REG_LR
+import struct,subprocess
+sym={w[2]:int(w[0],16) for line in subprocess.check_output(
+    ["arm-none-eabi-nm","arm9/xulumenu-twl.elf"],text=True).splitlines() if len(w:=line.split())==3}
+for image in ("xmenu.dat","xulumenu.dsi"):
+    data=Path(image).read_bytes()
+    off,_,base,n=struct.unpack_from("<4I",data,32)
+    for mode,slot,count in [(0,0x300000,0),(0,0x300000,1),(1,0x300000,1),(2,0x300000,1),(2,1,1)]:
+        u=Uc(UC_ARCH_ARM,UC_MODE_ARM)
+        vram=0x06860000
+        for at,length in ((0x02000000,0x1000000),(0x04000000,0x1000),(vram,0x20000)): u.mem_map(at,length)
+        u.mem_write(base,data[off:off+n])
+        packet=struct.pack("<5I",0x037f8100,244,count,0x02002000,1)
+        u.mem_write(sym['ar_selected'],packet)
+        for i,arg in enumerate((slot,0x400000,123,mode)): u.reg_write(UC_ARM_REG_R0+i,arg)
+        stop=0x023f0000
+        u.reg_write(UC_ARM_REG_SP,stop-64)
+        u.reg_write(UC_ARM_REG_LR,stop|1)
+        u.emu_start(sym["stage_native_loader"]|1,stop,count=600000)
+        assert u.reg_read(UC_ARM_REG_PC)==stop
+        active=count and slot!=1 and mode!=1
+        expected=bytearray(Path("data/arload.bin" if active else "data/load.bin").read_bytes())
+        struct.pack_into("<4I",expected,32,mode,slot,0x400000,123)
+        assert u.mem_read(vram,len(expected))==expected
+        assert u.mem_read(vram+0x18800,len(packet))==(packet if active else bytes(len(packet)))
+        if active:
+            runtime=Path("data/arengine.bin").read_bytes()
+            assert u.mem_read(vram+0x18000,len(runtime))==runtime
+    print("PASS",image,"AR handoff, no-code fallback, native DSi and homebrew exclusions")

@@ -35,8 +35,19 @@ press **B** to protect your progress.
 
 Black, White, Black 2 and White 2 samples with that image passed the
 simulated DS dispatcher and bank tests. The 512 MiB Black 2 and White 2
-images exceed the cart's 256 MiB map limit. Neither sequel has native
-DSi save support. An ARM7 match alone does not establish game compatibility.
+images exceed the cart's 256 MiB map limit. An ARM7 match alone does
+not establish game compatibility.
+
+The experimental native adapter now checks five ARM7 fingerprints after
+normalizing the SDK release byte. It verifies the seven call sites, the
+staged ARM7i records and heap boundaries before bank writes. Local tests
+used ARM7 images from VALV, V2GV, VCDV and VPYT revision 1 plus a synthetic
+unit 3 header. These exercise a forced 512 KiB fixture. They do not establish
+those titles’ required save capacities, physical boot or in-game persistence.
+The replay uses the two registered bank geometries, verifies worker fetch
+and reuse, and checks cross-bank reads and writes. Run
+`python3 tests/twl-banked.py /path/to/stock-xmenu.dat /path/to/game.nds`
+from a split build with the selector-4 replay modules on PYTHONPATH.
 
 See [native DSi save profiles](browser-plus.md#native-dsi-banked-saves)
 for separate header, edition, language and save requirements.
@@ -69,3 +80,26 @@ Run `python3 tests/archive-fat.py image1.img image2.img` against extracted
 stock images to replay root and first DSYSTEM cluster file chains and
 first-match save selectors. These checks do not exercise physical boot,
 spare bytes or save persistence.
+
+## B7 capacity check
+
+Run `python3 tools/rom-map-audit.py game.nds` to compare the file and the
+declared data extent against the 16,384-entry map. Use
+`python3 tools/rom-map-audit.py game.nds --fit-copy smaller.nds` to create
+a separate verified copy when the tail is unused FF padding. The command
+keeps the complete final 16 KiB chunk, all declared DS and DSi data, and
+any additional non-FF data. It refuses an existing destination, an incomplete
+input or a NAND-save header. Never replace the original during testing.
+
+The tool cannot shrink required game data. For example, the tested Black 2
+and White 2 images require 17,980 and 17,948 entries respectively. A larger
+emulator-only map would hide this physical constraint.
+
+## Startup review
+
+The local VPFV and V2GV revision-zero samples reached the mapped handoff
+and stopped at ARM9 addresses 0200417A and 020045B2. VPFV also stopped in
+forced DS mode. V2GV created the expected 512 KiB DSi save before the fault.
+Neither run verified gameplay or save reload. The browser offers a way back
+before save setup on the matching samples. This does not diagnose the cause
+or repair the executable. Leave existing saves in place.

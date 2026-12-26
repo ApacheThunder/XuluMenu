@@ -8,11 +8,13 @@ parser.add_argument('--check', action='store_true')
 args = parser.parse_args()
 src = args.nrio / 'arm9/source'
 dst = Path(__file__).resolve().parents[1] / 'arm9/source/format'
-for name in ('udisk/runtime.h', 'udisk/runtime.c', 'udisk/format-native.c',
+for name in ('udisk/menu/format-check.h', 'udisk/runtime.h', 'udisk/runtime.c', 'udisk/format-native.c',
              'udisk/format-native.h', 'udisk/updater.h', 'udisk/payload.c',
              'card/nand_ecc.h', 'recovery_nand/nand.c', 'recovery_nand/raw_nand.h'):
     data = (src / name).read_text()
     out = dst / Path(name).name
+    if name == 'udisk/menu/format-check.h':
+        data = data.replace('udisk/runtime.h', 'runtime.h')
     if name == 'udisk/runtime.c':
         data = '#include "runtime.h"\n\n' + data[data.index('static void write_le'):data.index('static bool write_metadata_range')]
     if name == 'udisk/payload.c':

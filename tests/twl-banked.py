@@ -1,0 +1,221 @@
+"""Exercise staged native 4 Mbit adapters with local images and disposable banks.
+
+Usage: python3 tests/twl-banked.py STOCK_XMENU COMPATIBLE_GAME [...]
+Inputs are opened read-only. A generated header covers the DSi-only
+cartridge path and rejects a mismatched title category.
+"""
+import ctypes as C
+import os, struct, subprocess, sys, tempfile
+from pathlib import Path
+from unicorn import Uc, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_CODE, UC_HOOK_MEM_READ
+from unicorn.arm_const import UC_ARM_REG_R0,UC_ARM_REG_R2,UC_ARM_REG_R3,UC_ARM_REG_SP,UC_ARM_REG_LR,UC_ARM_REG_PC
+
+root=Path(__file__).resolve().parents[1]
+stock=Path(sys.argv[1]).resolve()
+sources=[Path(x).resolve() for x in sys.argv[2:]]
+assert sources
+build=Path.cwd()
+binary=Path("xulumenu.dsi").read_bytes()
+symbols={w[2]:int(w[0],16) for line in subprocess.check_output(
+    ["arm-none-eabi-nm","arm9/xulumenu-twl.elf"],text=True).splitlines() if len(w:=line.split())==3}
+def word(b,pos):return struct.unpack_from('<I',b,pos)[0]
+def put(u,pos,n):u.mem_write(pos,struct.pack('<I',n))
+def execute(u,entry,args):
+    stop=0x023ed000
+    for i,v in enumerate(args): u.reg_write(UC_ARM_REG_R0+i,v)
+    u.reg_write(UC_ARM_REG_SP,stop-64)
+    u.reg_write(UC_ARM_REG_LR,stop|1)
+    u.emu_start(entry,stop,count=12000000)
+    assert u.reg_read(UC_ARM_REG_PC)==stop,hex(u.reg_read(UC_ARM_REG_PC))
+    return u.reg_read(UC_ARM_REG_R0)
+
+def staged(h,arm,overlay,size,records,success=True):
+    u=Uc(UC_ARCH_ARM,UC_MODE_ARM)
+    for a,n in [(0x02000000,0x1000000),(0x04000000,0x2000),(0x037f8000,0x18000)]:
+        u.mem_map(a,n)
+    off,_,base,n=struct.unpack_from('<4I',binary,32)
+    u.mem_write(base,binary[off:off+n])
+    stage=0x02600000
+    at=stage+0x2000+((word(h,44)+3)&~3)
+    u.mem_write(stage,bytes(h))
+    put(u,stage+0x1200,size)
+    u.mem_write(at,bytes(arm))
+    extra=at+((len(arm)+3)&~3)+((word(h,0x1cc)+3)&~3)
+    u.mem_write(extra+word(arm,0x5bc)-word(h,0x1d8),records)
+    u.mem_write(0x02300000,struct.pack('<5I',word(h,48),0x2380000,0x2380000,len(arm),at))
+    restored=[]
+    def hook(cpu,pc,length,name):
+        ret=0
+        if name=='malloc':ret=0x02200000
+        if name=='irai_preview_storage':
+            assert cpu.reg_read(UC_ARM_REG_R2)==0x02200000
+            cpu.mem_write(0x02200000,overlay)
+            put(cpu,cpu.reg_read(UC_ARM_REG_R3),0xfffffffe)
+            ret=1
+        if name=='irai_restore_banks':
+            restored.append(True)
+            ret=1
+        cpu.reg_write(UC_ARM_REG_R0,ret)
+        cpu.reg_write(UC_ARM_REG_PC,cpu.reg_read(UC_ARM_REG_LR))
+    for name in ['malloc','free','irai_preview_storage','irai_restore_banks','xulu_browser_writes','puts']:
+        u.hook_add(UC_HOOK_CODE,hook,name,begin=symbols[name],end=symbols[name])
+    rc=execute(u,symbols['irai_preview_prepare']|1,[0,stage,0x02300000])
+    assert rc==int(success) and restored==([True] if success else []),(h[12:16],rc,restored)
+    loaded=bytes(u.mem_read(at,len(arm)))
+    if not success:
+        assert loaded==arm
+        return
+    w=loaded[0x644:0x644+word(arm,len(arm)-28)]
+    read,heap,call={0x28f84:(0xee40,0x5e88,0xf4dc),0x2909c:(0xeea4,0x5ee4,0xf540),
+                    0x2914c:(0xeef4,0x5ee4,0xf5d0),0x29164:(0xeef4,0x5ee4,0xf5d0)}[len(arm)]
+    for delta,target in zip([0,24,48,72,92,112,120],[0,0x1fc,0x1fc,0x1f4,0x204,0x20c,0x28]):
+        p=call+delta
+        assert word(w,p)==0xeb000000|(((read+target-p-8)>>2)&0xffffff)
+    assert word(w,read+0x320+0x44)==0x037f8000+heap+4
+    assert word(w,read+0x320+0xa8)==0x037f8000+read+0x8f
+    u.mem_write(0x037f8000,w)
+    start=(word(records,16)+word(records,20)+word(records,28)+31)&~31
+    assert execute(u,0x037f8000+heap,[1,start,0x02ffc000,1])==0x02fd6020
+    u.mem_map(0x04100000,4096)
+    reads=[]
+    ready=[False]
+    def fetch(cpu,access,addr,length,v,ctx):
+        if addr==0x040001a4:
+            put(cpu,addr,0 if ready[0] else 0x80800000)
+            ready[0]=False
+            return
+        assert cpu.mem_read(0x040001a8,1)==b'\xb7'
+        sector=int.from_bytes(cpu.mem_read(0x040001a9,4),'big')
+        pos=sector+4*(len(reads)%128)
+        assert pos==512+4*len(reads)
+        reads.append(pos)
+        put(cpu,addr,word(overlay,pos))
+        ready[0]=len(reads)%128==0
+    hooks=[u.hook_add(UC_HOOK_MEM_READ,fetch,begin=a,end=a) for a in [0x040001a4,0x04100010]]
+    assert execute(u,0x037f8000+read+0x6d,[])==0x02fd4000
+    assert len(reads)==2048
+    assert bytes(u.mem_read(0x02fd3d00,4))==struct.pack('<I',0x55aa9988)
+    assert bytes(u.mem_read(0x02fd4018,8))==struct.pack('<II',0,2)
+    assert execute(u,0x037f8000+read+0x6d,[])==0x02fd4000 and len(reads)==2048
+
+    for hook_id in hooks: u.hook_del(hook_id)
+    # Run the relocated read and write veneers. Only NAND, SRAM and the
+    # hardware FIFO are modeled. No source game file is opened for writing.
+    import trace_banked as hardware
+    from unittest.mock import patch
+    cart=hardware.Cart.__new__(hardware.Cart)
+    cart.u=u
+    cart.pages=word(overlay,0x20c)
+    cart.block=cart.pages*2048
+    cart.events=[]
+    cart.sram=bytearray(262144)
+    cart.nand={base+i:bytearray([k+7])*cart.block for k,base in enumerate(hardware.BANKS)
+               for i in range(0,262144,cart.block)}
+    with patch.object(hardware,'RUNTIME',0x02fd4000): cart.hook_runtime()
+    cart.entry=0x037f8000+read
+    put(u,0x02fffe60,0xb11802fe)
+    assert cart.io(262140,8)==bytes([7]*4+[8]*4)
+    sample=bytes(range(32))
+    cart.io(262132,32,sample)
+    assert cart.io(262132,32)==sample
+
+    return loaded
+
+def unit3_boot(loaded):
+    from mmap import mmap, ACCESS_READ
+    import runpy
+    runner=runpy.run_path(str(root/'tests/native-twl-handoff.py'))
+    binary=(build/'data/load.bin').read_bytes()
+    syms={w[2]:int(w[0],16) for l in subprocess.check_output(
+        ["arm-none-eabi-nm",build/"bootloader/load.elf"],text=True).splitlines() if len(w:=l.split())==3}
+    with open('Local.nds','rb') as f, mmap(f.fileno(),0,access=ACCESS_READ) as rom:
+        # File-backed synthetic cartridge. The inactive sections are zeros.
+        cpu=runner['replay'](binary,syms,rom,prepare=lambda *_:loaded)
+        assert cpu.mem_read(0x02ffe012,1)==b'\x03'
+        runner['replay_entries'](binary,syms,rom)
+        print('PASS DSi-only synthetic cartridge, both CPU handoffs')
+
+def test(lib,path,unit3=False):
+    with path.open("rb") as f:
+        h=bytearray(f.read(4096))
+        off=word(h,48)
+        f.seek(off)
+        arm=f.read(word(h,60))
+        f.seek(word(h,0x1d0)+word(arm,0x5bc)-word(h,0x1d8))
+        records=f.read(32)
+    if unit3:
+        h[18]=3
+        h[12:16]=b'TSTX'
+        h[0x230:0x238]=b'XTST\x00\x00\x03\x00'
+        h[30]=2
+    leaf=b'Local.nds'
+    code=bytes(h[12:16])
+    with open('Local.nds','wb') as f:
+        f.write(h); f.seek(off); f.write(arm); f.truncate(path.stat().st_size)
+    with tempfile.TemporaryDirectory(dir='.') as tmp:
+        os.mkdir(tmp+'/fat:')
+        os.chdir(tmp+'/fat:')
+        os.symlink('../../Local.nds','Local.nds')
+        os.mkdir('dsystem')
+        os.symlink('.','fat:')
+        os.symlink(stock,'xmenu.dat')
+        for pages in [64,128]:
+            lib.initialize(pages)
+            Path('dsystem/savetype.sdb').write_bytes(struct.pack('<4I',0xfeefab01,0x480000,0xfeefab02,0x500000))
+            target=Path('Local.dsi.SAV')
+            previous=Path('Local.SAV')
+            journal=Path('dsystem/lastsave.sdb')
+            seed=bytes([pages])*524288
+            if pages==64: previous.write_bytes(seed)
+            image=C.create_string_buffer(262144)
+            active=C.c_int()
+            assert lib.irai_preview_storage(leaf,None,image,C.byref(active)) and active.value==-2,code
+            assert not lib.changes()
+            if pages==64:
+                loaded=staged(h,arm,image.raw,path.stat().st_size,records)
+                if unit3: unit3_boot(loaded)
+                staged(h,arm,image.raw,path.stat().st_size,bytes(32),False)
+                bad=bytearray(arm);bad[0x644]^=1
+                staged(h,bad,image.raw,path.stat().st_size,records,False)
+                if unit3:
+                    h[0x234]=4
+                    staged(h,arm,image.raw,path.stat().st_size,records,False)
+                    h[0x234]=0
+            Path('Local.dsi.nds').write_bytes(b'x')
+            assert not lib.irai_preview_storage(leaf,None,image,C.byref(active))
+            Path('Local.dsi.nds').unlink()
+            assert lib.irai_preview_storage(leaf,None,image,C.byref(active))
+            target.write_bytes(b'bad')
+            assert not lib.irai_restore_banks(image,leaf) and not lib.changes()
+            target.unlink()
+            assert lib.irai_restore_banks(image,leaf)
+            assert target.read_bytes()==(seed if pages==64 else b'\xff'*524288)
+            assert lib.irai_trial_begin(b'fat:/',leaf,code)
+            assert journal.exists() and not lib.irai_preview_storage(leaf,None,image,C.byref(active))
+            before=target.read_bytes()
+            lib.set_half(0,None)
+            lib.set_half(1,b'B'*262144)
+            assert lib.stage(b'A'*262144) and not journal.exists()
+            result=b'A'*262144+b'B'*262144
+            assert target.read_bytes()==result and Path(str(target)+'.xulu-4m-bak').read_bytes()==before
+            assert lib.irai_preview_storage(leaf,None,image,C.byref(active))
+            assert lib.irai_restore_banks(image,leaf)
+            buf=C.create_string_buffer(524288);lib.fetch(buf)
+            assert buf.raw==result
+            if pages==64:
+                assert previous.read_bytes()==seed
+                previous.unlink()
+            target.unlink()
+            Path("dsystem/system.sdb").unlink()
+        os.chdir('../..')
+    print('PASS',code.decode(),'unit',h[18],'native stage, heap, worker fetch/reuse, 7 calls, seed, fresh, switch, both geometries',flush=True)
+
+with tempfile.TemporaryDirectory() as tmp:
+    os.chdir(tmp)
+    src=root/'arm9/source'
+    subprocess.run(['cc','-shared','-fPIC','-O2','-DXULU_IRAI_PREVIEW','-DXULU_IRAI_WRITE','-I',src,
+                    root/'tests/bank-fixture.c',*[src/'native'/(a+'.c') for a in
+                    ('save-files','save-transport','save-session','save-record','bank-patch')],'-o','fixture.so'],check=True)
+    lib=C.CDLL('./fixture.so')
+    for path in sources:test(lib,path)
+    test(lib,sources[0],True)

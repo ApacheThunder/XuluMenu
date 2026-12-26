@@ -16,7 +16,7 @@ include $(DEVKITARM)/ds_rules
 # all directories are relative to this makefile
 #---------------------------------------------------------------------------------
 BUILD		:= build
-SOURCES		:= source source/native
+SOURCES		:= source source/native libfat-mirror
 ifeq ($(TARGET),xulu-bridge)
 SOURCES += source/format
 endif
@@ -103,12 +103,15 @@ ifeq ($(ROLE),BRIDGE)
 # The bridge uses the text console only, without browser artwork or audio.
 PNGFILES :=
 CPPFILES := $(filter-out args.cpp file_browse.cpp iconTitle.cpp,$(CPPFILES))
-CFILES := $(filter-out menu-audio.c launch-spinner.c,$(CFILES))
+CFILES := $(filter-out cheats.c menu-audio.c launch-spinner.c,$(CFILES))
 BINFILES := load.bin bridge_loader.bin udiskloader.bin recovery_udisk.bin recovery_stage2.bin recovery_nriousb.bin
 else
 CPPFILES := $(filter-out bridge.cpp,$(CPPFILES))
 CFILES := $(filter-out nrio_detect.itcm.c,$(CFILES))
 BINFILES := menu_dsi.bin load.bin
+ifeq ($(ROLE),MENU)
+BINFILES += arengine.bin arload.bin
+endif
 endif
 
 #---------------------------------------------------------------------------------

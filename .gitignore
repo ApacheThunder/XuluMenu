@@ -68,3 +68,4 @@ __pycache__/
 /arm9/build-irai/
 /XuluWrite.dsi
 /arm9/build-irai-write/
+/bootloader/build-ar/

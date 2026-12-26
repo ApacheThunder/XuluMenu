@@ -1,0 +1,49 @@
+"""Run the linked IRQ wrapper and AR interpreter on disposable virtual RAM."""
+from pathlib import Path
+import struct
+from unicorn import Uc, UC_MODE_ARM, UC_ARCH_ARM
+from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_PC, UC_ARM_REG_SP, UC_ARM_REG_LR
+
+engine = Path("data/arengine.bin").read_bytes()
+assert 0 < len(engine) <= 2048 and len(engine)%2 == 0
+start, original = 0x023fb000, 0x037f8100
+u = Uc(UC_ARCH_ARM, UC_MODE_ARM)
+for base, length in [(0x02000000,0x400000),(0x037f8000,0x18000),(0x04000000,0x1000)]:
+    u.mem_map(base,length)
+u.mem_write(start,engine)
+def run(lines,keys=0x3ff,irq=1):
+    packet = struct.pack("<III", original,244,len(lines))
+    packet += b"".join(struct.pack("<II",a,v) for a,v in lines)
+    u.mem_write(start+2048,packet)
+    u.mem_write(0x04000210,struct.pack("<II",1,irq))
+    u.mem_write(0x04000130,struct.pack("<H",keys))
+    registers = [UC_ARM_REG_R0+i for i in range(13)]+[UC_ARM_REG_SP, UC_ARM_REG_LR]
+    values = list(range(17,30))+[0x0380ff80,0x03801000]
+    for reg,v in zip(registers,values): u.reg_write(reg,v)
+    u.emu_start(start,original,count=200000)
+    assert u.reg_read(UC_ARM_REG_PC)==original
+    assert [u.reg_read(reg) for reg in registers]==values
+base=0x02010000
+def read(n=4): return bytes(u.mem_read(base,n))
+button=[(0x94000130,0xfffe0000),(base,0x10203040),(0xd2000000,0)]
+run(button)
+assert read()==bytes(4)
+run(button,0x3fe,2)
+assert read()==bytes(4)
+run(button,0x3fe)
+assert read()==bytes.fromhex("40302010")
+run([(0x52010000,0x10203040),(0x12010002,0xabcd),(0x22010000,0xaf)])
+assert read()==bytes.fromhex("af30cdab")
+run([(0xd3000000,base),(0xd5000000,0),(0xc0000000,3),(0xd4000000,1),(0xd8000000,0),(0xd2000000,0)])
+assert read()==bytes([1,2,3,4])
+run([(0xe2010000,5),(0xdeadbeef,0x55),(0xd3000000,base),(0xf2010005,5)])
+assert read(10)==bytes.fromhex("efbeadde55")*2
+run([(base,base+4),(0xb2010000,0),(0x20000000,123)])
+assert read(5)[4]==123
+run([(0xd9000000,base),(0xd4000000,1),(0xd6000000,base)])
+assert read()==struct.pack("<I",base+5)
+for bad in (0x04000130,0x023fb000,0x02380000,0x02000001,0x00000000):
+    run([(bad,0),(base,99)])
+    assert read()==struct.pack("<I",base+5)
+assert u.mem_read(start,len(engine))==engine
+print("PASS VBlank gating, register preservation, AR writes, conditions, pointer, loop, copy and bounds")

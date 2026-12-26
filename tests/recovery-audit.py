@@ -118,3 +118,27 @@ for full in (0,1):
                keys=L|R,buttons=review+[0,L|R,L|R|A],format_keys=True)
 replay(image,sym,checked,keys=L|R,buttons=options+[A],format_keys=True,fault='bad plan',reason='Check boot maps')
 print('PASS native format options, release, cancel, chord, journal recheck, unmount and unsafe map')
+
+# Compare each returned boot sector through the final linked UI, using a
+# host copy of the same formatter to simulate the sector read from storage.
+import ctypes
+from tempfile import TemporaryDirectory
+with TemporaryDirectory() as tmp:
+    so=Path(tmp)/"fat.so"
+    subprocess.run(["cc","-shared","-fPIC","-O2",root/"arm9/source/format/runtime.c","-o",so],check=True)
+    lib=ctypes.CDLL(str(so))
+    sector=ctypes.create_string_buffer(512)
+    assert lib.udisk_build_volume_boot_sector(488064,sector)
+    stock_sector=sector.raw
+    assert lib.udisk_build_aligned_32k_boot_sector(488064,sector,ctypes.byref(ctypes.c_uint()))
+    small_sector=sector.raw
+    for full in (0,1):
+        for aligned in (0,1):
+            review=options+[DOWN]*full+[16]*aligned+[A]
+            for data in (small_sector,stock_sector,b''):
+                reason='Cannot reread FAT' if not data else 'FAT readback mismatch'
+                if data==(small_sector if aligned else stock_sector):
+                    reason='Verified %d KiB clusters'%(32 if aligned else 64)
+                replay(image,sym,checked+['journal','unmount',('format',full,aligned),'reopen','read back','closed'],
+                       keys=L|R,buttons=review+[0,L|R,L|R|A],format_keys=True,formatted=data,reason=reason)
+print('PASS 12 native format readbacks including mismatched and unreadable FAT boot sectors')
