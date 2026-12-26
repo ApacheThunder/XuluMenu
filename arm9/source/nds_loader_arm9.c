@@ -172,7 +172,14 @@ static bool patchDriver(data_t *binData, u32 binSize, bool clearBSS, u32 target)
 
 	memOffset = readAddr (pAH, DO_text_start);
 	if (memOffset == 0)memOffset = readAddr (pAH, DO_startup) - DO_code;
-	if (target && (u32)memOffset != target + patchOffset) return false;
+	if (target && (u32)memOffset != target + patchOffset) {
+        // Some homebrew copies the DLDI reservation into ARM7 WRAM at startup.
+        // Relocate for the runtime address, still writing only the staged image.
+        if ((u32)memOffset != 0x0380b000 || pAH[DO_allocatedSpace] != 14 ||
+            (u32)readAddr(pAH, DO_data_end) != 0x0380f000 ||
+            (u32)readAddr(pAH, DO_startup) != 0x0380b080 ||
+            (u32)readAddr(pAH, DO_ioType) != DEVICE_TYPE_DLDI) return false;
+    }
 	ddmemOffset = readAddr (pDH, DO_text_start);
 	relocationOffset = memOffset - ddmemOffset;
 

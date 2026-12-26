@@ -75,13 +75,15 @@ the specific build and boot route. If progress is missing, use the
 
 ## Homebrew
 
-The DSi browser launches DS-compatible homebrew in **DS mode** from the
-N-Card. Use the `.nds` release of GodMode9i. Ordinary DS and extended
-unit-02 homebrew both use their ARM9 and ARM7 pair, with NRIO DLDI and
-the file path passed in argv. This route skips ARM9i and ARM7i. It does
-not enable DSi-only functions or provide direct access to the console SD.
-Use a DSi homebrew launcher for the DSi-only release.
+Start `xulumenu.dsi` in DSi mode to run enhanced homebrew such as ftpd.
+The browser loads ARM9, ARM7, ARM9i and ARM7i for compatible unit-02 files.
+DS-only programs, enhanced files without a usable extended pair and
+programs forced to DS mode use the original DS launch path. Both routes
+pass the file path in argv and patch the N-Card storage driver when present.
 
+Starting XuluMenu in DS mode keeps homebrew in DS mode, including on a
+DSi. Use the DS-compatible GodMode9i build on that route. DSi-only homebrew
+still requires a separate DSi launcher.
 
 Press **A** in the browser to launch homebrew. On compatible DS-mode
 N-Card files, XuluMenu also prepares a B7 map so programs can read data

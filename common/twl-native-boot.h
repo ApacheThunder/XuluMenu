@@ -90,7 +90,7 @@ static inline bool xulu_twl_layout(const struct xulu_twl_staging *stage,
            xulu_layout_segments(stage, images, enhanced);
 }
 
-// The N-Card homebrew handoff enters DS mode. Unit 02 includes an NTR
+// DS compatibility path. Unit 02 includes an NTR
 // pair, even when ARM9i and ARM7i are present. Both CPUs check the same
 // two segments, without changing the file header or retail validation.
 static inline bool xulu_ds_homebrew_layout(const struct xulu_twl_staging *s,
@@ -103,6 +103,22 @@ static inline bool xulu_ds_homebrew_layout(const struct xulu_twl_staging *s,
         const uint32_t header=xulu_twl_word(s->header+0x84);
         if (header<0x1000 || images[0].offset<header || images[1].offset<header)
             return false;
+    }
+    return true;
+}
+
+static inline bool xulu_twl_homebrew_layout(const struct xulu_twl_staging *s,
+                                            struct xulu_twl_segment images[4])
+{
+    // Some DS-only utilities carry an enhanced header but no i executables.
+    const uint32_t header = xulu_twl_word(s->header + 0x84);
+    if (s->header[0x12] != 2 || header < 0x1000 ||
+        !xulu_layout_segments(s, images, true)) return false;
+    for (unsigned i = 0; i < 4; ++i) {
+        if (images[i].offset < header || (images[i].length & 3)) return false;
+        for (unsigned j = 0; j < i; ++j)
+            if (images[i].offset < images[j].offset + images[j].length &&
+                images[j].offset < images[i].offset + images[i].length) return false;
     }
     return true;
 }

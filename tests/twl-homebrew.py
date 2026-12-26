@@ -8,8 +8,10 @@ from unicorn.arm_const import (UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2,UC_ARM_
 def syms(elf):
     return {r[2]:int(r[0],16) for l in subprocess.check_output(['arm-none-eabi-nm',elf],text=True).splitlines() if len(r:=l.split())==3}
 
-def replay(file,cancel=False):
+def replay(file,cancel=False,force_ds=False):
     rom=file.read_bytes()
+    extra=[struct.unpack_from('<4I',rom,i) for i in (0x1c0,0x1d0)]
+    twl=not force_ds and rom[18]==2 and all(x[0] and x[3] for x in extra)
     path=b'fat:/'+file.name.encode()+b'\0'
     u=Uc(UC_ARCH_ARM,UC_MODE_ARM)
     for base,length in [(0x02000000,0x1000000),(0x037f8000,0x18000),(0x03fff000,0x6000),(0x06020000,0x20000)]:
@@ -26,6 +28,7 @@ def replay(file,cancel=False):
     u.mem_write(0x023ef000,path[5:])
     u.reg_write(UC_ARM_REG_R0,0x023ef000)
     u.reg_write(UC_ARM_REG_SP,0x023e0000)
+    u.reg_write(UC_ARM_REG_R1,int(force_ds))
     cursor=0
     raw=(len(rom),zlib.crc32(rom)) in ((131072,0xbeb19b72),(308288,0xdefcf224))
     setup=[]
@@ -92,11 +95,11 @@ def replay(file,cancel=False):
     assert steps==[b'\x1b[2JLoading homebrew...',b'\x1b[2JStarting homebrew...'],steps
     assert u.reg_read(UC_ARM_REG_PC)==s['runNativeTwlRetail'],hex(u.reg_read(UC_ARM_REG_PC))
     args=[u.reg_read(i) for i in (UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2,UC_ARM_REG_R3)]
-    assert args[:2]==[1,len(rom)] and args[3]==0
+    assert args[:2]==[1,len(rom)] and args[3]==int(twl)
     for handle in handles:u.hook_del(handle)
     s=syms('bootloader/load.elf')
     u.mem_write(0x06020000,Path('data/load.bin').read_bytes())
-    for k,v in zip(['retailSlot','retailSize','retailHeaderHash','dsiMode'],args[:3]+[2]):put(s[k],v)
+    for k,v in zip(['retailSlot','retailSize','retailHeaderHash','dsiMode'],args[:3]+[1 if twl else 2]):put(s[k],v)
     u.reg_write(UC_ARM_REG_SP,0x06037700)
     def ready(cpu,access,a,size,val,data):
         if a==0x4000006:
@@ -107,27 +110,35 @@ def replay(file,cancel=False):
     a=s['prepare_dsi_nds_peripherals']
     u.hook_add(UC_HOOK_CODE,lambda c,*_:c.reg_write(UC_ARM_REG_PC,c.reg_read(UC_ARM_REG_LR)),begin=a,end=a)
     src,entry,dest,n,src7,entry7,dest7,n7=struct.unpack_from('<8I',rom,32)
-    assert reads==[(0,4096),(src,n),(src7,n7)],reads
+    expected=[(0,4096),(src,n),(src7,n7)]
+    if twl: expected.extend((x[0],x[3]) for x in extra)
+    assert reads==expected,reads
     u.emu_start(s['main']|1,entry7,count=65000000)
     assert u.reg_read(UC_ARM_REG_PC)==entry7,hex(u.reg_read(UC_ARM_REG_PC))
     assert u.mem_read(dest7,n7)==rom[src7:src7+n7]
-    assert word(0x023ffe24)==entry and word(0x023ffe70)==0x5f617267
-    assert u.mem_read(word(0x023ffe74),word(0x023ffe78))==path
-    assert u.mem_read(0x023ffe12,1)==rom[0x12:0x13]
+    header=0x02fffe00 if twl else 0x023ffe00
+    if twl:
+        for offset,_,addr,size in extra:
+            assert u.mem_read(addr,size)==rom[offset:offset+size]
+    assert word(header+0x24)==entry and word(header+0x70)==0x5f617267
+    assert u.mem_read(word(header+0x74),word(header+0x78))==path
+    assert u.mem_read(header+0x12,1)==rom[0x12:0x13]
     slot=rom.find(b'\xed\xa5\x8d\xbf Chishm',src,src+n)
     if slot<0:
         assert u.mem_read(dest,n)==rom[src:src+n]
         print(file.name,'DS entry, ARM7, unmodified slotless ARM9 and argv passed')
         return
     d=dest+slot-src
-    assert word(d+64)==d and u.mem_read(d+96,4)==b'NRIO' and word(d+100)==0x123
-    assert word(d+0x70)==d+0xe9 and u.mem_read(d+15,1)==rom[d-dest+src+15:d-dest+src+16]
+    runtime=struct.unpack_from("<I",rom,slot+64)[0] or d
+    assert word(d+64)==runtime and u.mem_read(d+96,4)==b'NRIO' and word(d+100)==0x123
+    assert word(d+0x70)==runtime+0xe9 and u.mem_read(d+15,1)==rom[d-dest+src+15:d-dest+src+16]
     assert u.mem_read(dest,d-dest)==rom[src:src+d-dest]
     assert u.mem_read(d+16384,n-(d-dest)-16384)==rom[src+d-dest+16384:src+n]
-    print(file.name,'DS entry, ARM7 image, ARM9 image, NRIO V2 and argv passed')
+    print(file.name,'DSi extended' if twl else 'DS','entry, ARM7 image, ARM9 image, NRIO V2 and argv passed')
 
 for name in sys.argv[1:]:
     file=Path(name)
     replay(file)
+    if file.read_bytes()[18]==2: replay(file,force_ds=True)
     if (file.stat().st_size,zlib.crc32(file.read_bytes())) in ((131072,0xbeb19b72),(308288,0xdefcf224)):
         replay(file,True)
