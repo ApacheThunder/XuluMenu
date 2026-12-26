@@ -37,6 +37,7 @@ extern "C" unsigned xulu_launch_selector(const char *,const uint8_t *){
 }
 extern "C" unsigned xulu_save_type(const uint8_t *){return dsiSaveType;}
 
+uint32_t ar_native;
 static unsigned arSaved, arWrites;
 const char *ar_catalog_open(const char *,ar_catalog *c) {
     memset(c,0,sizeof *c);

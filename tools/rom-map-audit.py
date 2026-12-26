@@ -4,7 +4,7 @@ import argparse
 import hashlib
 import os
 from pathlib import Path
-from struct import unpack_from
+from struct import iter_unpack, unpack_from
 
 CHUNK = 16384
 LIMIT = 16384
@@ -30,6 +30,33 @@ def audit(path):
                 file_bytes=size, nominal_bytes=declared, used_bytes=end,
                 file_entries=count(size), used_entries=count(end),
                 missing_bytes=max(0, end-size), excess_entries=max(0,count(end)-LIMIT))
+
+
+def allocation_usage(path):
+    """Count distinct NitroFS file bytes without assuming all gaps are padding."""
+    size = path.stat().st_size
+    with path.open("rb") as stream:
+        header = stream.read(0x220)
+        if len(header) != 0x220:
+            raise ValueError("short header")
+        offset, length = unpack_from("<II", header, 0x48)
+        if (offset < 0x200 or not length or length % 8 or length > 65536 * 8
+                or offset + length > size):
+            raise ValueError("invalid NitroFS table")
+        stream.seek(offset)
+        raw = stream.read(length)
+    if len(raw) != length:
+        raise ValueError("short NitroFS table")
+    end = occupied = above = 0
+    for first, last in sorted(iter_unpack("<II", raw)):
+        if first > last or last > size:
+            raise ValueError("invalid NitroFS file extent")
+        if first == last:
+            continue
+        above += int(last > LIMIT * CHUNK)
+        occupied += max(0, last - max(end, first))
+        end = max(end, last)
+    return occupied, above
 
 
 def fit_copy(path, output):
@@ -99,6 +126,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("rom", type=Path, nargs="+")
     parser.add_argument('--fit-copy', type=Path, help='Write a new verified, chunk-aligned copy')
+    parser.add_argument('--files', action='store_true',
+                        help='Inspect the union of NitroFS file extents and the 256 MiB boundary')
     args = parser.parse_args()
     if args.fit_copy:
         if len(args.rom) != 1:
@@ -111,6 +140,13 @@ if __name__ == "__main__":
     for path in args.rom:
         try:
             result = audit(path)
+            if args.files:
+                occupied, above = allocation_usage(path)
+                print(result["code"], "distinct NitroFS bytes", occupied,
+                      "files crossing or above 256 MiB", above)
+                if occupied > LIMIT * CHUNK:
+                    print("File data alone exceeds capacity by", occupied - LIMIT * CHUNK,
+                          "bytes. Removing gaps cannot fit this image.")
         except (ValueError, OSError) as error:
             print(path.name, error)
             continue

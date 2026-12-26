@@ -29,7 +29,7 @@ def execute(u,entry,args):
     assert u.reg_read(UC_ARM_REG_PC)==stop,hex(u.reg_read(UC_ARM_REG_PC))
     return u.reg_read(UC_ARM_REG_R0)
 
-def staged(h,arm,overlay,size,records,success=True):
+def staged(h,arm,overlay,size,records,success=True,cheats=False):
     u=Uc(UC_ARCH_ARM,UC_MODE_ARM)
     for a,n in [(0x02000000,0x1000000),(0x04000000,0x2000),(0x037f8000,0x18000)]:
         u.mem_map(a,n)
@@ -37,6 +37,9 @@ def staged(h,arm,overlay,size,records,success=True):
     u.mem_write(base,binary[off:off+n])
     stage=0x02600000
     at=stage+0x2000+((word(h,44)+3)&~3)
+    if cheats:
+        put(u,symbols['ar_native'],1)
+        u.mem_write(symbols['ar_selected'],struct.pack('<III',word(arm,0x178),0x178,1))
     u.mem_write(stage,bytes(h))
     put(u,stage+0x1200,size)
     u.mem_write(at,bytes(arm))
@@ -71,11 +74,30 @@ def staged(h,arm,overlay,size,records,success=True):
     for delta,target in zip([0,24,48,72,92,112,120],[0,0x1fc,0x1fc,0x1f4,0x204,0x20c,0x28]):
         p=call+delta
         assert word(w,p)==0xeb000000|(((read+target-p-8)>>2)&0xffffff)
-    assert word(w,read+0x320+0x44)==0x037f8000+heap+4
+    assert word(w,read+0x320+(0x34 if cheats else 0x44))==0x037f8000+heap+4
     assert word(w,read+0x320+0xa8)==0x037f8000+read+0x8f
     u.mem_write(0x037f8000,w)
     start=(word(records,16)+word(records,20)+word(records,28)+31)&~31
-    assert execute(u,0x037f8000+heap,[1,start,0x02ffc000,1])==0x02fd6020
+    if cheats:
+        u.mem_map(0x06020000,0x20000)
+        runtime=(build/'data/twlarengine.bin').read_bytes()
+        payload=runtime.ljust(2048,b'\0')+struct.pack('<5I',word(arm,0x178),0x178,1,0xd2000000,0)
+        payload=payload.ljust(0xc0c,b'\0')
+        check=2166136261
+        for (value,) in struct.iter_unpack('<I',payload):
+            check=((check^value)*16777619)&0xffffffff
+        put(u,0x0380fffc,word(arm,0x178))
+        u.mem_write(0x06038000,payload)
+        for mapped, signature in [(0,check),(2,check^1)]:
+            put(u,0x04000240,mapped)
+            put(u,0x06038c0c,signature)
+            assert execute(u,0x037f8000+heap,[1,start,0x02ffc000,1])==0x02fd7020
+            assert word(u.mem_read(0x0380fffc,4),0)==word(arm,0x178)
+        put(u,0x06038c0c,check)
+    assert execute(u,0x037f8000+heap,[1,start,0x02ffc000,1])==(0x02fd7020 if cheats else 0x02fd6020)
+    if cheats:
+        assert bytes(u.mem_read(0x02fd6000,len(payload)))==payload
+        assert word(u.mem_read(0x0380fffc,4),0)==0x02fd6000
     u.mem_map(0x04100000,4096)
     reads=[]
     ready=[False]
@@ -174,6 +196,9 @@ def test(lib,path,unit3=False):
             if pages==64:
                 loaded=staged(h,arm,image.raw,path.stat().st_size,records)
                 if unit3: unit3_boot(loaded)
+                else:
+                    staged(h,arm,image.raw,path.stat().st_size,records,cheats=True)
+                    print('PASS native AR heap and save isolation',code.decode())
                 staged(h,arm,image.raw,path.stat().st_size,bytes(32),False)
                 bad=bytearray(arm);bad[0x644]^=1
                 staged(h,bad,image.raw,path.stat().st_size,records,False)

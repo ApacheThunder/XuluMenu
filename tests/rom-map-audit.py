@@ -53,3 +53,23 @@ with TemporaryDirectory() as tmp:
         else: raise AssertionError('unsafe fit')
         assert not (Path(tmp)/'rejected').exists()
 print('PASS verified fit, preservation of extra data, collision and unsafe input refusal')
+
+usage=runpy.run_path(str(Path(__file__).resolve().parents[1]/'tools/rom-map-audit.py'))['allocation_usage']
+with TemporaryDirectory() as tmp:
+    source=Path(tmp)/'ranges.nds'
+    header=bytearray(0x220)
+    limit=1<<28
+    for ranges,expected in [
+        ([(limit,limit+5),(0x4000,0x8000),(0x5000,0x8100),(0,0)],(0x4105,1)),
+        ([(0x4000,limit),(limit,limit+0x4001)],(limit+1,1)),
+        ([(0x4000,limit+1),(0x4000,limit+1)],(limit+1-0x4000,2)),
+        ([(0x4001,0x4000)],None), ([(0x4000,limit+0x8001)],None)]:
+        struct.pack_into('<II',header,0x48,len(header),8*len(ranges))
+        with source.open('wb') as f:
+            f.write(header)
+            for pair in ranges: f.write(struct.pack('<II',*pair))
+            f.truncate(limit+0x8000)
+        try: actual=usage(source)
+        except ValueError: assert expected is None
+        else: assert actual==expected
+print('PASS NitroFS overlap, duplicate, boundary and invalid extents')

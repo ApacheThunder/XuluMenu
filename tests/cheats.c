@@ -42,6 +42,15 @@ int main(int argc,char **argv) {
     assert(!ar_save_choices(rom,&c) && !writing && !ar_prepare(rom));
     assert(ar_selected.count==4 && ar_selected.site==244 && ar_selected.original==0x037f8004);
     assert(!ar_catalog_open(rom,&c) && c.item[0].enabled);
+    ar_native=1;
+    assert(!ar_prepare(rom) && !ar_selected.count);
+    assert(ar_catalog_open(rom,&c));
+    put("test.dsi.cht","[Native]\nD2000000 00000000\n",sizeof("[Native]\nD2000000 00000000\n")-1);
+    assert(!ar_catalog_open(rom,&c) && c.count==1 && !ar_total(&c));
+    ar_toggle(&c,0);
+    assert(!ar_save_choices(rom,&c) && !ar_prepare(rom) && ar_selected.count==2);
+    ar_native=0;
+    assert(!ar_prepare(rom) && ar_selected.count==4);
     b[30]=1; put(rom,b,sizeof b);
     assert(!ar_prepare(rom) && !ar_selected.count);
     b[30]=0; b[512+180]=0; put(rom,b,sizeof b);

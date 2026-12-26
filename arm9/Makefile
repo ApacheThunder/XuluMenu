@@ -110,7 +110,7 @@ CPPFILES := $(filter-out bridge.cpp,$(CPPFILES))
 CFILES := $(filter-out nrio_detect.itcm.c,$(CFILES))
 BINFILES := menu_dsi.bin load.bin
 ifeq ($(ROLE),MENU)
-BINFILES += arengine.bin arload.bin
+BINFILES += arengine.bin arload.bin twlarengine.bin
 endif
 endif
 
@@ -169,6 +169,9 @@ $(ARM9ELF) : $(OFILES) ../Makefile
 	@$(LD)  $(LDFLAGS) -Wl,-T,../nrio-driver/tcm-check.ld $(OFILES) $(LIBPATHS) $(LIBS) -o $@
 
 #---------------------------------------------------------------------------------
+# bin2o regenerates the size headers alongside the linked objects.
+nds_loader_arm9.o: $(OFILES_BIN)
+
 nrio/%.o: $(NRIO_DRIVER)/%.c ../Makefile
 	@mkdir -p "$(@D)"
 	@echo "NRIO $<"

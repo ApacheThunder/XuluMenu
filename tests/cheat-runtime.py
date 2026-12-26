@@ -4,18 +4,20 @@ import struct
 from unicorn import Uc, UC_MODE_ARM, UC_ARCH_ARM
 from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_PC, UC_ARM_REG_SP, UC_ARM_REG_LR
 
-engine = Path("data/arengine.bin").read_bytes()
+import sys
+native = "--dsi" in sys.argv
+engine = Path("data/twlarengine.bin" if native else "data/arengine.bin").read_bytes()
 assert 0 < len(engine) <= 2048 and len(engine)%2 == 0
-start, original = 0x023fb000, 0x037f8100
+start, original = (0x02fd6000 if native else 0x023fb000), 0x037f8100
 u = Uc(UC_ARCH_ARM, UC_MODE_ARM)
-for base, length in [(0x02000000,0x400000),(0x037f8000,0x18000),(0x04000000,0x1000)]:
+for base, length in [(0x02000000,0x1000000),(0x037f8000,0x18000),(0x04000000,0x1000)]:
     u.mem_map(base,length)
 u.mem_write(start,engine)
-def run(lines,keys=0x3ff,irq=1):
+def run(lines,keys=0x3ff,irq=1,enabled=1):
     packet = struct.pack("<III", original,244,len(lines))
     packet += b"".join(struct.pack("<II",a,v) for a,v in lines)
     u.mem_write(start+2048,packet)
-    u.mem_write(0x04000210,struct.pack("<II",1,irq))
+    u.mem_write(0x04000210,struct.pack("<II",enabled,irq))
     u.mem_write(0x04000130,struct.pack("<H",keys))
     registers = [UC_ARM_REG_R0+i for i in range(13)]+[UC_ARM_REG_SP, UC_ARM_REG_LR]
     values = list(range(17,30))+[0x0380ff80,0x03801000]
@@ -42,8 +44,12 @@ run([(base,base+4),(0xb2010000,0),(0x20000000,123)])
 assert read(5)[4]==123
 run([(0xd9000000,base),(0xd4000000,1),(0xd6000000,base)])
 assert read()==struct.pack("<I",base+5)
-for bad in (0x04000130,0x023fb000,0x02380000,0x02000001,0x00000000):
+for bad in (0x02fd4000,0x02fd6000,0x04000130,0x023fb000,0x02380000,0x02000001,0x00000000):
     run([(bad,0),(base,99)])
     assert read()==struct.pack("<I",base+5)
 assert u.mem_read(start,len(engine))==engine
 print("PASS VBlank gating, register preservation, AR writes, conditions, pointer, loop, copy and bounds")
+
+for irq in [8,0x40000,0x40008]:
+    run([(base,99)],irq=irq,enabled=irq)
+    assert read()==struct.pack("<I",base+5)

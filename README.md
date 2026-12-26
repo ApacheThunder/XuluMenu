@@ -51,9 +51,9 @@ slots and stock XMenu. See [settings](docs/browser-plus.md) for controls.
 
 ## Action Replay codes
 
-Highlight a retail game, then press **X → Y** to choose codes in DS mode.
-Use a matching `.cht` file beside the game or `DSYSTEM/usrcheat.dat` on
-the N-Card. [Setup, limits and controls](docs/cheats.md). Back up your
+Highlight a retail game, then press **X → Y** to choose codes.
+DS mode reads a matching `.cht` file or `DSYSTEM/usrcheat.dat`. Native DSi
+mode uses a separate `.dsi.cht` file on supported SDK5 4 Mbit titles. [Setup, limits and controls](docs/cheats.md). Back up your
 save before enabling any code. The runtime is experimental and off by default.
 
 ## Saves and compatibility

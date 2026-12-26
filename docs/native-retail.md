@@ -42,9 +42,14 @@ for possible DS-compatible homebrew. DSiWare is outside this retail path.
 
 Run `python3 tools/rom-map-audit.py game.nds` to compare a file and its
 declared used data with the 16,384-entry B7 table. This check reads
-only the header. It does not rewrite the game or validate the FAT chain.
+only the header by default. Add `--files` to inspect the union of NitroFS
+file ranges without double counting duplicate or overlapping files. It
+does not rewrite the game or validate the FAT chain.
 The local IREO and IRDO images need 17,980 and 17,948 entries respectively
-for their declared data, so trailing padding removal alone cannot fit them.
+for their declared data. Even after excluding the gaps, executables and
+padding, the unique file ranges occupy 287,122,946 and 286,783,454 bytes
+respectively. Both exceed the 268,435,456-byte map. Each sample has 90
+file entries extending above the boundary.
 
 
 The current limit is **256 MiB (268,435,456 bytes)**. The launcher uses
