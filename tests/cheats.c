@@ -14,7 +14,7 @@ static void put(const char *name,const void *data,unsigned bytes) {
     FILE *f=fopen(name,"wb");
     assert(f && fwrite(data,1,bytes,f)==bytes && !fclose(f));
 }
-static void test_text(const char *text) { put("test.cht",text,strlen(text)); }
+
 static void w(uint8_t *buf,unsigned i,uint32_t v) { memcpy(buf+i,&v,4); }
 
 int main(int argc,char **argv) {
@@ -31,37 +31,16 @@ int main(int argc,char **argv) {
     put(rom,b,sizeof b);
     static struct ar_catalog c;
     assert(ar_catalog_open(rom,&c) && !ar_prepare(rom) && !ar_selected.count);
-    test_text("\xef\xbb\xbf// Imported text\r\n[Test]\n02000000 00000001 // word\n");
-    assert(!ar_catalog_open(rom,&c) && c.count==1 && c.item[0].supported);
-    test_text("[bad]\n02000000 00000001 /oops\n");
-    assert(ar_catalog_open(rom,&c));
-    test_text("[Button]\r\n94000130 FFFE0000\n02001000 00000003\nD2000000 00000000\n[unsupported]\nC2000000 00000000\n");
-    assert(!ar_catalog_open(rom,&c) && c.count==2 && !ar_total(&c));
-    ar_toggle(&c,0); ar_toggle(&c,1);
-    assert(c.item[0].enabled && !c.item[1].supported && !c.item[1].enabled);
-    assert(!ar_save_choices(rom,&c) && !writing && !ar_prepare(rom));
-    assert(ar_selected.count==4 && ar_selected.site==244 && ar_selected.original==0x037f8004);
-    assert(!ar_catalog_open(rom,&c) && c.item[0].enabled);
-    ar_native=1;
-    assert(!ar_prepare(rom) && !ar_selected.count);
-    assert(ar_catalog_open(rom,&c));
-    put("test.dsi.cht","[Native]\nD2000000 00000000\n",sizeof("[Native]\nD2000000 00000000\n")-1);
-    assert(!ar_catalog_open(rom,&c) && c.count==1 && !ar_total(&c));
-    ar_toggle(&c,0);
-    assert(!ar_save_choices(rom,&c) && !ar_prepare(rom) && ar_selected.count==2);
-    ar_native=0;
-    assert(!ar_prepare(rom) && ar_selected.count==4);
-    b[30]=1; put(rom,b,sizeof b);
-    assert(!ar_prepare(rom) && !ar_selected.count);
-    b[30]=0; b[512+180]=0; put(rom,b,sizeof b);
-    assert(ar_prepare(rom) && !ar_selected.count);
-    memcpy(b+512+180,stub,sizeof stub); put(rom,b,sizeof b);
-    test_text("[bad]\n02000000 1234567g\n");
-    assert(ar_catalog_open(rom,&c));
-    test_text("[unsafe]\n04000000 00000001\n");
-    assert(!ar_catalog_open(rom,&c) && !c.item[0].supported && !ar_total(&c));
-    assert(ar_prepare(rom) && !ar_selected.count);
-    assert(!remove("test.cht"));
+    // A stale sidecar must not override the shared database.
+    put("test.cht","bad",3);
+    put("test.dsi.cht","bad",3);
+    b[18]=2;
+    put(rom,b,sizeof b);
+    const char *other="other.nds";
+    uint8_t b2[sizeof b];
+    memcpy(b2,b,sizeof b);
+    memcpy(b2+12,"NEXT",4);
+    put(other,b2,sizeof b2);
     uint8_t buf[512]={0};
     memcpy(buf,"R4 CheatCode",12);
     w(buf,256,word(b+12)); w(buf,260,~(uint32_t)crc32(0,b,512)); w(buf,264,288);
@@ -71,18 +50,55 @@ int main(int argc,char **argv) {
         w(buf,p,0x01000004); buf[p+4]='A'+(p-344)/20;
         w(buf,p+8,2); w(buf,p+12,0x22001000); w(buf,p+16,12);
     }
+    // Two records, a terminating index row, and independent selections.
+    memmove(buf+304,buf+288,96);
+    w(buf,264,304);
+    w(buf,272,word(b2+12)); w(buf,276,~(uint32_t)crc32(0,b2,512)); w(buf,280,400);
+    memset(buf+288,0,16);
+    memcpy(buf+400,buf+304,96);
+    buf[400+60]='C';
     put(db,buf,sizeof buf);
     assert(!ar_catalog_open(rom,&c) && c.count==2 && !ar_total(&c));
     ar_toggle(&c,0); ar_toggle(&c,1);
     assert(!c.item[0].enabled && c.item[1].enabled && !strcmp(c.item[1].group,"Group"));
+    assert(!ar_save_choices(rom,&c) && !writing && !ar_prepare(rom) && ar_selected.count==2);
+    assert(!ar_catalog_open(other,&c) && !ar_total(&c) && c.item[0].title[0]=='C');
+    ar_toggle(&c,0);
+    assert(!ar_save_choices(other,&c));
+    assert(!ar_catalog_open(rom,&c) && !c.item[0].enabled && c.item[1].enabled);
+    ar_native=1;
+    assert(!ar_catalog_open(rom,&c) && !ar_total(&c));
+    ar_toggle(&c,0);
     assert(!ar_save_choices(rom,&c) && !ar_prepare(rom) && ar_selected.count==2);
+    assert(!ar_catalog_open(other,&c) && !ar_total(&c));
+    assert(!ar_catalog_open(rom,&c) && c.item[0].enabled && !c.item[1].enabled);
+    ar_native=0;
+    assert(!ar_catalog_open(rom,&c) && !c.item[0].enabled && c.item[1].enabled);
     ar_toggle(&c,1);
     assert(!ar_save_choices(rom,&c) && !ar_prepare(rom) && !ar_selected.count);
-    for (unsigned i=0;i<96;i++) { memset(&c,0,sizeof c); assert(!record(buf+288,i,&c)); }
-    buf[260]^=1;
-    put(db,buf,sizeof buf);
+    assert(!ar_catalog_open(other,&c) && c.item[0].enabled);
+    uint8_t check[sizeof buf];
+    FILE *f=fopen(db,"rb");
+    assert(f && fread(check,1,sizeof check,f)==sizeof check && fgetc(f)==EOF && !fclose(f));
+    assert(!memcmp(buf,check,sizeof buf));
+    const char *alias="fat:/DSYSTEM/usercheat.dat";
+    assert(!rename(db,alias));
+    put(db,"bad",3);
+    assert(!ar_catalog_open(other,&c) && c.item[0].enabled);
+    b2[30]=1; put(other,b2,sizeof b2);
+    assert(ar_catalog_open(other,&c) && !ar_prepare(other) && !ar_selected.count);
+    b2[30]=0; b2[512+180]=0; put(other,b2,sizeof b2);
+    assert(ar_prepare(other) && !ar_selected.count);
+    memcpy(b2+512+180,stub,sizeof stub); put(other,b2,sizeof b2);
+    buf[460]='D'; put(alias,buf,sizeof buf);
+    assert(!ar_catalog_open(other,&c) && !ar_total(&c));
+    assert(ar_prepare(other) && !ar_selected.count);
+    w(buf,400+68,0x04000000); put(alias,buf,sizeof buf);
+    assert(!ar_catalog_open(other,&c) && !c.item[0].supported);
+    for (unsigned i=0;i<96;i++) { memset(&c,0,sizeof c); assert(!record(buf+304,i,&c)); }
+    buf[260]^=1; put(alias,buf,sizeof buf);
     assert(ar_catalog_open(rom,&c));
-    puts("PASS text, R4 IDs, exclusive groups, disabled defaults, save/reload, changed revision, truncated records");
+    puts("PASS both R4 names, title and mode isolation, read-only database, exclusive groups, edits, revisions and bad records");
     for(int k=1;k<argc;k++) {
         assert(profile(argv[k],&ar_selected));
         printf("PASS startup %s, literal %x\n",argv[k],ar_selected.site);
