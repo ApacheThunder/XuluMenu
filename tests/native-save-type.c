@@ -11,6 +11,7 @@ int main(void)
     const uint8_t unlisted[] = {'Z', 'Z', 'Z', 'Z'};
     const uint8_t override[] = {'Y', 'U', 'S', 'E', 2, 0, 0, 0};
     assert(xulu_save_type(sudoku) == 1);
+    assert(xulu_save_type((const uint8_t *)"VBVS")==1);
     for (const char *region = "EJKP"; *region; ++region) {
         const uint8_t brain_age[] = {'A', 'N', 'M', *region};
         assert(xulu_save_type(brain_age) == 3);
@@ -37,7 +38,10 @@ int main(void)
     FILE *file = fopen(path, "wb");
     assert(file);
     assert(fwrite(override, 1, sizeof(override), file) == sizeof(override));
+    const uint8_t preferred[] = {'V','B','V','S',2,0,0,0};
+    assert(fwrite(preferred,1,sizeof preferred,file)==sizeof preferred);
     assert(fclose(file) == 0);
+    assert(xulu_save_type((const uint8_t *)"VBVS")==2);
     assert(xulu_save_type(white_it) == 4);
     file = fopen(path, "ab");
     const uint8_t custom[] = {'I','R','A','I',3,0,0,0};

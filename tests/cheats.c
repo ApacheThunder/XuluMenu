@@ -95,6 +95,10 @@ int main(int argc,char **argv) {
     assert(ar_prepare(other) && !ar_selected.count);
     w(buf,400+68,0x04000000); put(alias,buf,sizeof buf);
     assert(!ar_catalog_open(other,&c) && !c.item[0].supported);
+    assert(c.item[0].reason && strstr(c.item[0].reason,"RAM") && c.item[0].folder==1);
+    assert(!c.item[1].reason && c.item[1].folder==1);
+    ar_toggle(&c,0);
+    assert(!c.item[0].enabled);
     for (unsigned i=0;i<96;i++) { memset(&c,0,sizeof c); assert(!record(buf+304,i,&c)); }
     buf[260]^=1; put(alias,buf,sizeof buf);
     assert(ar_catalog_open(rom,&c));

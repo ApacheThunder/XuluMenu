@@ -37,14 +37,15 @@ def staged(h,arm,overlay,size,records,success=True,cheats=False):
     u.mem_write(base,binary[off:off+n])
     stage=0x02600000
     at=stage+0x2000+((word(h,44)+3)&~3)
+    shift=0x2c if len(arm)==0x2af18 else 0
     if cheats:
         put(u,symbols['ar_native'],1)
-        u.mem_write(symbols['ar_selected'],struct.pack('<III',word(arm,0x178),0x178,1))
+        u.mem_write(symbols['ar_selected'],struct.pack('<III',word(arm,0x178+shift),0x178+shift,1))
     u.mem_write(stage,bytes(h))
     put(u,stage+0x1200,size)
     u.mem_write(at,bytes(arm))
     extra=at+((len(arm)+3)&~3)+((word(h,0x1cc)+3)&~3)
-    u.mem_write(extra+word(arm,0x5bc)-word(h,0x1d8),records)
+    u.mem_write(extra+word(arm,0x5bc+shift)-word(h,0x1d8),records)
     u.mem_write(0x02300000,struct.pack('<5I',word(h,48),0x2380000,0x2380000,len(arm),at))
     restored=[]
     def hook(cpu,pc,length,name):
@@ -68,9 +69,17 @@ def staged(h,arm,overlay,size,records,success=True,cheats=False):
     if not success:
         assert loaded==arm
         return
-    w=loaded[0x644:0x644+word(arm,len(arm)-28)]
+    w=loaded[0x644+shift:0x644+shift+word(arm,len(arm)-28)]
     read,heap,call={0x28f84:(0xee40,0x5e88,0xf4dc),0x2909c:(0xeea4,0x5ee4,0xf540),
-                    0x2914c:(0xeef4,0x5ee4,0xf5d0),0x29164:(0xeef4,0x5ee4,0xf5d0)}[len(arm)]
+                    0x2914c:(0xeef4,0x5ee4,0xf5d0),0x29164:(0xeef4,0x5ee4,0xf5d0),
+                    0x2a318:(0xf554,0x6130,0xfc20),0x2a2ec:(0xf538,0x6144,0xfc04),
+                    0x2af18:(0xf658,0x63a0,0xfcf4)}[len(arm)]
+    r4=len(arm) in (0x2a318,0x2a2ec)
+    high=r4 or shift
+    for at in (0x1f4,0x1fc,0x220):
+        assert word(w,read+at)==(0xe5943000 if r4 else 0xe5953000)
+    worker=0x02fd8000 if high else 0x02fd4000
+    heap_end=max(worker+0x2000,0x02fd7000 if cheats else 0)+32
     for delta,target in zip([0,24,48,72,92,112,120],[0,0x1fc,0x1fc,0x1f4,0x204,0x20c,0x28]):
         p=call+delta
         assert word(w,p)==0xeb000000|(((read+target-p-8)>>2)&0xffffff)
@@ -81,20 +90,20 @@ def staged(h,arm,overlay,size,records,success=True,cheats=False):
     if cheats:
         u.mem_map(0x06020000,0x20000)
         runtime=(build/'data/twlarengine.bin').read_bytes()
-        payload=runtime.ljust(2048,b'\0')+struct.pack('<5I',word(arm,0x178),0x178,1,0xd2000000,0)
+        payload=runtime.ljust(2048,b'\0')+struct.pack('<5I',word(arm,0x178+shift),0x178,1,0xd2000000,0)
         payload=payload.ljust(0xc0c,b'\0')
         check=2166136261
         for (value,) in struct.iter_unpack('<I',payload):
             check=((check^value)*16777619)&0xffffffff
-        put(u,0x0380fffc,word(arm,0x178))
+        put(u,0x0380fffc,word(arm,0x178+shift))
         u.mem_write(0x06038000,payload)
         for mapped, signature in [(0,check),(2,check^1)]:
             put(u,0x04000240,mapped)
             put(u,0x06038c0c,signature)
-            assert execute(u,0x037f8000+heap,[1,start,0x02ffc000,1])==0x02fd7020
-            assert word(u.mem_read(0x0380fffc,4),0)==word(arm,0x178)
+            assert execute(u,0x037f8000+heap,[1,start,0x02ffc000,1])==heap_end
+            assert word(u.mem_read(0x0380fffc,4),0)==word(arm,0x178+shift)
         put(u,0x06038c0c,check)
-    assert execute(u,0x037f8000+heap,[1,start,0x02ffc000,1])==(0x02fd7020 if cheats else 0x02fd6020)
+    assert execute(u,0x037f8000+heap,[1,start,0x02ffc000,1])==heap_end
     if cheats:
         assert bytes(u.mem_read(0x02fd6000,len(payload)))==payload
         assert word(u.mem_read(0x0380fffc,4),0)==0x02fd6000
@@ -114,11 +123,11 @@ def staged(h,arm,overlay,size,records,success=True,cheats=False):
         put(cpu,addr,word(overlay,pos))
         ready[0]=len(reads)%128==0
     hooks=[u.hook_add(UC_HOOK_MEM_READ,fetch,begin=a,end=a) for a in [0x040001a4,0x04100010]]
-    assert execute(u,0x037f8000+read+0x6d,[])==0x02fd4000
+    assert execute(u,0x037f8000+read+0x6d,[])==worker
     assert len(reads)==2048
-    assert bytes(u.mem_read(0x02fd3d00,4))==struct.pack('<I',0x55aa9988)
-    assert bytes(u.mem_read(0x02fd4018,8))==struct.pack('<II',0,2)
-    assert execute(u,0x037f8000+read+0x6d,[])==0x02fd4000 and len(reads)==2048
+    assert bytes(u.mem_read(worker-0x300,4))==struct.pack('<I',0x55aa9988)
+    assert bytes(u.mem_read(worker+24,8))==struct.pack('<II',0,2)
+    assert execute(u,0x037f8000+read+0x6d,[])==worker and len(reads)==2048
 
     for hook_id in hooks: u.hook_del(hook_id)
     # Run the relocated read and write veneers. Only NAND, SRAM and the
@@ -133,10 +142,21 @@ def staged(h,arm,overlay,size,records,success=True,cheats=False):
     cart.sram=bytearray(262144)
     cart.nand={base+i:bytearray([k+7])*cart.block for k,base in enumerate(hardware.BANKS)
                for i in range(0,262144,cart.block)}
-    with patch.object(hardware,'RUNTIME',0x02fd4000): cart.hook_runtime()
+    with patch.object(hardware,'RUNTIME',worker): cart.hook_runtime()
     cart.entry=0x037f8000+read
     put(u,0x02fffe60,0xb11802fe)
     assert cart.io(262140,8)==bytes([7]*4+[8]*4)
+    # The erase adapter must return an alignment error via the right
+    # descriptor. Put different sentinels behind r4 and r5.
+    for offset in (0x204,0x20c):
+        for reg in (4,5):
+            put(u,0x02230000+reg*4,0x02230100+reg*4)
+            put(u,0x02230100+reg*4,0xdeadbeef)
+            u.reg_write(UC_ARM_REG_R0+reg,0x02230000+reg*4)
+        execute(u,cart.entry+offset,[1,1])
+        for reg in (4,5):
+            value=word(u.mem_read(0x02230100+reg*4,4),0)
+            assert value==(2 if reg==(4 if r4 else 5) else 0xdeadbeef)
     sample=bytes(range(32))
     cart.io(262132,32,sample)
     assert cart.io(262132,32)==sample
@@ -163,7 +183,7 @@ def test(lib,path,unit3=False):
         off=word(h,48)
         f.seek(off)
         arm=f.read(word(h,60))
-        f.seek(word(h,0x1d0)+word(arm,0x5bc)-word(h,0x1d8))
+        f.seek(word(h,0x1d0)+word(arm,0x5e8 if len(arm)==0x2af18 else 0x5bc)-word(h,0x1d8))
         records=f.read(32)
     if unit3:
         h[18]=3
@@ -198,6 +218,10 @@ def test(lib,path,unit3=False):
                 if unit3: unit3_boot(loaded)
                 else:
                     staged(h,arm,image.raw,path.stat().st_size,records,cheats=True)
+                    # Never stage into a game BSS extending into the AR page.
+                    conflict=bytearray(records)
+                    struct.pack_into('<I',conflict,28,0x02fd6004-word(records,16)-word(records,20))
+                    staged(h,arm,image.raw,path.stat().st_size,bytes(conflict),False,True)
                     print('PASS native AR heap and save isolation',code.decode())
                 staged(h,arm,image.raw,path.stat().st_size,bytes(32),False)
                 bad=bytearray(arm);bad[0x644]^=1

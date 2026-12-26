@@ -46,7 +46,10 @@ const char *ar_catalog_open(const char *,ar_catalog *c) {
         auto &item=c->item[i];
         item.enabled=(arSaved>>i)&1;
         item.supported=i!=2;
-        strcpy(item.title,"Sample code");
+        strcpy(item.title,i==6?"Bonus":"Sample code");
+        if (i>=4) {item.folder=5; strcpy(item.group,"Items");}
+        if (i==7) strcpy(item.note,"hidden");
+        if (i==2) item.reason="Unsupported C-type command";
     }
     return nullptr;
 }
@@ -200,6 +203,28 @@ int main(){
     assert(!browserLaunchMode(names[0]) && arSaved==33 && arWrites==1 && events.empty());
     events={KEY_Y,KEY_SELECT,KEY_START,KEY_B};
     assert(!browserLaunchMode(names[0]) && !arSaved && arWrites==2 && events.empty());
+    // X opens folders, row 5 is the first group. Preserve the original item index.
+    events={KEY_Y,KEY_X,KEY_UP,KEY_A,KEY_A,KEY_START,KEY_B};
+    assert(!browserLaunchMode(names[0]) && arSaved==16 && events.empty());
+    // Y opens search. Type B to select Bonus and keep the other folder selection.
+    events={KEY_Y,KEY_Y,KEY_RIGHT,KEY_A,KEY_START,KEY_A,KEY_START,KEY_B};
+    assert(!browserLaunchMode(names[0]) && arSaved==80 && events.empty());
+    // Z has no matches. B clears the filter. Canceling search and picker discards edits.
+    events={KEY_Y,KEY_Y,KEY_DOWN,KEY_DOWN,KEY_RIGHT,KEY_RIGHT,KEY_RIGHT,KEY_RIGHT,KEY_RIGHT,KEY_A,
+            KEY_START,KEY_A,KEY_B,KEY_Y,KEY_X,KEY_B,KEY_B};
+    assert(!browserLaunchMode(names[0]) && arSaved==80 && events.empty());
+    events={KEY_Y,KEY_X,KEY_DOWN,KEY_DOWN,KEY_A,KEY_A,KEY_A,KEY_START,KEY_B};
+    assert(!browserLaunchMode(names[0]) && !arSaved && events.empty());
+    static ar_catalog probe;
+    assert(!ar_catalog_open(names[0],&probe));
+    CheatView filter;
+    strcpy(filter.query,"iTeMs"); filter.refresh(probe);
+    assert(filter.count==4 && filter.rows[0]==4);
+    strcpy(filter.query,"HIDDEN"); filter.refresh(probe);
+    assert(filter.count==1 && filter.rows[0]==7);
+    filter.query[0]=0; filter.filter=CheatView::Available; filter.refresh(probe);
+    assert(filter.count==7 && filter.rows[2]==3);
+    puts("PASS AR folder, title/group/note search, no matches, enabled and supported filters");
     puts("PASS AR picker, disabled lines, paging, cancellation, saving, all off");
     events={KEY_RIGHT,KEY_A};
     assert(browserLaunchMode(names[0]) && verboseGames.count==1 && !forcedDS.count);

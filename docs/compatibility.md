@@ -38,11 +38,12 @@ simulated DS dispatcher and bank tests. The 512 MiB Black 2 and White 2
 images exceed the cart's 256 MiB map limit. An ARM7 match alone does
 not establish game compatibility.
 
-The experimental native adapter now checks five ARM7 fingerprints after
-normalizing the SDK release byte. It verifies the seven call sites, the
+The experimental native adapter recognizes nine ARM7 fingerprints.
+Eight normalize the SDK release byte. The longer startup layout uses
+an exact fingerprint and a different relocation table and IRQ site. It verifies the seven call sites, the
 staged ARM7i records and heap boundaries before bank writes. Local tests
-used ARM7 images from VALV, V2GV, VCDV and VPYT revision 1 plus a synthetic
-unit 3 header. These exercise a forced 512 KiB fixture. They do not establish
+used ARM7 images from V2GV, VACV, VBVV, VSOE, VCDV and VPYP plus a
+synthetic unit 3 header. These exercise a forced 512 KiB fixture. They do not establish
 those titles’ required save capacities, physical boot or in-game persistence.
 The replay uses the two registered bank geometries, verifies worker fetch
 and reuse, and checks cross-bank reads and writes. Run
@@ -103,3 +104,19 @@ forced DS mode. V2GV created the expected 512 KiB DSi save before the fault.
 Neither run verified gameplay or save reload. The browser offers a way back
 before save setup on the matching samples. This does not diagnose the cause
 or repair the executable. Leave existing saves in place.
+
+## SDK5 memory checks
+
+The earlier dispatchers using r4 have different erase targets. The larger
+static data area in those profiles and in the extended startup profile
+requires a separate worker address. The tests execute the heap initializer,
+check descriptor registers on rejected erases, verify the relocated worker
+and repeat cross-bank operations. A code-list reservation must also leave
+the game's static allocation intact.
+
+On a known layout with out-of-range ARM7i relocation records, the DSi
+launcher stops before preparing a new save. Compatible enhanced titles
+offer **A** for a single DS launch or **B** to go back. A DS launch uses
+its own save and its own cheat selections. The stored mode stays unchanged.
+The VBVS default now uses 512-byte EEPROM, with the cart database taking
+priority as usual.

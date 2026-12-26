@@ -117,3 +117,26 @@ python3 tests/native-retail-boot.py bootloader/load.elf data/load.bin game.nds s
 - On hardware, test an existing save and a fresh save by switching between
   two games and rebooting. Verify one homebrew launch. Test recovery and USB only on XuluDisk. For a normal cart test, keep `xmenu.dat`
   in place and check that no higher-priority test override is active. There is no need to format or recopy a working ROM.
+
+## Stock map boundary replay
+
+Run `python3 tests/stock-map-loop.py PATH_TO_STOCK_XMENU` against the
+reference XMenu 2.56 file. This runs the original ARM9 loop in memory with
+synthetic FAT chains, then follows the size calculation up to the first
+allocation. No cartridge command is issued.
+
+| Cluster size | Last complete map | First excess cluster | Rounded bytes requested |
+|---|---:|---:|---:|
+| 32 KiB | 16,384 entries | 16,386 entries | 67,584 |
+| 64 KiB | 16,384 entries | 16,388 entries | 67,584 |
+
+The loop checks its byte count after emitting a cluster. It stops walking
+the chain at the first excess cluster even for a 512 MiB input. The extra
+entries do not establish that a high-address B7 read is valid. Neither the
+128 KiB slot spacing nor a larger NAND capacity demonstrates ASIC support.
+
+A positive hardware test needs an independently verified map spanning the
+boundary and different known data on both sides. It must compare reads
+at and above 0x10000000 with the high data and the corresponding low
+addresses to rule out wrapping. Such a capture was unavailable. Keep the
+existing map ceiling and the checks protecting adjacent allocations.

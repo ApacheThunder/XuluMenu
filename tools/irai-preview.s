@@ -1,11 +1,18 @@
 @ Copied to ARM7 WRAM after the IRAI save routines. No game code or save data embedded.
 .syntax unified
 .cpu arm7tdmi
+.ifdef HIGH_WORKER
+.set worker,0x02fd8000
+.set ar_end,0x02fda000
+.else
+.set worker,0x02fd4000
+.set ar_end,0x02fd7000
+.endif
 .arm
 reserve:
     cmp r0,#1
     bne original
-    ldr ip,=0x02fd3d00
+    ldr ip,=(worker-0x300)
     cmp r1,ip
     @ Some SDK revisions end their static allocation one alignment unit
     @ earlier. Reserve the same known free range and skip any leading gap.
@@ -27,10 +34,10 @@ halt:
 @ The fetch routine has saved r0-r4 and lr. Check the complete mapped
 @ worker against the freshly generated, bank-specific reference first.
 fix:
-    ldr r0,=0x02fd4000
+    ldr r0,=worker
     ldr r1,=0x811c9dc5
     ldr r2,=0x01000193
-    ldr r3,=0x02fd6000
+    ldr r3,=(worker+0x2000)
 hash:
     ldrb r4,[r0]
     eors r1,r4
@@ -41,11 +48,11 @@ hash:
     ldr r2,expected
     cmp r1,r2
     bne invalid
-    ldr r0,=0x02fd4000
+    ldr r0,=worker
     @ The entire source is checked above. Relocate only the 15 known
     @ pointer words. Each table entry is a byte offset within the worker.
     adr r2,offsets
-    ldr r4,=0x02fd4000-0x027fce00
+    ldr r4,=worker-0x027fce00
 apply:
     ldrh r1,[r2]
     cmp r1,#0
@@ -60,7 +67,7 @@ relocated:
     ldr r2,window
     str r1,[r0,#28]
     str r2,[r0,#24]
-    ldr r1,=0x02fd3d00
+    ldr r1,=(worker-0x300)
     ldr r0,=0x55aa9988
     str r0,[r1]
     ldr r2,=0x03806ecf

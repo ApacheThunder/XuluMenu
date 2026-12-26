@@ -17,7 +17,12 @@ with tempfile.TemporaryDirectory() as d:
         print(f'#define IRAI_{name} 0x{raw.index(literal):x}')
     for key in ('fix','expected','active','window','offsets'):
         print(f'#define IRAI_{key.upper()} 0x{names[key]:x}')
-    print('static const uint8_t preview_stub[] = {')
-    for at in range(0,len(raw),12):
-        print('    '+', '.join(f'0x{x:02x}' for x in raw[at:at+12])+',')
-    print('};')
+    subprocess.run(['arm-none-eabi-as','--defsym','HIGH_WORKER=1','-o',obj,src.with_suffix('.s')],check=True)
+    subprocess.run(['arm-none-eabi-objcopy','-O','binary',obj,out],check=True)
+    high=out.read_bytes()
+    assert len(high)==len(raw) and high[names['offsets']:]==raw[names['offsets']:]
+    for name,raw in [('preview_stub',raw),('preview_high',high)]:
+        print('static const uint8_t '+name+'[] = {')
+        for at in range(0,len(raw),12):
+            print('    '+', '.join(f'0x{x:02x}' for x in raw[at:at+12])+',')
+        print('};')
