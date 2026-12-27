@@ -84,3 +84,60 @@ with tempfile.TemporaryDirectory() as tmp:
     cache.write_bytes(original)
     assert x.verify(rom,cache)==5 and replay(True)
     print('PASS XOV builder and launcher, two banks, protected ranges, torn transfers, corruption, read faults and recovery')
+
+    # A synthetic PCK with exact and near matches, literal, run-length and
+    # overlapping writes. Compare with the original two-image workflow.
+    cache.unlink()
+    h = bytearray(512)
+    h[12:16] = b'TEST'
+    struct.pack_into('<H',h,350,0xabcd)
+    struct.pack_into('<I8xII',h,32,0x4000,0x8000,16*C)
+    image = h + bytes(40*C-512)
+    rom.write_bytes(image)
+    pack = d/'apfix.pck'
+    def archive(rows):
+        index = bytearray(struct.pack('<4sI8x',b'.PCK',len(rows)))
+        data = bytearray()
+        for tid,crc,kind,payload in rows:
+            index.extend(struct.pack('<4sHIIBx',tid,crc,16+16*len(rows)+len(data),len(payload),kind))
+            data.extend(payload)
+        return index+data
+
+    def entry(payload, flag=0):
+        return (b'TEST',0xabcd,flag,payload)
+
+    def literal(at, value):
+        return at.to_bytes(3,'big') + len(value).to_bytes(2,'big') + value
+
+    ips = (b'PATCH' + literal(5*C-1,b'XYZ') + (7*C-2).to_bytes(3,'big') +
+           b'\x00\x00\x00\x05!' + literal(5*C,b'A') + b'EOF')
+    valid = archive([(b'TEST',0xabce,1,b'other'), entry(ips), (b'TESU',0xabcd,0,b'other')])
+    pack.write_bytes(valid)
+    assert x.from_pck(rom,pack)==4 and not cache.exists()
+    assert x.from_pck(rom,pack,cache)==4 and replay(True)==b'4=1 5=2 6=3 7=4 '
+    expected = bytearray(image)
+    expected[5*C-1:5*C+2] = b'XAZ'
+    expected[7*C-2:7*C+3] = b'!!!!!'
+    edited.write_bytes(expected)
+    other = d/'compare.XOV'
+    x.build(rom,edited,other)
+    assert other.read_bytes()==cache.read_bytes()
+    rejects(x.from_pck,rom,pack,cache)
+    assert other.read_bytes()==cache.read_bytes()
+    cache.unlink()
+    for rows in ([(b'TEST',0xabce,0,ips)], [(b'TESU',0xabcd,0,ips)],
+                 [entry(ips),entry(ips)], [entry(ips,1)], [entry(ips,2)]):
+        pack.write_bytes(archive(rows))
+        rejects(x.from_pck,rom,pack,cache)
+    for bad in (valid[:12],valid[:21],valid[:-1],valid+b'x',b'JUNK'+valid[4:],
+                valid[:22]+bytes(4)+valid[26:]):
+        pack.write_bytes(bad)
+        rejects(x.from_pck,rom,pack,cache)
+    for bad in (ips+b'\xa9',ips+b'abc',ips[:-1],b'PATCH'+bytes(8)+b'EOF',
+                b'PATCH'+literal(16*C-1,b'AB')+b'EOF',
+                ips[:-3]+literal(C,b'X')+b'EOF',b'PATCHEOF',b'PATCH\0\0\0\0\0\0'):
+        pack.write_bytes(archive([entry(bad)]))
+        rejects(x.from_pck,rom,pack,cache)
+        assert not cache.exists()
+    assert rom.read_bytes()==image and not list(d.glob('*.part'))
+    print('PASS PCK exact match, IPS runs and overlaps, launcher replay, wrong revision, malformed and mixed entries')

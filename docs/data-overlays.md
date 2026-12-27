@@ -1,6 +1,6 @@
 # Data overlays for N-Card Lab 21
 
-Use an original image and a same-size edited copy containing your own data changes. The builder produces one .XOV file. Only the original game and its .XOV belong on the N-Card. No game or patch collection is included. XOV1 is a XuluMenu format and cannot load an nds-bootstrap cache.
+Use an original image and a same-size edited copy containing your own data changes. The builder produces one .XOV file. Only the original game and its .XOV belong on the N-Card. No game or patch collection is included. XOV1 is a XuluMenu format. The PC importer accepts compatible data entries from apfix.pck. The launcher cannot read apFixOverlays.bin directly.
 
 ## Prepare on a PC
 
@@ -29,3 +29,20 @@ Exit the emulator. Read the lower and upper map slots from the trace for the act
     MapCheck.exe cart Large.XOV 300000 340000
 
 MapCheck reopens an existing journal, selects the supplied maps and compares each mapped 512-byte sector against the cache. Use xov.py verify first to check the source and index. MapCheck checks the installed payload only. A successful comparison cannot guarantee that an edit works in gameplay.
+
+## Import an nds-bootstrap apfix.pck entry
+
+Use Python 3.9 or newer on your PC. Supply a trusted local nds-bootstrap retail apfix.pck and your original game. Start with the read-only check.
+
+    python xov.py check-pck Game.nds apfix.pck
+
+If the entry is eligible, build the sidecar and verify it.
+
+    python xov.py pck Game.nds apfix.pck Game.XOV
+    python xov.py verify Game.nds Game.XOV
+
+Put Game.XOV alongside Game.nds in the N-Card filesystem. The launcher still uses XOV1. The pack stays on the PC. Keep existing overlays backed up. This command refuses to replace or combine an existing overlay. To update, build in a fresh directory and verify before switching copies. Removing the sidecar restores the normal mapping.
+
+The importer matches the four-byte title code and stored header CRC16. It accepts a single ordinary IPS entry with all writes in the region between the end of ARM9 and the start of ARM7. It handles literal and run-length records in order, including overlaps and chunk crossings. The XOV reserved-chunk rules still apply. A match does not establish that a game works.
+
+Runtime cheats, ARM9-only entries, resizing records, ambiguous matches and mixed entries with any unsupported write are rejected as a whole. No partial overlay is published. The importer checks the packed index and bounds but cannot authenticate the source. The upstream mirror and the launcher release do not supply a ready-made pack.

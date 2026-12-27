@@ -62,62 +62,172 @@ def verify(original, cache):
         return count
 
 
-def build(original, edited, output):
+def publish(original, output, size, header, changes):
     require(output.suffix.upper() == '.XOV', 'Choose an .XOV output')
     require(not os.path.lexists(output), 'Output already exists')
+    meta = bytearray(CHUNK)
+    count = 0
+    tmp = tempfile.NamedTemporaryFile(dir=output.parent, suffix='.part', delete=False)
+    name = Path(tmp.name)
+    try:
+        with tmp:
+            tmp.seek(CHUNK)
+            for index, a, b in changes:
+                if a == b:
+                    continue
+                require(allowed(header,index,size), f'Reserved or partial chunk at {index*CHUNK:#x}')
+                require(count < LIMIT, 'Over 10 MiB of changed chunks')
+                struct.pack_into('<III', meta, 16+12*count, index, crc32(a), crc32(b))
+                tmp.write(b)
+                count += 1
+            require(count, 'No changed data')
+            struct.pack_into('<4sIII', meta, 0, b'XOV1', size, count, crc32(header))
+            struct.pack_into('<I', meta, CHUNK-4, crc32(meta[:-4]))
+            tmp.seek(0)
+            tmp.write(meta)
+            tmp.flush()
+            os.fsync(tmp.fileno())
+        verify(original, name)
+        # Publish only a complete file. Refuse concurrent overwrites.
+        if os.name == 'nt':
+            os.rename(name, output)
+        else:
+            os.link(name, output)
+        return count
+    finally:
+        name.unlink(missing_ok=True)
+
+
+def differences(rom, mod, size):
+    rom.seek(0)
+    mod.seek(0)
+    for index in range((size+CHUNK-1)//CHUNK):
+        a, b = rom.read(CHUNK), mod.read(CHUNK)
+        require(len(a) == len(b) == min(CHUNK, size-index*CHUNK), 'Source changed')
+        yield index, a, b
+
+
+def build(original, edited, output):
     with original.open('rb') as rom, edited.open('rb') as mod:
         size, header = identity(rom)
         require(identity(mod) == (size, header), 'Header or size changed')
-        rom.seek(0)
-        mod.seek(0)
-        meta = bytearray(CHUNK)
-        count = 0
-        tmp = tempfile.NamedTemporaryFile(dir=output.parent, suffix='.part', delete=False)
-        name = Path(tmp.name)
-        try:
-            with tmp:
-                tmp.seek(CHUNK)
-                for index in range((size+CHUNK-1)//CHUNK):
-                    a, b = rom.read(CHUNK), mod.read(CHUNK)
-                    require(len(a) == len(b) == min(CHUNK, size-index*CHUNK), 'Source changed')
-                    if a == b:
-                        continue
-                    require(allowed(header,index,size), f'Reserved or partial chunk at {index*CHUNK:#x}')
-                    require(count < LIMIT, 'Over 10 MiB of changed chunks')
-                    struct.pack_into('<III', meta, 16+12*count, index, crc32(a), crc32(b))
-                    tmp.write(b)
-                    count += 1
-                require(count, 'No changed data')
-                struct.pack_into('<4sIII', meta, 0, b'XOV1', size, count, crc32(header))
-                struct.pack_into('<I', meta, CHUNK-4, crc32(meta[:-4]))
-                tmp.seek(0)
-                tmp.write(meta)
-                tmp.flush()
-                os.fsync(tmp.fileno())
-            verify(original, name)
-            # Publish only a complete file. Refuse concurrent overwrites.
-            if os.name == 'nt':
-                os.rename(name, output)
-            else:
-                os.link(name, output)
-            return count
-        finally:
-            name.unlink(missing_ok=True)
+        return publish(original, output, size, header, differences(rom, mod, size))
+
+
+def pck_entry(pack, header):
+    """Read only the matching payload from an nds-bootstrap retail/apfix archive."""
+    code = header[12:16]
+    crc = int.from_bytes(header[0x15e:0x160], 'little')
+    label = f'{code.decode("ascii", "replace")}-{crc:04X}'
+    with pack.open('rb') as f:
+        total = os.fstat(f.fileno()).st_size
+        head = f.read(16)
+        require(len(head) == 16 and head[:4] == b'.PCK' and not any(head[8:]), 'Invalid PCK header')
+        count = int.from_bytes(head[4:8], 'little')
+        end = 16+count*16
+        require(0 < count <= 65536 and end <= total, 'Invalid PCK index size')
+        match = None
+        for _ in range(count):
+            row = f.read(16)
+            require(len(row) == 16, 'Short PCK index')
+            tid, checksum, pos, length, flags, reserved = struct.unpack('<4sHIIBB', row)
+            require(pos == end and length and pos+length <= total and not reserved, 'Invalid PCK range')
+            end = pos+length
+            if (tid,checksum) == (code,crc):
+                require(match is None, f'Ambiguous PCK match for {label}')
+                match = pos,length,flags
+        require(end == total, 'Unexpected PCK trailing data')
+        require(match is not None, f'No PCK entry for {label}')
+        pos,length,flags = match
+        require(flags != 1, f'{label} is a runtime cheat entry, unsupported by XOV')
+        require(flags == 0 and length <= 2*LIMIT*CHUNK, 'Unsupported PCK flags or payload size')
+        f.seek(pos)
+        data = f.read(length)
+        require(len(data) == length, 'Short PCK payload')
+        return data
+
+
+def ips_records(data):
+    require(data.startswith(b'PATCH'), 'Expected IPS payload')
+    cursor = 5
+    budget = LIMIT*CHUNK
+    while True:
+        require(cursor+3 <= len(data), 'Missing IPS terminator')
+        address = data[cursor:cursor+3]
+        cursor += 3
+        if address == b'EOF':
+            require(data[cursor:] != b'\xa9', 'ARM9-only entry requires runtime support')
+            require(cursor == len(data), 'IPS resizing or extended trailer unsupported')
+            return
+        require(cursor+2 <= len(data), 'Short IPS record')
+        length = int.from_bytes(data[cursor:cursor+2], 'big')
+        cursor += 2
+        if length:
+            require(cursor+length <= len(data), 'Short IPS data')
+            payload = data[cursor:cursor+length]
+            cursor += length
+        else:
+            require(cursor+3 <= len(data), 'Short IPS run')
+            length = int.from_bytes(data[cursor:cursor+2], 'big')
+            require(length, 'Empty IPS run')
+            payload = data[cursor+2:cursor+3]*length
+            cursor += 3
+        budget -= length
+        require(budget >= 0, 'IPS data exceeds overlay budget')
+        yield int.from_bytes(address, 'big'), payload
+
+
+def from_pck(original, pack, output=None):
+    with original.open('rb') as rom:
+        size, h = identity(rom)
+        data = pck_entry(pack, h)
+        arm9, length, arm7 = struct.unpack_from('<I8xII', h, 0x20)
+        require(arm9 >= 512 and length and arm9+length <= arm7 <= size, 'Invalid program layout')
+        chunks = {}
+        for at, payload in ips_records(data):
+            require(arm9+length <= at and at+len(payload) <= arm7,
+                    f'Entry extends outside the ROM overlay region at {at:#x}')
+            while payload:
+                index, col = divmod(at, CHUNK)
+                require(allowed(h,index,size), f'Reserved or partial chunk at {index*CHUNK:#x}')
+                if index not in chunks:
+                    require(len(chunks) < LIMIT, 'Over 10 MiB of changed chunks')
+                    rom.seek(index*CHUNK)
+                    before = rom.read(CHUNK)
+                    require(len(before) == CHUNK, 'Short ROM chunk')
+                    chunks[index] = before, bytearray(before)
+                n = min(CHUNK-col, len(payload))
+                chunks[index][1][col:col+n] = payload[:n]
+                at += n
+                payload = payload[n:]
+        changes = [(i,a,b) for i,(a,b) in sorted(chunks.items()) if a != b]
+        require(changes, 'No changed data')
+        if output is None:
+            return len(changes)
+        return publish(original, output, size, h, changes)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest='command', required=True)
-    for action in ('build', 'verify'):
+    for action in ('build', 'verify', 'pck', 'check-pck'):
         cmd = sub.add_parser(action)
         cmd.add_argument('original', type=Path)
         if action == 'build':
             cmd.add_argument('edited', type=Path)
-        cmd.add_argument('cache', type=Path)
+        if action in ('pck', 'check-pck'):
+            cmd.add_argument('pack', type=Path)
+        if action != 'check-pck':
+            cmd.add_argument('cache', type=Path)
     args = parser.parse_args()
     try:
-        chunks = (build(args.original, args.edited, args.cache) if args.command == 'build'
-                  else verify(args.original, args.cache))
+        if args.command == 'build':
+            chunks = build(args.original, args.edited, args.cache)
+        elif args.command == 'verify':
+            chunks = verify(args.original, args.cache)
+        else:
+            chunks = from_pck(args.original, args.pack, getattr(args, 'cache', None))
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
-    print(f'Verified {chunks} replacement chunks ({chunks*16} KiB)')
+    verb = 'Eligible' if args.command == 'check-pck' else 'Verified'
+    print(f'{verb} {chunks} replacement chunks ({chunks*16} KiB)')
