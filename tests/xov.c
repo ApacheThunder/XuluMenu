@@ -29,8 +29,24 @@ enum nrio_launch_chain_result xulu_collect_rom_lbas(nrio_launch_read fn,void *d,
     return NRIO_LAUNCH_CHAIN_OK;
 }
 #include "../arm9/source/native/b7-overlay.inc"
+#ifdef TEST_AUTO_XOV
+static bool xulu_write_fix(const char *name,const uint8_t *data,unsigned bytes)
+{
+    assert(!strncmp(name,"fat:/DSYSTEM/",13) && strlen(name)==25);
+    return !getenv("XOV_FAULT") && fwrite(data,1,bytes,stdout)==bytes;
+}
+#include "b7-apfix.inc"
+#endif
 int main(int argc,char **argv)
 {
+#ifdef TEST_AUTO_XOV
+    if (argc==2) {
+        struct stat st;
+        char cache[32]={0};
+        assert(!stat(argv[1],&st));
+        return ap_prepare(argv[1],st.st_size,cache)?0:1;
+    }
+#endif
     assert(argc==4);
     rom=fopen(argv[1],"rb");side=fopen(argv[2],"rb");
     uint32_t h[128],map[32768],chain=42;

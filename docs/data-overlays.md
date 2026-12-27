@@ -1,6 +1,19 @@
 # Data overlays for N-Card Lab 21
 
-Use an original image and a same-size edited copy containing your own data changes. The builder produces one .XOV file. Only the original game and its .XOV belong on the N-Card. No game or patch collection is included. XOV1 is a XuluMenu format. The PC importer accepts compatible data entries from apfix.pck. The launcher cannot read apFixOverlays.bin directly.
+## Automatic mode
+
+Run `make` and install the resulting xmenu.dat or xulumenu.dsi as usual. Both contain the compressed nds-bootstrap apfix.pck snapshot. Keep the game on the N-Card. Neither a PC conversion nor a separate pack on the card is required. Leave free space in the N-Card filesystem for DSYSTEM cache files. Back up your cart before testing.
+
+1. A manual Example.XOV beside Example.nds takes precedence. An invalid manual file stops mapping.
+2. To disable automatic replacement for this game, place an empty Example.NOAP beside Example.nds. Also move any manual Example.XOV out of the way to use the unmodified data.
+3. Otherwise the launcher checks the stored title code and header CRC16. If the entire entry fits the data-overlay rules, it constructs XOV1 directly from affected original chunks. Unsupported entries and unmatched titles follow normal launch without an automatic overlay.
+4. Before the map is built the launcher writes or reuses a content-named file such as DSYSTEM/28E66B29.XOV. It verifies the bytes before use and rebuilds the cartridge map through the normal FAT and NAND checks. The original game file stays unchanged.
+
+Each cache uses a 16 KiB index plus 16 KiB per changed chunk, subject to FAT allocation. A changed payload produces a new name. Older cache files may remain. Keep other DSYSTEM files and saves intact. If a cache is incomplete, conflicting, out of space or cannot be published, launch stops. Back up the affected file and its transaction files before recovery, or use the per-game opt-out. The package does not execute runtime cheats, patch staged CPUs or apply only part of a mixed entry. RAM availability can limit large overlays.
+
+## Optional manual overlays
+
+Use an original image and a same-size edited copy containing your own data changes. The PC builder produces one .XOV file. Only the original game and its .XOV belong on the N-Card. The launcher uses XOV1 and cannot read apFixOverlays.bin directly.
 
 ## Prepare on a PC
 
@@ -41,8 +54,8 @@ If the entry is eligible, build the sidecar and verify it.
     python xov.py pck Game.nds apfix.pck Game.XOV
     python xov.py verify Game.nds Game.XOV
 
-Put Game.XOV alongside Game.nds in the N-Card filesystem. The launcher still uses XOV1. The pack stays on the PC. Keep existing overlays backed up. This command refuses to replace or combine an existing overlay. To update, build in a fresh directory and verify before switching copies. Removing the sidecar restores the normal mapping.
+Put Game.XOV alongside Game.nds in the N-Card filesystem. The launcher still uses XOV1. The pack stays on the PC. Keep existing overlays backed up. This command refuses to replace or combine an existing overlay. To update, build in a fresh directory and verify before switching copies. Removing the sidecar restores automatic selection.
 
 The importer matches the four-byte title code and stored header CRC16. It accepts a single ordinary IPS entry with all writes in the region between the end of ARM9 and the start of ARM7. It handles literal and run-length records in order, including overlaps and chunk crossings. The XOV reserved-chunk rules still apply. A match does not establish that a game works.
 
-Runtime cheats, ARM9-only entries, resizing records, ambiguous matches and mixed entries with any unsupported write are rejected as a whole. No partial overlay is published. The importer checks the packed index and bounds but cannot authenticate the source. The upstream mirror and the launcher release do not supply a ready-made pack.
+Runtime cheats, ARM9-only entries, resizing records, ambiguous matches and mixed entries with any unsupported write are rejected as a whole. No partial overlay is published. The importer checks the packed index and bounds but cannot authenticate the source. Use the generated data/apfix.pck to test the same revision as the build.

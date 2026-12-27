@@ -39,6 +39,7 @@ jobs:
           python3 tests/rom-map-audit.py
           python3 tests/nand-save-audit.py
           python3 tests/xov.py
+          python3 tests/auto-xov.py
       - name: Open or refresh the review branch
         uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
         with:

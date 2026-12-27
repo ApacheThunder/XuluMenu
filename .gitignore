@@ -72,3 +72,5 @@ __pycache__/
 
 /MapTiming.dsi
 /arm9/build-timing/
+
+/.xulu-local.mk

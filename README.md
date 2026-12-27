@@ -1,6 +1,6 @@
 # XuluMenu
 
-See [data overlays](docs/data-overlays.md) for optional, verified .XOV sidecars.
+Both menu builds include the pinned nds-bootstrap database. See [data overlays](docs/data-overlays.md) for automatic caching, manual overrides and per-game opt-out.
 
 XuluMenu launches DS games and homebrew from the filesystem of an N-Card
 or compatible clone. The cart menu (`xmenu.dat`) and standalone DSi launcher
@@ -154,11 +154,12 @@ nrioTool file installer leave hidden firmware alone.
 Run `make` from the repository root with devkitARM, the project's legacy
 non-Calico libnds and libfat, devkitPro's `nds-zlib` portlib, Python 3,
 `grit`, `ndstool`, and `dlditool` available. The default outputs are `xmenu.dat` and `xulumenu.dsi`.
+The default build regenerates `data/apfix.pck` from the pinned mirror and embeds the compressed pack in both outputs. It requires no network access. Use `make apfix` for just the database.
 Use `make XuluDisk.nds` for the experimental firmware, or `make split`
 for all three outputs.
 The reference build used libnds `04ff07c` and libfat `fef8efe`. Override
 `LIBNDS` and `PORTLIBS` on the make command line if those libraries are in
-a separate SDK tree. The NRIO mapping code is included in the checkout.
+a separate SDK tree. For repeated builds a local, ignored `.xulu-local.mk` can set recursive make options, for example `MAKE := $(MAKE) LIBNDS=/path/to/legacy-libnds PORTLIBS=$(DEVKITPRO)/portlibs/nds`. The NRIO mapping code is included in the checkout.
 
 Run `sh tests/run-host-tests.sh` for the FAT, map publisher and save
 regressions. Emulator replay commands and hardware checks are in
@@ -331,7 +332,7 @@ run `python3 tests/menu-audio.py /path/to/xmenu.dat` with Unicorn installed.
 
 ## Upstream data mirror
 
-[nds-bootstrap snapshot](third_party/nds-bootstrap/UPSTREAM.md) records the exact source revision, directory tree and license. The mirror contains upstream files for review. The launcher does not load them, and the SD and Windows release packages do not include them.
+[nds-bootstrap snapshot](third_party/nds-bootstrap/UPSTREAM.md) records the exact source revision, directory tree and license. Review changes before merging. Builds consume only .ips and .bin data from files and files/cht. They never execute the mirrored Makefile or Python packer. The files-bugged directory is excluded. Only supported data entries can be applied. The nrioTool checkout carries a separate pinned pack for independent builds. Release packaging requires that the two packs match.
 
 The [sync workflow](.github/workflows/sync-nds-bootstrap.yml) runs daily at 09:23 UTC on the default branch of nextcode4u/XuluMenu. It also supports a manual run from Actions. It updates a single review PR when the directory or license changes. Merging that PR advances the pinned snapshot. Enable Actions and allow GitHub Actions to create pull requests in the repository settings.
 
