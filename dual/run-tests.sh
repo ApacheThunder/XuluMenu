@@ -3,6 +3,7 @@
 set -euo pipefail
 x=$(cd "$(dirname "$0")/.." && pwd)
 m=$(realpath "${1:?Pass the emulator source checkout}")
+python3 "$x/dual/test-faults.py"
 work=$(mktemp -d)
 trap 'rm -f "$work"/{slots,window,bench.so}; rmdir "$work"' EXIT
 cc -O2 -DXULU_MENU -Wall -Werror -I"$x/arm9/source" "$x/dual/slots.c" "$x/arm9/source/native/retail-slot.c" -o "$work/slots"

@@ -173,6 +173,11 @@ static bool xulu_write_fix(const char *name,const uint8_t *data,unsigned n){
     ++writes;
     return true;
 }
+// This fixture covers single-window repairs. A dual handoff is a regression here.
+static uint32_t dual_upper_slot;
+static bool verify_dual_window(const uint32_t *map, uint32_t lower, uint32_t upper){
+    (void)map; (void)lower; (void)upper; abort();
+}
 static uint32_t publish_game_map(const uint32_t *map,unsigned entries){
     if(pad_count){
         assert(entries==pad_count);

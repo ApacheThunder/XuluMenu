@@ -1,4 +1,6 @@
-# XuluDisk 0.4.1 recovery review
+# Historical XuluDisk 0.4.1 recovery review
+
+For current recovery, save protection and format controls, see the [0.6.3 guide](bridge.md). The findings below apply to the earlier build.
 
 **Verdict.** Keep XuluDisk as the on-cart rescue menu. It covers the common
 case of a broken startup file and can reach the embedded stock runtime

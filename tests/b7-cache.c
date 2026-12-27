@@ -60,6 +60,7 @@ static bool read_checked_chunk(uint32_t lba,void *buf,unsigned bytes) {
 }
 #include "native/b7-verify.inc"
 static struct b7_key key = {B7_MAGIC, 42, ENTRIES*BANK_CHUNK, 17, 33, ENTRIES, 91, 4, 0, 33, 27};
+static bool foreign_file;
 static void launch(bool force, unsigned checked)
 {
     uint32_t map[ENTRIES], copies[4];
@@ -76,7 +77,7 @@ static void launch(bool force, unsigned checked)
 #ifdef XULU_STANDALONE_TWL
     assert(!writes);
 #endif
-    assert(refresh == (checked != 4));
+    assert(refresh == (checked != 4 && !foreign_file));
 }
 int main(void)
 {
@@ -162,6 +163,20 @@ int main(void)
     assert(fputc(last ^ 1, f) != EOF && !fclose(f));
     launch(false,ENTRIES);
     broken=true; launch(false,4); broken=false;
+    // Never truncate an unrelated file even if it starts with B7_MAGIC.
+    struct b7_key foreign=key, recovered;
+    foreign.header++;
+    foreign_file=true;
+    for(unsigned i=0;i<2;i++) {
+        size_t len=i ? sizeof foreign : 4;
+        f=fopen(ROOT "/0000002B.B74","wb");
+        assert(f && fwrite(&foreign,1,len,f)==len && !fclose(f));
+        launch(false,ENTRIES);
+        f=fopen(ROOT "/0000002B.B74","rb");
+        assert(f && fread(&recovered,1,sizeof recovered,f)==len && fgetc(f)==EOF);
+        assert(!memcmp(&recovered,&foreign,len) && !fclose(f));
+    }
+    foreign_file=false;
     // No cache directory: the full verification must still succeed.
     assert(!rename(ROOT,"fat:/offline"));
     launch(false,ENTRIES);

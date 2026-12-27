@@ -22,7 +22,9 @@ A physical N-Card passed switching, armed DMA and interrupt testing. MapProbe11 
 
 ## Implementation and testing
 
-The ARM9 mapper uses retired startup code. The ARM7 cheat engine reserves a separate page before the SDK clears its heap. The interpreter rejects direct and computed writes into mapper state, the command hook and runtime. A failed in-game switch can still stop execution.
+The ARM9 mapper uses retired startup code. The ARM7 cheat engine reserves a separate page before the SDK clears its heap. The interpreter rejects direct and computed writes into mapper state, the command hook and runtime. If the controller goes idle without a reply, the mapper retries the entire selection once with card DMA suspended. A stuck controller, a second missing reply or an out-of-range ROM address stops ARM9 before it can return stale data. The main display may show red for a timeout, amber for a missing reply or magenta for an invalid address. The mapper leaves ARM7 alone and cannot save progress or resume the game. Allow any save activity to finish before restarting.
+
+The launch test rejects simulated aliases at the seven shifted bases observed by MapProbe9 on card 2555D5EC. This checks the launcher against those samples. It establishes no general alignment rule. For instrumentation, read the current issue and select_word addresses with `arm-none-eabi-nm data/dual.elf`. Old benchmark addresses and emulator timings do not establish physical switch latency.
 
 The launcher prefers distinct map blocks. When just one validated 256 KiB block is available, both tables use its standard slots 128 KiB apart. It reads back both before handoff. An interrupted publication can require rebuilding the map. It is not atomic.
 

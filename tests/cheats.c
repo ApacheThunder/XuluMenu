@@ -17,8 +17,38 @@ static void put(const char *name,const void *data,unsigned bytes) {
 
 static void w(uint8_t *buf,unsigned i,uint32_t v) { memcpy(buf+i,&v,4); }
 
+static void extended_profile(void) {
+    static uint8_t image[512+0x2af18];
+    uint8_t *a=image+512;
+    const uint32_t stub[]={0xe59f1078,0xe59f0078,0xe5810000,0xe59f1074,0xe4910004};
+    const uint32_t irq[]={0x02380600,0x02fffdf6,0x0380fffc,0x037fbdb0};
+    const uint32_t desc[]={0x023aaef8,0x023aaf18,0x02380670};
+    const uint32_t reloc[]={0x037f8000,0x11fb4,0x03809950,0x2a40,
+                            0x02fe0000,0x188d4,0x02ff8514,0x2944};
+    w(image,40,0x02000000); w(image,48,512); w(image,52,0x02380000);
+    w(image,56,0x02380000); w(image,60,0x2af18);
+    memcpy(a+0x120,stub,sizeof stub); memcpy(a+0x198,irq,sizeof irq);
+    memcpy(a+0x600,desc,sizeof desc); memcpy(a+0x2aef8,reloc,sizeof reloc);
+    struct ar_list list={0};
+    put(rom,image,sizeof image);
+    assert(!profile(rom,&list));
+    ar_native=1;
+    assert(profile(rom,&list) && list.site==0x1a4 && list.original==irq[3]);
+    put(rom,image,sizeof image-1);
+    assert(!profile(rom,&list));
+    a[0x198]^=4;
+    put(rom,image,sizeof image);
+    assert(!profile(rom,&list));
+    a[0x198]^=4;
+    w(a,0x2af14,0x3000);
+    put(rom,image,sizeof image);
+    assert(!profile(rom,&list));
+    ar_native=0;
+}
+
 int main(int argc,char **argv) {
     assert(!mkdir("fat:",0700) && !mkdir("fat:/DSYSTEM",0700));
+    extended_profile();
     uint8_t b[1536]={0};
     memcpy(b+12,"TEST",4);
     w(b,40,0x02000000); w(b,44,256);
