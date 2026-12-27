@@ -1,0 +1,5 @@
+# Preserve upstream bytes across checkouts, including on Windows.
+third_party/nds-bootstrap/apfix/** -text
+third_party/nds-bootstrap/LICENSE -text
+# Keep upstream Markdown spacing intact.
+third_party/nds-bootstrap/apfix/**/*.md whitespace=-blank-at-eol

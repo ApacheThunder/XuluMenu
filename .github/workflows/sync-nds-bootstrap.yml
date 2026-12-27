@@ -1,0 +1,55 @@
+name: Sync nds-bootstrap data
+on:
+  schedule:
+    - cron: '23 9 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: nds-bootstrap-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.repository == 'nextcode4u/XuluMenu' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Check sync behavior
+        run: python3 tests/sync-apfix.py
+      - name: Refresh the pinned upstream snapshot
+        run: python3 tools/sync-apfix.py
+      - name: Verify the exact Git tree and license before proposing changes
+        run: |
+          dir=third_party/nds-bootstrap
+          git add --force --all -- "$dir"
+          tree=$(git write-tree)
+          grep -Fqx "Directory tree \`$(git rev-parse "$tree:$dir/apfix")\`" "$dir/UPSTREAM.md"
+          grep -Fq "blob \`$(git rev-parse "$tree:$dir/LICENSE")\`" "$dir/UPSTREAM.md"
+      - name: Run offline launcher compatibility checks
+        run: |
+          python3 tests/rom-map-audit.py
+          python3 tests/nand-save-audit.py
+          python3 tests/xov.py
+      - name: Open or refresh the review branch
+        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
+        with:
+          branch: automation/nds-bootstrap-apfix
+          base: ${{ github.event.repository.default_branch }}
+          delete-branch: true
+          add-paths: third_party/nds-bootstrap
+          commit-message: Refresh the nds-bootstrap apfix snapshot
+          title: Update nds-bootstrap apfix data
+          body: |
+            Review the upstream changes and license in `third_party/nds-bootstrap`.
+            The pinned commit and source link are in `UPSTREAM.md`.
+            Offline checks cover synchronization, map bounds, save layouts and XOV handling.
+            This workflow does not execute upstream scripts or test individual patches in games.

@@ -328,3 +328,11 @@ Select, back, launch and error are the existing HBMenu Deluxe samples
 with FFmpeg and Python audioop available. Normal builds use the prebuilt
 banks. To check the initial selection and linked audio playback routines,
 run `python3 tests/menu-audio.py /path/to/xmenu.dat` with Unicorn installed.
+
+## Upstream data mirror
+
+[nds-bootstrap snapshot](third_party/nds-bootstrap/UPSTREAM.md) records the exact source revision, directory tree and license. The mirror contains upstream files for review. The launcher does not load them, and the SD and Windows release packages do not include them.
+
+The [sync workflow](.github/workflows/sync-nds-bootstrap.yml) runs daily at 09:23 UTC on the default branch of nextcode4u/XuluMenu. It also supports a manual run from Actions. It updates a single review PR when the directory or license changes. Merging that PR advances the pinned snapshot. Enable Actions and allow GitHub Actions to create pull requests in the repository settings.
+
+To refresh locally, start with a clean working tree and run `python3 tools/sync-apfix.py`. The sync replaces the managed directory, including local edits. Keep custom files elsewhere. Run `python3 tests/sync-apfix.py` for an offline test.
