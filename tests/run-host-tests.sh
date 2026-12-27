@@ -14,6 +14,8 @@ build() {
         -I"$root/arm9/source" "$@"
 }
 
+build "$test/retail-map-storage.c" -o "$tmp/retail-map-storage"
+"$tmp/retail-map-storage"
 build "$test/legacy-fat.c" "$src/launch-check.c" -o "$tmp/legacy-fat"
 "$tmp/legacy-fat"
 sh tests/driver-ecc.sh
