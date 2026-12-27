@@ -7,6 +7,9 @@ The shared loader can change between builds, so the displayed version alone
 does not establish a match. For installation use the verified release image
 identified by nrioTool. The approved 0.6.3 SHA-256 starts with `cc2e50b2d88c`.
 
+Use `make release-firmware` in a full checkout to reproduce the reviewed image.
+See [rebuild instructions](../tools/firmware/README.md) for prerequisites and verification.
+
 The B shortcut belongs to XuluDisk. Updating only the root `xmenu.dat`
 file leaves the installed firmware and its boot shortcuts unchanged.
 

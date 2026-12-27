@@ -1,0 +1,129 @@
+--- a/arm9/Makefile
++++ b/arm9/Makefile
+@@ -19 +19 @@
+-SOURCES		:= source source/native libfat-mirror
++SOURCES := source source/native
+--- a/arm9/source/main.cpp
++++ b/arm9/source/main.cpp
+@@ -156 +156 @@
+-				if (xulu_launch_twl_homebrew(filename.c_str(), dsOnce || browser::forceDS(filename.c_str())) == XULU_TWL_CANCELLED) continue;
++				if (xulu_launch_twl_homebrew(filename.c_str()) == XULU_TWL_CANCELLED) continue;
+--- a/arm9/source/nds_loader_arm9.c
++++ b/arm9/source/nds_loader_arm9.c
+@@ -180,8 +180 @@
+-	if (target && (u32)memOffset != target + patchOffset) {
+-        // Some homebrew copies the DLDI reservation into ARM7 WRAM at startup.
+-        // Relocate for the runtime address, still writing only the staged image.
+-        if ((u32)memOffset != 0x0380b000 || pAH[DO_allocatedSpace] != 14 ||
+-            (u32)readAddr(pAH, DO_data_end) != 0x0380f000 ||
+-            (u32)readAddr(pAH, DO_startup) != 0x0380b080 ||
+-            (u32)readAddr(pAH, DO_ioType) != DEVICE_TYPE_DLDI) return false;
+-    }
++	if (target && (u32)memOffset != target + patchOffset) return false;
+--- a/arm9/source/twl-launch.c
++++ b/arm9/source/twl-launch.c
+@@ -297 +297 @@
+-enum xulu_twl_result xulu_launch_twl_homebrew(const char *path, bool force_ds)
++enum xulu_twl_result xulu_launch_twl_homebrew(const char *path)
+@@ -315,3 +315 @@
+-    const bool enhanced = !force_ds && xulu_twl_homebrew_layout(stage, images);
+-    const unsigned count = enhanced ? 4 : 2;
+-    if (!enhanced && !xulu_ds_homebrew_layout(stage, images)) {
++    if (!xulu_ds_homebrew_layout(stage, images)) {
+@@ -333 +331 @@
+-    for (unsigned i = 0; ok && i < count; ++i) {
++    for (unsigned i = 0; ok && i < 2; ++i) {
+@@ -343 +341 @@
+-    for (unsigned i = 0; i < count; ++i)
++    for (unsigned i = 0; i < 2; ++i)
+@@ -356 +354 @@
+-                       xulu_twl_checksum(stage->header, enhanced ? sizeof(stage->header) : 0x160), enhanced);
++                       xulu_twl_checksum(stage->header, 0x160), false);
+--- a/arm9/source/twl-launch.h
++++ b/arm9/source/twl-launch.h
+@@ -15 +15 @@
+-enum xulu_twl_result xulu_launch_twl_homebrew(const char *path, bool force_ds);
++enum xulu_twl_result xulu_launch_twl_homebrew(const char *path);
+--- a/bootloader/Makefile
++++ b/bootloader/Makefile
+@@ -26 +26 @@
+-CFLAGS	:=	-g -Wall -ffunction-sections -Os -DNO_SDMMC\
++CFLAGS	:=	-g -Wall -Os -DNO_SDMMC\
+@@ -34 +34 @@
+-LDFLAGS	=	-nostartfiles -T $(TOPDIR)/load.ld -Wl,-g,--gc-sections $(ARCH) -Wl,-Map,$(TARGET).map
++LDFLAGS	=	-nostartfiles -T $(TOPDIR)/load.ld -Wl,-g $(ARCH) -Wl,-Map,$(TARGET).map
+@@ -111,2 +110,0 @@
+-
+-$(OFILES): $(TOPDIR)/Makefile
+--- a/bootloader/source/boot.c
++++ b/bootloader/source/boot.c
+@@ -518,20 +518 @@
+-#ifndef XULU_AR_LOADER
+-static void install_twl_header(const struct xulu_twl_staging *stage, u32 entry)
+-{
+-    copyLoop((u32 *)TWL_HEAD, (const u32 *)stage->header, sizeof(stage->header));
+-    copyLoop((u32 *)NDS_HEAD, (const u32 *)stage->header, XULU_BOOT_HEADER_BYTES);
+-    copyLoop((u32 *)0x02fffa80, (const u32 *)stage->header, 0x160);
+-    *(vu32 *)(TWL_HEAD + 0x60) = XULU_B7_TIMING;
+-    *(vu32 *)(NDS_HEAD + 0x60) = XULU_B7_TIMING;
+-    *(vu32 *)(0x02fffa80 + 0x60) = XULU_B7_TIMING;
+-    *(vu32 *)(NDS_HEAD + 0x24) = 0;
+-    *(vu32 *)0x02fff800 = *(vu32 *)0x02fff804 = 0xfc2;
+-    *(vu32 *)0x02fffc00 = *(vu32 *)0x02fffc04 = 0xfc2;
+-    *(vu16 *)0x02fff808 = *(vu16 *)0x02fffc08 = stage->header[0x15e] | stage->header[0x15f] << 8;
+-    *(vu16 *)0x02fff80a = *(vu16 *)0x02fffc0a = stage->header[0x6c] | stage->header[0x6d] << 8;
+-    *(vu16 *)0x02fff850 = *(vu16 *)0x02fffc10 = 0x5835;
+-    *(vu16 *)0x02fffc40 = 1; // Boot indicator: Slot-1.
+-    TEMP_ARM9_START_ADDRESS = entry;
+-}
+-
+-static unsigned load_ds_homebrew(bool enhanced)
++static unsigned load_ds_homebrew(void)
+@@ -542,2 +523,2 @@
+-        xulu_twl_checksum(s->header, enhanced ? sizeof(s->header) : 0x160) != retailHeaderHash ||
+-        !(enhanced ? xulu_twl_homebrew_layout(s, images) : xulu_ds_homebrew_layout(s, images)) ||
++        xulu_twl_checksum(s->header, 0x160) != retailHeaderHash ||
++        !xulu_ds_homebrew_layout(s, images) ||
+@@ -546 +527 @@
+-    for (unsigned i = 0; i < (enhanced ? 4u : 2u); ++i) {
++    for (unsigned i = 0; i < 2; ++i) {
+@@ -553,2 +534 @@
+-    if (enhanced) install_twl_header(s, images[0].entry);
+-    else install_ds_header((u32 *)s->header, images[0].entry);
++    install_ds_header((u32 *)s->header, images[0].entry);
+@@ -556 +536 @@
+-    char *cmd = (char *)(enhanced ? 0x02ff4000 : 0x023f4000);
++    char *cmd = (char *)0x023f4000;
+@@ -565,2 +544,0 @@
+-#endif
+-
+@@ -609 +586,0 @@
+-#ifndef XULU_AR_LOADER
+@@ -649 +626,14 @@
+-    install_twl_header(stage, images[0].entry);
++    copyLoop((u32 *)TWL_HEAD, (const u32 *)stage->header, sizeof(stage->header));
++    copyLoop((u32 *)NDS_HEAD, (const u32 *)stage->header, XULU_BOOT_HEADER_BYTES);
++    copyLoop((u32 *)0x02fffa80, (const u32 *)stage->header, 0x160);
++    *(vu32 *)(TWL_HEAD + 0x60) = XULU_B7_TIMING;
++    *(vu32 *)(NDS_HEAD + 0x60) = XULU_B7_TIMING;
++    *(vu32 *)(0x02fffa80 + 0x60) = XULU_B7_TIMING;
++    *(vu32 *)(NDS_HEAD + 0x24) = 0;
++    *(vu32 *)0x02fff800 = *(vu32 *)0x02fff804 = 0xfc2;
++    *(vu32 *)0x02fffc00 = *(vu32 *)0x02fffc04 = 0xfc2;
++    *(vu16 *)0x02fff808 = *(vu16 *)0x02fffc08 = stage->header[0x15e] | stage->header[0x15f] << 8;
++    *(vu16 *)0x02fff80a = *(vu16 *)0x02fffc0a = stage->header[0x6c] | stage->header[0x6d] << 8;
++    *(vu16 *)0x02fff850 = *(vu16 *)0x02fffc10 = 0x5835;
++    *(vu16 *)0x02fffc40 = 1; // Boot indicator: Slot-1.
++    TEMP_ARM9_START_ADDRESS = images[0].entry;
+@@ -653 +642,0 @@
+-#endif
+@@ -761,7 +750,2 @@
+-#ifdef XULU_AR_LOADER
+-        // ARM9 selects this loader only for DS retail games with cheats.
+-        const unsigned error = ds_from_dsi ? load_native_retail() : 0x12;
+-#else
+-        const unsigned error = retailSlot == XULU_DS_HOMEBREW_SLOT ? load_ds_homebrew(!ds_from_dsi) :
+-            !ds_from_dsi ? load_native_twl() : load_native_retail();
+-#endif
++        const unsigned error = !ds_from_dsi ? load_native_twl() :
++            retailSlot == XULU_DS_HOMEBREW_SLOT ? load_ds_homebrew() : load_native_retail();

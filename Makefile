@@ -146,3 +146,12 @@ data/dual.bin: dual/engine.s dual/runtime.c dual/link.ld | data
 map-timing: bootloader data/dual.bin arm7/xulumenu-twl.elf data/xulumenu-banner.bin
 	$(MAKE) -C arm9 TARGET=map-timing BUILD=build-timing TWL_BUILD=1 ROLE=MENU
 	@ndstool -c MapTiming.dsi -7 arm7/xulumenu-twl.elf -9 arm9/map-timing.elf -t data/xulumenu-banner.bin -g XUPR 01 MAPTIMING -u 00030004 -z 80040000 -a 00000138 -p 0001
+
+# Keep the historical release separate from development builds of the bridge.
+.PHONY: release-firmware _historical-firmware
+release-firmware:
+	$(MAKE) --no-print-directory _historical-firmware
+
+# Recursive invocation picks up the local SDK overrides used by ARM7 and ARM9.
+_historical-firmware:
+	$(PYTHON) tools/firmware/rebuild.py data/release/XuluDisk.nds --make "$(MAKE_COMMAND)" --libnds "$(LIBNDS)" --portlibs "$(PORTLIBS)"
