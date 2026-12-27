@@ -2,6 +2,7 @@
 #include "../arm9/source/native/sdk5-layout.h"
 #include "../arm9/source/startup-review.h"
 #include <stdio.h>
+#include "../arm9/source/dsi-content.h"
 
 static bool read_at(FILE *f,uint32_t offset,void *out,size_t bytes)
 {
@@ -39,9 +40,13 @@ static bool check(FILE *f,const char *path,unsigned input)
             result=sdk5_startup_safe(arm,n,images+3,extra)?"valid":"invalid-relocation";
         }
     }
-    printf("%u,%.4s,%u,%04X,%s,%s,%s,%s,%s\n",input,h+12,h[30],h[350]+256u*h[351],
+    const char *state[]={"present","missing","blank","repeated-4K","read-error"};
+    struct dsi_review parts=dsi_review_file(path);
+    bool twl=h[18]==2 || h[18]==3;
+    printf("%u,%.4s,%u,%04X,%s,%s,%s,%s,%s,%s,%s\n",input,h+12,h[30],h[350]+256u*h[351],
            layout,result,s.size>0x10000000u?"over-limit":"within-limit",
-           xulu_startup_review(path,h+12)?"observed-stall":"no-match",pages);
+           xulu_startup_review(path,h+12)?"observed-stall":"no-match",pages,
+           twl?state[parts.arm9i]:"unchecked",twl?state[parts.arm7i]:"unchecked");
     return true;
 }
 
@@ -51,7 +56,7 @@ int main(int argc,char **argv)
         fprintf(stderr,"Usage: sdk5-audit GAME [GAME ...]\n");
         return 2;
     }
-    puts("input,code,revision,header_crc,layout,records,native_size,startup,arm7i_pages");
+    puts("input,code,revision,header_crc,layout,records,native_size,startup,arm7i_pages,arm9i_data,arm7i_data");
     int status=0;
     for (int i=1;i<argc;i++) {
         FILE *f=fopen(argv[i],"rb");
@@ -59,7 +64,7 @@ int main(int argc,char **argv)
         if (f && fclose(f)) status=1;
         if (!ok) {
             fprintf(stderr,"Input %d could not be read or has an invalid header\n",i);
-            printf("%d,,,,unknown,input-error,,,unchecked\n",i);
+            printf("%d,,,,unknown,input-error,,,unchecked,unchecked,unchecked\n",i);
             status=1;
         }
     }

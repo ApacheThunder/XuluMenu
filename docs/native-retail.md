@@ -156,6 +156,10 @@ for that argument. Check each field before selecting a launch mode.
 - **Startup** flags the specific VPFV, V2GV, VC2E and VC2V executable
   prefixes that also stalled in direct melonDS boot. A different prefix
   has no result from this test.
+- **arm9i_data** and **arm7i_data** are the same independent checks used
+  by the browser. Each can report missing, blank, repeated-4K, present
+  or read-error. Present means this screening found no missing program.
+  Executable layout and relocation checks are separate.
 - **ARM7i pages** reports `repeated-4K` when the complete section repeats
   its first 4 KiB, including the partial final page. `varied` only rules
   out that particular repetition. The loader still requires the native

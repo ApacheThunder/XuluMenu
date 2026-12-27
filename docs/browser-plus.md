@@ -15,6 +15,22 @@
 | L + A | Request a full B7 scan on a banked launch |
 | Touch | Tap a row to select it. Tap the same row again to open it. Drag vertically to move the selection. |
 
+### Incomplete DSi backups
+
+An animated icon and a DSi header can survive a dump that omitted ARM9i
+or ARM7i. When you open a DSi retail game, XuluMenu checks both program
+ranges before selecting codes or preparing the game save. A missing,
+truncated, blank or repeated program triggers **Incomplete ROM**.
+
+- Press **A** to boot once in DS (NTR) mode when offered. The DS save
+  and DS code selection apply. The stored launch preference stays the same.
+- Press **B** to return. The warning appears again on the next attempt.
+- DSi-only titles have no DS fallback. If the DS program also fails
+  validation, use a complete backup. A read error stops the launch.
+
+The check leaves the file, header and banner intact. Later map, save and
+startup checks still apply.
+
 ### Back up and restore saves
 
 Highlight a retail game in the graphical browser and press the **R shoulder
@@ -294,7 +310,7 @@ marker selects the adapter. Select again to remove the marker. The loader
 checks the header and ARM7 image before accepting this layout. Existing
 saves must be 512 KiB. The compact native adapter is experimental. The
 tested copy has a repeated ARM7i page, so it requires DS mode. If the
-browser offers **A Try DS once**, this uses the DS save and keeps your
+browser offers **A Boot DS once**, this uses the DS save and keeps your
 DSi preference. The native adapter has passed synthetic memory tests
 only.
 
