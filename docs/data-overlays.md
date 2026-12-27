@@ -32,7 +32,9 @@ The FAT walk collects addresses before direct NAND access. The launcher applies 
 
 XOV1 uses one 16 KiB index followed by 1 to 640 complete replacement chunks, up to 10 MiB of payload. Little-endian fields are the magic XOV1, image size, count and header CRC32 followed by ascending triples of chunk index, original CRC32 and replacement CRC32. The final four bytes hold the CRC32 of the preceding index bytes.
 
-Unsupported edits include length changes, the first 32 KiB, CPU executable regions, the 15-chunk ARM7 worker region, partial final chunks and the three reserved final chunks of a 512 MiB image. A change to any byte in a protected chunk is rejected. DS and native DSi launches use the same data overlay. The launcher still checks game and save compatibility separately.
+Unsupported edits include length changes, the first 32 KiB, CPU executable regions, the 15-chunk ARM7 worker region, partial final chunks and the three reserved final chunks of a 512 MiB image. DS mode can use the data portion of a chunk that straddles the end of ARM9 or the start of ARM7. Before mapping, the launcher compares the protected bytes with the original ROM. It rejects changes to those bytes even if the CRCs match. A save worker using that same chunk takes priority.
+
+Native DSi mode skips automatic entries that need shared chunks. A manual overlay that needs one will stop launch. Move the sidecar aside or use DS mode. Ordinary data-only chunks still work in either mode.
 
 ## Check the published virtual map
 
@@ -48,6 +50,9 @@ MapCheck reopens an existing journal, selects the supplied maps and compares eac
 Use Python 3.9 or newer on your PC. Supply a trusted local nds-bootstrap retail apfix.pck and your original game. Start with the read-only check.
 
     python xov.py check-pck Game.nds apfix.pck
+    python xov.py check-pck Game.nds apfix.pck --native
+
+The second command applies the additional native DSi restriction. Use the same flag with `pck` when targeting native DSi only. The active save worker is checked at launch.
 
 If the entry is eligible, build the sidecar and verify it.
 

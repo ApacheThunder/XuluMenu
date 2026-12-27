@@ -6,6 +6,7 @@ The sorted table in `arm9/source/native/save-types.inc` contains 1,092
 original entries plus 288 annotated fallbacks. Of the additions, 232 use
 selector 1 for 512-byte EEPROM and 56 use selector 3 for 256 KiB Flash.
 They previously used the generic selector 2. Later updates also added V2GV and VDEE as banked defaults.
+VLIP and VT3V use 512-byte EEPROM. Both reached language selection after a save-access error with the generic selector in emulator tests. Existing database entries still take priority.
 The 24 disputed selectors and the conflicting AO3P duplicate were excluded.
 The launcher still honors valid cart entries and per-file overrides.
 

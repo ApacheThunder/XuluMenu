@@ -39,12 +39,13 @@ static bool xulu_write_fix(const char *name,const uint8_t *data,unsigned bytes)
 #endif
 int main(int argc,char **argv)
 {
+    struct xov_policy policy={getenv("TEST_WORKER")?3:0, getenv("TEST_NATIVE")!=NULL};
 #ifdef TEST_AUTO_XOV
     if (argc==2) {
         struct stat st;
         char cache[32]={0};
         assert(!stat(argv[1],&st));
-        return ap_prepare(argv[1],st.st_size,cache)?0:1;
+        return ap_prepare(argv[1],st.st_size,cache,policy)?0:1;
     }
 #endif
     assert(argc==4);
@@ -54,7 +55,7 @@ int main(int argc,char **argv)
     unsigned bytes=ftell(rom);
     for(unsigned i=0;i<32768;i++)map[i]=32*i;
     cut=atoi(argv[3]);
-    bool ok=xov_apply(argv[1],sector,NULL,h,bytes,map,&chain);
+    bool ok=xov_apply(argv[1],sector,NULL,h,bytes,map,&chain,policy);
     for(unsigned i=0;i<32768;i++)if(map[i]!=32*i) {
         assert(ok);
         printf("%u=%u ",i,(map[i]-BASE)/32);

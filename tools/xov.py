@@ -30,6 +30,28 @@ def allowed(h, index, length):
     return not worker or not worker <= index < worker + 15
 
 
+def window(h, index, length):
+    if allowed(h, index, length):
+        return 0, CHUNK
+    require(2 <= index < min(length//CHUNK, 32765), 'Reserved or partial chunk')
+    start = index*CHUNK
+    arm9, size, arm7 = struct.unpack_from('<I8xII', h, 0x20)
+    require(512 <= arm9 < arm9+size < arm7 <= length, 'Invalid shared chunk layout')
+    if h[18] & 3:
+        for field in (0x1c0, 0x1d0):
+            pos, n = struct.unpack_from('<I8xI', h, field)
+            require(not n or pos >= start+CHUNK or pos+n <= start, 'DSi program chunk')
+    lo, hi = max(0,arm9+size-start), min(CHUNK,arm7-start)
+    require(lo < hi and (lo or hi < CHUNK), 'Reserved program or worker chunk')
+    return lo, hi
+
+
+def check_change(h, index, size, before, after):
+    lo, hi = window(h,index,size)
+    require(before[:lo] == after[:lo] and before[hi:] == after[hi:],
+            'Overlay changes program bytes in a shared chunk')
+
+
 def identity(rom):
     length = os.fstat(rom.fileno()).st_size
     require(512 <= length <= 512*1024*1024, 'Invalid image size')
@@ -53,11 +75,14 @@ def verify(original, cache):
         previous = 0
         for i in range(count):
             index, before, after = struct.unpack_from('<III', meta, 16+12*i)
-            require(index > previous and allowed(header, index, size), 'Invalid chunk index')
+            require(index > previous and index < size//CHUNK, 'Invalid chunk index')
             rom.seek(index*CHUNK)
             for stream, want, label in ((rom, before, 'source'), (data, after, 'replacement')):
                 block = stream.read(CHUNK)
                 require(len(block) == CHUNK and crc32(block) == want, f'Bad {label} chunk {index}')
+                if stream is rom:
+                    source = block
+            check_change(header,index,size,source,block)
             previous = index
         return count
 
@@ -75,7 +100,7 @@ def publish(original, output, size, header, changes):
             for index, a, b in changes:
                 if a == b:
                     continue
-                require(allowed(header,index,size), f'Reserved or partial chunk at {index*CHUNK:#x}')
+                check_change(header,index,size,a,b)
                 require(count < LIMIT, 'Over 10 MiB of changed chunks')
                 struct.pack_into('<III', meta, 16+12*count, index, crc32(a), crc32(b))
                 tmp.write(b)
@@ -177,7 +202,7 @@ def ips_records(data):
         yield int.from_bytes(address, 'big'), payload
 
 
-def from_pck(original, pack, output=None):
+def from_pck(original, pack, output=None, *, native=False):
     with original.open('rb') as rom:
         size, h = identity(rom)
         data = pck_entry(pack, h)
@@ -189,7 +214,10 @@ def from_pck(original, pack, output=None):
                     f'Entry extends outside the ROM overlay region at {at:#x}')
             while payload:
                 index, col = divmod(at, CHUNK)
-                require(allowed(h,index,size), f'Reserved or partial chunk at {index*CHUNK:#x}')
+                if native:
+                    require(allowed(h,index,size), 'Shared program chunk requires DS mode')
+                lo, hi = window(h,index,size)
+                require(lo <= col and col+min(CHUNK-col,len(payload)) <= hi, 'Shared program region')
                 if index not in chunks:
                     require(len(chunks) < LIMIT, 'Over 10 MiB of changed chunks')
                     rom.seek(index*CHUNK)
@@ -217,6 +245,7 @@ if __name__ == '__main__':
             cmd.add_argument('edited', type=Path)
         if action in ('pck', 'check-pck'):
             cmd.add_argument('pack', type=Path)
+            cmd.add_argument('--native', action='store_true', help='Check native DSi eligibility')
         if action != 'check-pck':
             cmd.add_argument('cache', type=Path)
     args = parser.parse_args()
@@ -226,7 +255,7 @@ if __name__ == '__main__':
         elif args.command == 'verify':
             chunks = verify(args.original, args.cache)
         else:
-            chunks = from_pck(args.original, args.pack, getattr(args, 'cache', None))
+            chunks = from_pck(args.original, args.pack, getattr(args, 'cache', None), native=args.native)
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
     verb = 'Eligible' if args.command == 'check-pck' else 'Verified'

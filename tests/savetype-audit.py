@@ -46,6 +46,7 @@ int main(void) {
                         audit.NATIVE / 'save-type.c', 'lookup.c', '-o', 'lookup'], cwd=root, check=True)
         codes = b''.join(r[0].encode() for r in rows)
         defaults = audit.defaults()
+        assert defaults["VLIP"] == defaults["VT3V"] == 1
         raw = b''.join(code.encode() for code in defaults)
         def lookup():
             return subprocess.check_output(['./lookup'], cwd=root, input=raw)

@@ -45,6 +45,8 @@ with tempfile.TemporaryDirectory() as tmp:
     expected=work/'expected.XOV'
     xov.from_pck(game,pack,expected)
     assert run()==expected.read_bytes()
+    native_mode=dict(os.environ,TEST_NATIVE='1')
+    assert subprocess.check_output([app,game],env=native_mode)==expected.read_bytes()
     assert subprocess.run([app,game],env=dict(os.environ,XOV_FAULT='1')).returncode==1
     for ext in ('.NOAP','.XOV'):
         marker=game.with_suffix(ext)
@@ -64,3 +66,46 @@ with tempfile.TemporaryDirectory() as tmp:
     compile_pack()
     assert not run() and game.read_bytes()==original
     print('PASS compiled PCK, PC parity, manual precedence, opt-out, write fault, mixed records and removal')
+
+    # A 16 KiB FAT chunk can contain both program bytes and ordinary data.
+    # Change only the data, then verify that even a correctly checksummed
+    # cache changing a single adjacent program byte is refused.
+    from zlib import crc32
+    first, last = 3*xov.CHUNK+23, 16*xov.CHUNK+51
+    struct.pack_into('<I8xII8xI', original, 32, xov.CHUNK, first-xov.CHUNK, last, 1024)
+    game.write_bytes(original)
+    patch.write_bytes(b'PATCH'+first.to_bytes(3,'big')+b'\0\1Q'+
+                      (last-1).to_bytes(3,'big')+b'\0\1ZEOF')
+    compile_pack()
+    worker=dict(os.environ,TEST_WORKER='1')
+    assert not subprocess.check_output([app,game],env=worker)
+    assert not subprocess.check_output([app,game],env=native_mode)
+    try:
+        xov.from_pck(game,pack,native=True)
+    except ValueError as exc:
+        assert 'requires DS mode' in str(exc)
+    else:
+        raise AssertionError('Native DSi accepted a shared program chunk')
+    payload=run()
+    assert len(payload)==3*xov.CHUNK
+    cache=game.with_suffix('.XOV')
+    assert xov.from_pck(game,pack,cache)==2 and cache.read_bytes()==payload
+    assert subprocess.check_output([app,game,cache,'0'])==b'3=1 16=2 '
+    assert subprocess.run([app,game,cache,'0'],env=worker).returncode==1
+    assert subprocess.run([app,game,cache,'0'],env=native_mode).returncode==1
+    for row,col in enumerate((22,51)):
+        bad=bytearray(payload)
+        start=(row+1)*xov.CHUNK
+        bad[start+col]^=1
+        struct.pack_into('<I',bad,24+row*12,crc32(bad[start:start+xov.CHUNK]))
+        struct.pack_into('<I',bad,xov.CHUNK-4,crc32(bad[:xov.CHUNK-4]))
+        cache.write_bytes(bad)
+        assert subprocess.run([app,game,cache,'0']).returncode==1
+        try:
+            xov.verify(game,cache)
+        except ValueError as exc:
+            assert 'program bytes' in str(exc)
+        else:
+            raise AssertionError('Program byte changed')
+    assert game.read_bytes()==original
+    print('PASS shared ARM9/ARM7 boundaries, bank-worker collision and protected byte checks')

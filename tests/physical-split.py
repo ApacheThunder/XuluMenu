@@ -258,16 +258,16 @@ int main(int argc,char **argv){
     damage=0;
     extra_padding=1;
     st.st_size=AT;
-    assert(prepare_b7_map("VPFV.NDS",&st,true,0,false)==0x300000 && !writes);
+    assert(prepare_b7_map("VPFV.NDS",&st,true,0,false,false)==0x300000 && !writes);
     extra_padding=0; st.st_size=bytes; published=0;
     puts("PASS split outside actual file does not write a repair");
     // Either pending run can contain a complete clean copy even when the
     // fast spare comparison cannot prove it.
     for(boundary=4;boundary<32;boundary+=4) {
         whole=PREFIX;
-        assert(prepare_b7_map("VPFV.NDS",&st,true,0,false)==0x300000 && !writes);
+        assert(prepare_b7_map("VPFV.NDS",&st,true,0,false,false)==0x300000 && !writes);
         whole=SUFFIX;
-        assert(prepare_b7_map("VPFV.NDS",&st,false,0,false)==0x300000 && !writes);
+        assert(prepare_b7_map("VPFV.NDS",&st,false,0,false,false)==0x300000 && !writes);
     }
     assert(published==14); boundary=24;
     // An otherwise identical run with bad ECC must not be selected.
@@ -279,40 +279,40 @@ int main(int argc,char **argv){
     assert(chosen==UINT32_MAX);
     free(checked);
     damage=6;
-    assert(!prepare_b7_map("VPFV.NDS",&st,true,0,false) && published==14 && !writes);
+    assert(!prepare_b7_map("VPFV.NDS",&st,true,0,false,false) && published==14 && !writes);
     damage=8;
-    assert(!prepare_b7_map("VPFV.NDS",&st,true,0,false) && published==14 && !writes);
+    assert(!prepare_b7_map("VPFV.NDS",&st,true,0,false,false) && published==14 && !writes);
     whole=0; published=0; boundary=24;
     puts("PASS verified old and new runs without sidecars, unstable logical and raw reads rejected");
     damage=3;
-    assert(!prepare_b7_map("VPFV.NDS",&st,true,0,false) && !writes && !published);
+    assert(!prepare_b7_map("VPFV.NDS",&st,true,0,false,false) && !writes && !published);
     damage=0;
     walks=0;
-    assert(prepare_b7_map("VPFV.NDS",&st,true,0,false)==0x300000 && walks==2 && writes==1 && published==1);
+    assert(prepare_b7_map("VPFV.NDS",&st,true,0,false,false)==0x300000 && walks==2 && writes==1 && published==1);
     walks=0;
-    assert(prepare_b7_map("VPFV.NDS",&st,true,0,false)==0x300000 && walks==1 && writes==1 && published==2);
+    assert(prepare_b7_map("VPFV.NDS",&st,true,0,false,false)==0x300000 && walks==1 && writes==1 && published==2);
     damage=4;
-    assert(!prepare_b7_map("VPFV.NDS",&st,true,0,false) && published==2 && writes==1);
+    assert(!prepare_b7_map("VPFV.NDS",&st,true,0,false,false) && published==2 && writes==1);
     damage=0;
     assert(!rename("VPFV.FIX","VPFV.FX2"));
     for (boundary=4;boundary<32;boundary+=4) {
         walks=0;
-        assert(prepare_b7_map("VPFV.NDS",&st,false,0,false)==0x300000 && walks==1 && writes==1);
+        assert(prepare_b7_map("VPFV.NDS",&st,false,0,false,false)==0x300000 && walks==1 && writes==1);
     }
     assert(!unlink("VPFV.FX2"));
     FILE *other=fopen("VPFV.FIX","wbx");
     assert(other && fputs("keep",other)>=0 && !fclose(other));
     boundary=24;
     walks=0;
-    assert(prepare_b7_map("VPFV.NDS",&st,true,0,false)==0x300000 && walks==2 && writes==2);
+    assert(prepare_b7_map("VPFV.NDS",&st,true,0,false,false)==0x300000 && walks==2 && writes==2);
     unsigned prior=published;
     nrio_bus_fault=1;
-    assert(!prepare_b7_map("VPFV.NDS",&st,true,0,false) && published==prior && writes==2);
+    assert(!prepare_b7_map("VPFV.NDS",&st,true,0,false,false) && published==prior && writes==2);
     nrio_bus_fault=0;
     assert(!unlink("VPFV.FX2"));
     clean=1;
     walks=0;
-    assert(prepare_b7_map("VPFV.NDS",&st,true,0,false)==0x300000 && walks==1 && writes==2);
+    assert(prepare_b7_map("VPFV.NDS",&st,true,0,false,false)==0x300000 && walks==1 && writes==2);
     other=fopen("VPFV.FIX","rb");
     char marker[4];
     assert(other && fread(marker,1,4,other)==4 && !memcmp(marker,"keep",4) && fgetc(other)==EOF && !fclose(other));
@@ -324,16 +324,16 @@ int main(int argc,char **argv){
     damage=9; boundary=32;
     trim=28*512+1;
     st.st_size=AT+trim;
-    assert(!prepare_b7_map("VPFV.NDS",&st,true,0,false) && writes==2);
+    assert(!prepare_b7_map("VPFV.NDS",&st,true,0,false,false) && writes==2);
     trim=12345;
     st.st_size=AT+trim;
-    assert(prepare_b7_map("VPFV.NDS",&st,true,0,false)==0x300000 && writes==3);
+    assert(prepare_b7_map("VPFV.NDS",&st,true,0,false,false)==0x300000 && writes==3);
     damage=0; boundary=24;
     assert(!access("VPFV.FX2",F_OK) && access("VPFV.FIX",F_OK));
     assert(!unlink("VPFV.FIX.xulu-new"));
     assert(!link("VPFV.FX2","VPFV.FIX"));
     bad_chain=1;
-    assert(prepare_b7_map("VPFV.NDS",&st,true,0,false)==0x300000 && writes==3 && !bad_chain);
+    assert(prepare_b7_map("VPFV.NDS",&st,true,0,false,false)==0x300000 && writes==3 && !bad_chain);
     assert(!unlink("VPFV.FIX") && !unlink("VPFV.FX2") && !unlink("VPFV.NDS"));
     puts("PASS trimmed tail, erased padding, interrupted FIX, invalid chain and independent FX2");
     // A synthetic 62.3105 MiB file in a 64 MiB cart, including a partial last chunk.
@@ -350,18 +350,18 @@ int main(int argc,char **argv){
         assert(h && fwrite(rom,1,512,h)==512 && !fclose(h));
         st.st_size=size; damage=9; boundary=32; pad_count=4096; pad_start=3988;
         writes=0; published=0;
-        assert(prepare_b7_map("VPFV.NDS",&st,true,0,true)==0x300000);
+        assert(prepare_b7_map("VPFV.NDS",&st,true,0,true,false)==0x300000);
         assert(pad_creates==1 && published==1 && writes==1);
         pad_address+=0x40000;
-        assert(prepare_b7_map("VPFV.NDS",&st,false,0,true)==0x300000);
+        assert(prepare_b7_map("VPFV.NDS",&st,false,0,true,false)==0x300000);
         assert(pad_creates==1 && published==2 && writes==1);
         selective=0;
-        assert(prepare_b7_map("VPFV.NDS",&st,true,1,true)==0x300000);
+        assert(prepare_b7_map("VPFV.NDS",&st,true,1,true,false)==0x300000);
         assert(pad_creates==1 && published==3 && writes==1);
         for(pad_fault=1;pad_fault<=4;pad_fault++) assert(!padding_address(PAD_LBA));
         pad_fault=0;
         st.st_size++;
-        assert(!prepare_b7_map("VPFV.NDS",&st,true,0,true) && published==3);
+        assert(!prepare_b7_map("VPFV.NDS",&st,true,0,true,false) && published==3);
         assert(!unlink("VPFV.FIX") && !unlink("VPFV.NDS") && !unlink(XULU_PAD_PATH));
         puts("PASS 108 shared FF entries, trimmed last chunk, moved padding and invalid data rejection");
     }
