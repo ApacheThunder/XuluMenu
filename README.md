@@ -1,5 +1,7 @@
 # XuluMenu
 
+See [data overlays](docs/data-overlays.md) for optional, verified .XOV sidecars.
+
 XuluMenu launches DS games and homebrew from the filesystem of an N-Card
 or compatible clone. The cart menu (`xmenu.dat`) and standalone DSi launcher
 (`xulumenu.dsi`) share the browser and retail launcher. The optional

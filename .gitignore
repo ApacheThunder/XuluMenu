@@ -69,3 +69,6 @@ __pycache__/
 /XuluWrite.dsi
 /arm9/build-irai-write/
 /bootloader/build-ar/
+
+/MapTiming.dsi
+/arm9/build-timing/

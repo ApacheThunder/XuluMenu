@@ -14,11 +14,11 @@ If mapping fails, preserve the game and save, photograph the message and power o
 
 ## Coverage
 
-Native IREO reached gameplay and reloaded an Aspertia City save in the emulator. Complete IRDO reached the native title sequence. The copy missing both DSi programs reached the DS title sequence after confirmation. The other profiles need native gameplay checks. The launcher verifies both tables and selects the lower table again after upper-bank staging. Native cartridge timing remains unmeasured.
+Native IREO reached gameplay and reloaded an Aspertia City save in the emulator. Complete IRDO reached the native title sequence. The copy missing both DSi programs reached the DS title sequence after confirmation. French and Italian Black 2 and White 2 (IREF, IRDF, IREI and IRDI) reached their introductions on the native DSi route through frame 15000. These four still need regional save and gameplay checks. The launcher verifies both tables and selects the lower table again after upper-bank staging. Native cartridge timing remains unmeasured.
 
 The six revision-zero game IDs are IREO, IRDO, IREF, IRDF, IREI and IRDI. Six additional header and ARM9 combinations share these layouts. A matching ID alone does not qualify a file. NAND-save games and unknown large layouts are outside this feature.
 
-English Black 2 saved and reloaded in the N-Card emulator with an instrumented Action Replay test. It also reloaded through the DS menu with just one usable 256 KiB map block. English White 2 and trimmed French Black 2 and Italian White 2 reached the introduction. These are early-game tests. The other layouts passed file checks only.
+English Black 2 saved and reloaded in the N-Card emulator with an instrumented Action Replay test. It also reloaded through the DS menu with just one usable 256 KiB map block. English White 2 and trimmed French Black 2 and Italian White 2 reached the introduction. These are early-game tests. Additional revision variants have only passed file checks.
 
 A physical N-Card passed switching, armed DMA and interrupt testing. MapProbe11 reported a pass on all four high entries with the two tables in the same erase block. The game itself, simultaneous ARM7 save traffic and individual cheat codes still need physical validation. Additional game read sites were observed outside the common SDK handler.
 

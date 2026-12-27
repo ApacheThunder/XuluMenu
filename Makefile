@@ -136,3 +136,8 @@ data/dual.bin: dual/engine.s dual/runtime.c dual/link.ld | data
 	$(DEVKITARM)/bin/arm-none-eabi-gcc -mcpu=arm946e-s -marm -Os -ffreestanding -nostdlib -Wl,-T,dual/link.ld dual/engine.s dual/runtime.c -o data/dual.elf
 	$(DEVKITARM)/bin/arm-none-eabi-nm data/dual.elf | grep '^023fa06c .* target$$'
 	$(DEVKITARM)/bin/arm-none-eabi-objcopy -O binary data/dual.elf $@
+
+.PHONY: map-timing
+map-timing: bootloader data/dual.bin arm7/xulumenu-twl.elf data/xulumenu-banner.bin
+	$(MAKE) -C arm9 TARGET=map-timing BUILD=build-timing TWL_BUILD=1 ROLE=MENU
+	@ndstool -c MapTiming.dsi -7 arm7/xulumenu-twl.elf -9 arm9/map-timing.elf -t data/xulumenu-banner.bin -g XUPR 01 MAPTIMING -u 00030004 -z 80040000 -a 00000138 -p 0001

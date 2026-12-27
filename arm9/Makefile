@@ -51,6 +51,9 @@ endif
 ifeq ($(TARGET),disk-preview)
 CFLAGS += -DXULU_DISK_PREVIEW
 endif
+ifeq ($(TARGET),map-timing)
+CFLAGS += -DXULU_DUAL_PROBE
+endif
 CXXFLAGS := $(CFLAGS) -fno-rtti -fno-exceptions
 ASFLAGS  := -g $(ARCH)
 LDFLAGS   = -specs=ds_arm9.specs -g $(ARCH) -Wl,-Map,$(notdir $*.map)

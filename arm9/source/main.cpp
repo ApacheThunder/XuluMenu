@@ -226,7 +226,16 @@ int FileBrowser() {
 
 #endif
 
+#ifdef XULU_DUAL_PROBE
+extern "C" void dual_probe(void);
+#endif
 int main(void) {
+#ifdef XULU_DUAL_PROBE
+    consoleDemoInit();
+    dual_probe();
+    iprintf("\nPower off when done.");
+    for (;;) swiWaitForVBlank();
+#endif
 #ifndef XULU_BRIDGE
 	// The DSi entry mounts the N-Card directly through the linked driver.
 	if (isDSiMode()) {
