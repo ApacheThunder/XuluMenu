@@ -41,3 +41,15 @@ assert compare(row, regular, regular, small)[-1] == 'references differ'
 assert compare(row, {'VPFV': {None}}, {}, {})[-1] == 'unmapped'
 assert compare(row, small, {'VPFV': {512,8192}}, {})[-1] == 'references differ'
 print('PASS save capacity agreement, mismatch and incomplete references')
+
+from library_review import EXTRA
+def expanded(line):
+    return review(io.StringIO(','.join(FIELDS+EXTRA)+'\n'+line),detailed=True)[0]
+v=expanded('VC2E,0,2,FF65,1,1,missing,blank,1,1,0')
+assert v[3]==4 and 'marker overrides' in v[-1] and 'conflicting' in v[-1]
+assert 'invalid marker' in expanded('TEST,0,0,ABCD,-,0,-,-,-,0,1')[-1]
+for row in ('TEST,0,3,0000,-,0,present,present,1,0,0','TEST,0,2,0000,-,1,blank,broken,0,0,1'):
+    try: expanded(row)
+    except ValueError: continue
+    raise AssertionError(row)
+print('PASS extended report, duplicate conflicts, marker override and malformed evidence')

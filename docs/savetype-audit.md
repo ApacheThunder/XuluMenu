@@ -157,3 +157,35 @@ additional codes. The cart database keys by game ID, so a change would apply
 to **every revision** with that ID. Keep the original database and saves
 backed up. Do not transfer a database between carts. The command does not
 install the preview, convert existing saves, or select banked mode.
+
+## Batch compatibility scan
+
+Build the checker in docs/native-retail.md. Then run from XuluMenu.
+
+    python3 tools/library_matrix.py /path/to/library report.csv --audit ./sdk5-audit
+
+The tool recursively tests .nds files in sorted path order. The input
+column is the one-based position in that list. The CSV omits paths. It
+reports the DS executable ranges, DSi data and startup evidence, effective
+selector, adjacent save size and possible conflicts. Its output must be
+a new file. No games or database entries are modified.
+
+Use --database with a copy of the intended cart's SAVETYPE.SDB. Without it,
+the result models built-ins and file markers only. Add --references with
+the three pinned reference lists for capacity review. Reference sizes are
+in melonDS, Wood and Acekard order. Blank fields indicate missing evidence.
+Use --linked in the developer lab to replay the selector in xmenu.dat and
+xulumenu.dsi using the matching ARM9 ELF, Unicorn and arm-none-eabi-nm.
+A pass confirms selector agreement, not a successful boot or save. Use
+library_review.py on LIBnnn.CSV for mounted-cart evidence. Old six-column
+exports remain readable but lack DSi and conflict details.
+
+For a local searchable report, scan the same unchanged folder once
+without a database and once with your copied database. Keep the same
+reference lists for both runs.
+
+    python3 tools/library_dashboard.py defaults.csv archived.csv review.html
+
+The generated page contains the reviewed IDs and results, runs offline
+and starts on cart conflicts. A changed selector alone can be intentional.
+The report makes no changes to the database or saves.

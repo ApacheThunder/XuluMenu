@@ -16,7 +16,7 @@ static uint8_t before[BANK_SAVE_BYTES], after[BANK_SAVE_BYTES], window[BANK_BYTE
 static uint8_t record[XULU_SAVE_RECORD_BYTES], other[XULU_SAVE_RECORD_BYTES];
 static size_t bytes, length;
 static int point, calls;
-enum fault { NORMAL, INTERRUPT, FAIL, REPLACE, SHORT_READ, TORN };
+enum fault { NORMAL, INTERRUPT, FAIL, REPLACE, SHORT_READ, TORN, AFTER_SYNC, AFTER_RENAME, AFTER_WRITE };
 static enum fault mode;
 
 static void put(const char *path, const void *buf, size_t n)
@@ -47,14 +47,24 @@ static int hit(void)
     errno = EIO;
     return 1;
 }
+static void cut_after(enum fault operation)
+{
+    if (mode==operation && ++calls==point) _exit(77);
+}
 int __real_fsync(int);
-int __wrap_fsync(int fd) { return hit() ? -1 : __real_fsync(fd); }
+int __wrap_fsync(int fd) {
+    int rc=hit() ? -1 : __real_fsync(fd);
+    if (!rc) cut_after(AFTER_SYNC);
+    return rc;
+}
 int __real_unlink(const char *);
 int __wrap_unlink(const char *p) { return hit() ? -1 : __real_unlink(p); }
 size_t __real_fwrite(const void *, size_t, size_t, FILE *);
 size_t __wrap_fwrite(const void *buf, size_t s, size_t n, FILE *f)
 {
-    return __real_fwrite(buf, s, hit() ? n / 2 : n, f);
+    size_t out=__real_fwrite(buf, s, hit() ? n / 2 : n, f);
+    if (out==n) cut_after(AFTER_WRITE);
+    return out;
 }
 size_t __real_fread(void *, size_t, size_t, FILE *);
 size_t __wrap_fread(void *buf, size_t s, size_t n, FILE *f)
@@ -71,6 +81,7 @@ int __wrap_rename(const char *a, const char *b)
     if (hit())
         return -1;
     int rc = __real_rename(a, b);
+    if (!rc) cut_after(AFTER_RENAME);
     if (!rc && !strcmp(b, SAVE)) {
         if (mode == REPLACE)
             put(JOURNAL, other, length);
@@ -148,7 +159,52 @@ static void restart_matrix(int bank, enum fault fault)
     }
     assert(step < 30);
     printf("PASS %u pages, route %d, %d %s and restarts\n", geometry, bank, step - 1,
-           fault == FAIL ? "failures" : "interruptions");
+           fault==AFTER_SYNC?"post-sync cuts":fault==AFTER_WRITE?"post-write cuts":
+           fault==AFTER_RENAME?"post-rename cuts":fault==FAIL?"failures":"interruptions");
+}
+
+static void corrupt_matrix(int bank)
+{
+    setup(bank);
+    // Damage every possible journal prefix without consuming the owner.
+    char name[XULU_SAVE_PATH_BYTES];
+    bool kind;
+    for (size_t n=0;n<length;n++)
+        assert(!xulu_parse_record(record,n,name,&kind));
+    const size_t path=(length-12)/3;
+    for (size_t i=0;i<path;i++) {
+        uint8_t damaged[XULU_SAVE_RECORD_BYTES];
+        memcpy(damaged,record,length);
+        for (unsigned j=0;j<3;j++) {
+            damaged[12+j*path+i]^=0x40;
+            bool ok=xulu_parse_record(damaged,length,name,&kind);
+            if (ok) assert(!strcmp(name,"/test.SAV") && kind==(bank>=0));
+            if (j==2) assert(!ok);
+        }
+    }
+    if (bank>=0) {
+        unsigned inactive=1-bank;
+        const unsigned pages[]={0,63,64,127};
+        for (unsigned j=0;j<4;j++) {
+            unsigned page=pages[j];
+            for(unsigned sector=0;sector<4;sector++) {
+                unsigned offset=page*BANK_PAGE+sector*512+511;
+                data[inactive][offset]^=1;
+                assert(!stage(window) && !changes());
+                assert(equal(JOURNAL,record,length) && equal(SAVE,before,bytes));
+                data[inactive][offset]^=1;
+                spare[inactive][page][sector*16+4]^=1;
+                spare[inactive][page][sector*16+8]^=1;
+                assert(!stage(window) && !changes());
+                assert(equal(JOURNAL,record,length) && equal(SAVE,before,bytes));
+                spare[inactive][page][sector*16+4]^=1;
+                spare[inactive][page][sector*16+8]^=1;
+            }
+        }
+    }
+    assert(stage(window) && equal(SAVE,after,bytes) && access(JOURNAL,F_OK));
+    assert(!chdir(".."));
+    printf("PASS journal truncation and damaged copies, bank %d geometry %u\n",bank,geometry);
 }
 
 int main(void)
@@ -157,6 +213,10 @@ int main(void)
         for (int bank = -1; bank <= 1; ++bank) {
             restart_matrix(bank, INTERRUPT);
             restart_matrix(bank, FAIL);
+            restart_matrix(bank, AFTER_SYNC);
+            restart_matrix(bank, AFTER_WRITE);
+            restart_matrix(bank, AFTER_RENAME);
+            corrupt_matrix(bank);
             setup(bank);
             mode = REPLACE;
             assert(!stage(window) && equal(JOURNAL, other, length));
