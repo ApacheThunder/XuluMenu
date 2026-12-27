@@ -39,3 +39,33 @@ for image in ("xmenu.dat","xulumenu.dsi"):
                         checksum=((checksum^value)*16777619)&0xffffffff
                     assert struct.unpack('<I',u.mem_read(vram+0x18c0c,4))[0]==checksum
     print("PASS",image,"AR handoff, no-code fallback, mode isolation and homebrew exclusions")
+
+# Exercise the real combined VRAM staging path for both NTR launch routes.
+for image in ("xmenu.dat","xulumenu.dsi"):
+    data=Path(image).read_bytes()
+    off,_,base,n=struct.unpack_from("<4I",data,32)
+    mapper=Path("data/dual.bin").read_bytes()
+    ar=Path("data/arengine.bin").read_bytes()
+    assert len(mapper)<=0xf00 and len(ar)<=0x800
+    for mode in (0,2):
+        for count in (0,1,128):
+            u=Uc(UC_ARCH_ARM,UC_MODE_ARM)
+            vram=0x06860000
+            for at,length in ((0x02000000,0x1000000),(0x04000000,0x1000),(vram,0x20000)):
+                u.mem_map(at,length)
+            u.mem_write(base,data[off:off+n])
+            packet=struct.pack("<III",0x037fbcec,0x178,count)+struct.pack("<II",0x02010000,123)*count
+            u.mem_write(sym['ar_selected'],packet)
+            u.mem_write(sym['dual_upper_slot'],struct.pack("<I",0x320000))
+            for i,arg in enumerate((0x300000,0x20000000,123,mode)):
+                u.reg_write(UC_ARM_REG_R0+i,arg)
+            stop=0x023f0000
+            u.reg_write(UC_ARM_REG_SP,stop-64)
+            u.reg_write(UC_ARM_REG_LR,stop|1)
+            u.emu_start(sym["stage_native_loader"]|1,stop,count=600000)
+            assert u.reg_read(UC_ARM_REG_PC)==stop
+            assert u.mem_read(vram+0x18000,len(mapper))==mapper
+            assert struct.unpack("<II",u.mem_read(vram+0x18f00,8))==(0x320000,count)
+            assert u.mem_read(vram+0x19000,len(ar))==(ar if count else bytes(len(ar)))
+            assert u.mem_read(vram+0x19800,len(packet))==(packet if count else bytes(len(packet)))
+    print("PASS",image,"dual-map staging with zero, one and 128 code lines")

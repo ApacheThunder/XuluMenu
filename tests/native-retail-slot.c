@@ -148,4 +148,5 @@ int main(void)
     map[0] = 0x80000000;
     assert(publish(BASE, map, 1562) == XULU_SLOT_INVALID && card.erases == 1);
     puts("Stock compare/reuse or erase/program/verify passed for both erase geometries.");
+    return 0;
 }

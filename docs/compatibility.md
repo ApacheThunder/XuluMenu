@@ -34,8 +34,8 @@ registration still stops launch. If you see **Unsupported save layout**,
 press **B** to protect your progress.
 
 Black, White, Black 2 and White 2 samples with that image passed the
-simulated DS dispatcher and bank tests. The 512 MiB Black 2 and White 2
-images exceed the cart's 256 MiB map limit. An ARM7 match alone does
+simulated DS dispatcher and bank tests. Selected 512 MiB Black 2 and White 2 images
+can use [experimental dual maps](dual-map.md) in DS mode. An ARM7 match alone does
 not establish game compatibility.
 
 The experimental native adapter recognizes nine ARM7 fingerprints.
@@ -93,8 +93,8 @@ any additional non-FF data. It refuses an existing destination, an incomplete
 input or a NAND-save header. Never replace the original during testing.
 
 The tool cannot shrink required game data. For example, the tested Black 2
-and White 2 images require 17,980 and 17,948 entries respectively. A larger
-emulator-only map would hide this physical constraint.
+and White 2 images need more than one normal table. The launcher
+validates both tables independently on the supported dual-map route.
 
 ## Startup review
 

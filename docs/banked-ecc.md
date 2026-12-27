@@ -36,8 +36,8 @@ creates a full B7 record.
 
 When a retail header reports a larger cartridge and the declared used
 data fits in the file, XuluMenu can fill the remaining whole 16 KiB
-map entries with one shared address. The map supports capacities up to
-256 MiB. Homebrew uses its original mapping.
+map entries with one shared address. Each map covers up to 256 MiB. [Dual-map games](dual-map.md)
+use two tables and require verified padding. Homebrew uses its original mapping.
 
 The first eligible launch may create `fat:/DSYSTEM/XULUPAD.BIN` on the
 N-Card. It contains 16 KiB of FF bytes and occupies one FAT cluster.

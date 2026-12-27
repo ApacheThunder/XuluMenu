@@ -72,8 +72,8 @@ the specific build and boot route. If progress is missing, use the
   Native DSi mode supports [compatible SDK5 4 Mbit layouts](docs/browser-plus.md#native-dsi-banked-saves).
   Game Info offers **Select** for an optional per-game override. Black and
   White retain their trainer checks. DSi-only cartridge support is experimental
-  and limited to compatible banked titles. The retail map supports up to
-  256 MiB. NAND-save titles remain unsupported.
+  and limited to compatible banked titles. A single table covers 256 MiB. See [experimental dual maps](docs/dual-map.md)
+  for selected Black 2 and White 2 revisions up to 512 MiB. NAND-save titles remain unsupported.
   [Experimental selector-4 support](BANKED-SAVES.md) requires existing stock
   bank metadata and a matching DS-mode ARM7 layout. GodMode9Nrio goes through
   the standard homebrew loader. Other TWL-only headers show a warning and offer

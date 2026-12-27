@@ -235,6 +235,19 @@ int main(){
     assert(!gameWarning(0x10000000,false,false,false,4));
     assert(gameWarning(0x10000001,false,false,false,4));
     assert(gameWarning(1024,false,false,true,4));
+    Banner dualGame{};
+    dualGame.unit=2;
+    for(const char *id : {"IREO","IRDO","IREF","IRDF","IREI","IRDI"}) {
+        memcpy(dualGame.gameCode,id,4);
+        assert(dualCandidate(dualGame,0x12000000) && dualCandidate(dualGame,0x20000000));
+        assert(!dualCandidate(dualGame,0x10000000) && !dualCandidate(dualGame,0x20000001));
+    }
+    dualGame.revision=1;
+    assert(!dualCandidate(dualGame,0x20000000));
+    dualGame.revision=0;
+    memcpy(dualGame.gameCode,"ZZZZ",4);
+    assert(!dualCandidate(dualGame,0x20000000));
+    puts("PASS dual-map launch candidates and size boundaries");
     Banner whiteGame{};
     whiteGame.unit=2;
     memcpy(whiteGame.gameCode,"IRAI",4);

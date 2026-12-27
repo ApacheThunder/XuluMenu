@@ -13,7 +13,7 @@
 
 ## Checks retained
 
-The 256 MiB game map limit, verified native DSi profiles, trainer identity,
+The 256 MiB per-table limit, verified native DSi profiles, trainer identity,
 save ownership, bank verification and read stability checks remain active.
 A valid DSi save alone does not establish that the current DS save belongs
 to the same trainer. Homebrew raw SRAM access still requires confirmation.

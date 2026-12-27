@@ -13,8 +13,8 @@ u = Uc(UC_ARCH_ARM, UC_MODE_ARM)
 for base, length in [(0x02000000,0x1000000),(0x037f8000,0x18000),(0x04000000,0x1000)]:
     u.mem_map(base,length)
 u.mem_write(start,engine)
-def run(lines,keys=0x3ff,irq=1,enabled=1):
-    packet = struct.pack("<III", original,244,len(lines))
+def run(lines,keys=0x3ff,irq=1,enabled=1,site=244):
+    packet = struct.pack("<III", original,site,len(lines))
     packet += b"".join(struct.pack("<II",a,v) for a,v in lines)
     u.mem_write(start+2048,packet)
     u.mem_write(0x04000210,struct.pack("<II",enabled,irq))
@@ -53,3 +53,15 @@ print("PASS VBlank gating, register preservation, AR writes, conditions, pointer
 for irq in [8,0x40000,0x40008]:
     run([(base,99)],irq=irq,enabled=irq)
     assert read()==struct.pack("<I",base+5)
+
+hook=0x0206f8b4
+for addr in [0x02004940,0x0200495c,0x02004980,0x02004a00,0x02004d3c,hook,hook+4]:
+    for lines in [[(addr,123)],[(0xd3000000,addr),(0xd5000000,1),(0xd6000000,0)],
+                  [(0xe0000000|addr-1,4),(0xffffffff,0)],
+                  [(0xd3000000,base),(0xf0000000|addr,4)]]:
+        old=bytes(u.mem_read(addr-1,5))
+        run(lines,site=hook)
+        assert bytes(u.mem_read(addr-1,5))==old
+run([(base,222)],site=hook)
+assert read()==struct.pack("<I",222)
+print("PASS dual-map protected ranges, including pointer and spanning writes")

@@ -97,8 +97,15 @@ def replay(image, sym, rom, save_ok, enhanced=False, file_bytes=None, native=Fal
     cpu.emu_start(sym["xulu_launch_native_game" if native else "xulu_launch_twl"] | 1, STOP, count=25_000_000)
     assert cpu.reg_read(UC_ARM_REG_PC) == STOP
     if file_bytes and file_bytes>0x10000000:
-        assert events==["header"], events
-        assert messages[-1]==b"ROM exceeds 256 MiB map limit.", messages
+        if rom[12:16] in (b"IREO",b"IRDO",b"IREF",b"IRDF",b"IREI",b"IRDI"):
+            # Deliberately shorter than the declared extent. The common
+            # validator rereads the header before opening the ROM sections.
+            assert file_bytes < struct.unpack_from("<I",rom,128)[0]
+            assert events == (["header"] if enhanced else ["header","header"]), events
+            assert messages[-1] == (b"Large ROMs require DS mode." if enhanced else b"ROM trimmed into game data."), messages
+        else:
+            assert events==["header"], events
+            assert messages[-1]==b"No dual map for this ROM.", messages
         return
     if native:
         assert events == ["header", "map stat", "save"], events
@@ -136,11 +143,14 @@ if __name__ == "__main__":
     replay(image, symbols, rom, save_ok=2)
     print("DS browser restores the save and selects the map without bulk ROM reads.")
     for path in sys.argv[4:]:
-        data=Path(path).read_bytes()
+        with Path(path).open("rb") as f:
+            data=f.read(32768) if Path(path).stat().st_size>0x10000000 else f.read()
         assert data[18]==2
         for mode in (False,True):
             replay(image,symbols,data,True,enhanced=mode,file_bytes=0x10000001)
         print("PASS enhanced and forced DS reject oversize before save and bulk reads")
+        if Path(path).stat().st_size>0x10000000:
+            continue
         replay(image,symbols,data,False,native=True)
         for outcome in (0,1,2):
             replay(image,symbols,data,outcome,file_bytes=28114944 if data[12:16]==b"VCWE" and len(data)==32768 else None)

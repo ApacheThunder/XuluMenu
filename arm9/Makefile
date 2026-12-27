@@ -110,7 +110,7 @@ CPPFILES := $(filter-out bridge.cpp,$(CPPFILES))
 CFILES := $(filter-out nrio_detect.itcm.c,$(CFILES))
 BINFILES := menu_dsi.bin load.bin
 ifeq ($(ROLE),MENU)
-BINFILES += arengine.bin arload.bin twlarengine.bin
+BINFILES += dual.bin arengine.bin arload.bin twlarengine.bin
 endif
 endif
 
