@@ -1,6 +1,6 @@
 # Cartridge NAND saves
 
-**XuluMenu cannot currently persist these saves.** Keep any existing save files backed up. Do not use a `.4MB` marker to try to enable NAND saving. The marker selects a 4 Mbit (512 KiB) banked save.
+**Use N-Card Lab 20 with a persistent virtual cart.** Physical N-Cards lack a verified save path for these titles. Keep any existing save files backed up. Do not use a `.4MB` marker to try to enable NAND saving. The marker selects a 4 Mbit (512 KiB) banked save.
 
 ## Storage requirements
 
@@ -19,7 +19,7 @@ See [Pico Loader's save sizing and initialization](https://github.com/LNH-team/p
 and the [melonDS title database](https://github.com/melonDS-emu/melonDS/blob/master/src/ROMList.cpp)
 with its [size mapping](https://github.com/melonDS-emu/melonDS/blob/master/src/NDSCart/CartRetail.cpp).
 
-## Why the current path falls short
+## Physical limitations
 
 The stock N-Card has a 256 KiB SRAM window. XuluMenu's banked path uses two
 256 KiB backing areas. The existing driver can read the N-Card's own NAND,
@@ -29,24 +29,10 @@ buffered writes, commit and discard behavior, status, and title-specific
 initialization. A larger file alone cannot provide this behavior.
 See [the melonDS NAND cartridge model](https://github.com/melonDS-emu/melonDS/blob/master/src/NDSCart/CartRetailNAND.cpp).
 
-The compiled XuluMenu selector returned 2 (ordinary EEPROM fallback) for
-UXBP and UORP with the built-in defaults and with three captured databases.
-An empty marker changed both results to 4. Neither route handles cartridge NAND.
-This test measures routing only. It does not establish whether a game will boot.
+## Virtual cartridge
 
-## Offline check
+Lab 20 stores retail NAND pages in changes.ncs separately from SRAM and the card filesystem. Keep the entire cart folder together. Older builds may reject journals containing these pages. Back up the folder with the emulator closed before upgrading. Do not delete the journal to resolve an error.
 
-Run `python3 tools/nand_save_audit.py game.nds` from the project root.
-The tool reads 352 header bytes per file. It reports sizes only when a
-known game code agrees with the region calculation. An unknown result
-does not establish ordinary save compatibility. The regression script
-`python3 tests/nand-save-audit.py` runs synthetic checks without ROMs.
+The launcher checks the header and the active cartridge ID before handing off the game. The virtual profiles also include UORE (16 MiB), UORJ (16 MiB) and AXBJ (8 MiB). All six profiles passed synthetic protocol tests. UXBP retained a stage name after the tutorial and UORP retained setup across emulator restarts. Other profiles need full gameplay testing. The final 128 KiB are reserved for the virtual identity.
 
-## Before enabling writes
-
-Require a dedicated save backend with bounded addressing and verified
-initialization. Test interrupted commits, discard, reopening, existing
-save preservation and cross-title isolation using disposable images first.
-For planning, simultaneous live, staging and rollback copies would consume
-24 MiB for UXBP, 48 MiB for UORP or 192 MiB for USKV before filesystem overhead.
-USKV also needs a compatible DSi-exclusive launch path.
+Run `python3 tools/nand_save_audit.py game.nds` for a header check. It cannot verify gameplay. See LAB20.md in the Windows kit for offline export and import.

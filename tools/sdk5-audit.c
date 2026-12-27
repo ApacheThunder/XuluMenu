@@ -2,6 +2,7 @@
 #include "../arm9/source/native/sdk5-layout.h"
 #include "../arm9/source/startup-review.h"
 #include <stdio.h>
+#include "../dual/profiles.h"
 #include "../arm9/source/dsi-content.h"
 
 static bool read_at(FILE *f,uint32_t offset,void *out,size_t bytes)
@@ -44,7 +45,9 @@ static bool check(FILE *f,const char *path,unsigned input)
     struct dsi_review parts=dsi_review_file(path);
     bool twl=h[18]==2 || h[18]==3;
     printf("%u,%.4s,%u,%04X,%s,%s,%s,%s,%s,%s,%s\n",input,h+12,h[30],h[350]+256u*h[351],
-           layout,result,s.size>0x10000000u?"over-limit":"within-limit",
+           layout,result,s.size<=0x10000000u?"within-limit":
+           s.size<=0x20000000u && h[18]==2 && h[20]==12 && !h[30] &&
+           dual_lookup(xulu_twl_word(h+12))?"dual-candidate":"over-limit",
            xulu_startup_review(path,h+12)?"menu-reached":"no-match",pages,
            twl?state[parts.arm9i]:"unchecked",twl?state[parts.arm7i]:"unchecked");
     return true;

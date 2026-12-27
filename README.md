@@ -73,7 +73,7 @@ the specific build and boot route. If progress is missing, use the
   Game Info offers **Select** for an optional per-game override. Black and
   White retain their trainer checks. DSi-only cartridge support is experimental
   and limited to compatible banked titles. A single table covers 256 MiB. See [experimental dual maps](docs/dual-map.md)
-  for selected Black 2 and White 2 revisions up to 512 MiB. NAND-save titles remain unsupported.
+  for selected Black 2 and White 2 revisions up to 512 MiB. See [virtual NAND saves](docs/nand-saves.md) for Lab 20 support and hardware limits.
   [Experimental selector-4 support](BANKED-SAVES.md) requires existing stock
   bank metadata and a matching DS-mode ARM7 layout. GodMode9Nrio goes through
   the standard homebrew loader. Other TWL-only headers show a warning and offer

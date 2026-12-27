@@ -91,7 +91,7 @@ Verbose output is local to the screen. The separate launch log setting
 controls recording to disk. Up to 16 paths can use verbose mode.
 
 The browser warns before launching a title with a NAND save indication.
-Press **B** to return without launching. The size limit, DSi-only
+Lab 20 can persist [selected NAND profiles](nand-saves.md) in the virtual cart journal. Physical NAND saving remains unsupported. Press **B** to return without launching. The size limit, DSi-only
 restriction and native DSi 4 Mbit limitation are shown separately.
 The tested revision-zero VPFV, V2GV, VC2E and VC2V copies reached a title, menu or language screen in both emulator routes. The earlier startup advisory has been retired. Incomplete DSi data still triggers a separate check.
 

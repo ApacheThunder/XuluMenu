@@ -151,8 +151,7 @@ for that argument. Check each field before selecting a launch mode.
   relocation checks. The compact 4 Mbit adapter is limited to the verified
   VDEE revision-zero header and ARM7 match. Unknown layouts remain
   unclassified. This check cannot determine the save chip.
-- **Native size** flags files over 256 MiB. Selected dual-map games run in
-  DS mode only, even when their startup records fit.
+- **Native size** reports dual-candidate for selected large headers. The loader must still verify the revision, layout, tail and both tables.
 - **Startup** reports `menu-reached` for the tested VPFV, V2GV, VC2E
   and VC2V prefixes. Those copies reached a title, language or menu screen
   in both XuluMenu emulator routes. Other prefixes show `no-match`.

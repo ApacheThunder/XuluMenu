@@ -2,7 +2,7 @@
 
 Action Replay support is experimental. **Back up your save before turning on a code.** Codes can change progress permanently, even if you later switch them off. Use codes for your exact game, region and revision. Test one at a time, offline.
 
-[Dual-map games](dual-map.md) use the DS selection even when launched from the DSi SD. Test with codes disabled first.
+[Dual-map games](dual-map.md) use the selection for the actual launch mode. Test with codes disabled first.
 
 ## Set up the game
 

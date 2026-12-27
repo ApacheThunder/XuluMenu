@@ -14,10 +14,11 @@ def fixture(code, unit, block):
     data = bytearray(0x160)
     data[12:16] = code
     data[18] = unit
+    data[20] = {b'UORJ':8, b'AXBJ':9}.get(code,10)
     data[0x96:0x98] = block.to_bytes(2,'little')
     return bytes(data)
 
-for code, unit, block, mib in [(b'UORP',0,848,16), (b'UXBP',0,912,8), (b'USKV',3,116,64)]:
+for code, unit, block, mib in [(b'UORP',0,848,16), (b'UXBP',0,912,8), (b'USKV',3,116,64), (b'UORE',0,848,16), (b'UORJ',0,80,16), (b'AXBJ',0,400,8)]:
     assert inspect(fixture(code,unit,block))[0] == mib*MIB
     for invalid in (0,1,block+1,65535):
         assert inspect(fixture(code,unit,invalid))[0] is None

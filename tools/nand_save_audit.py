@@ -4,7 +4,7 @@ from pathlib import Path
 from struct import unpack_from
 
 MIB = 1024 * 1024
-END = 0x07A00000  # Pico Loader's end of the writable region
+CAPACITY = {b"UORJ": 8, b"AXBJ": 9}
 KNOWN = {b'UORE': 16, b'UORJ': 16, b'UORP': 16, b'UXBP': 8, b'AXBJ': 8, b'USKV': 64}
 
 
@@ -17,13 +17,14 @@ def inspect(header):
     block = unpack_from('<H', header, 0x96)[0]
     if code not in KNOWN:
         return None, 'unconfirmed NAND field' if block else 'no NAND indication'
-    if unit not in (0, 2, 3) or not block:
+    exponent = CAPACITY.get(code, 10)
+    if unit != (3 if code == b'USKV' else 0) or not block or header[20] != exponent:
         return None, 'check header'
     start = block * (0x20000 if unit == 0 else 0x80000)
-    size = END - start
+    size = (0x20000 << exponent) - 6*MIB - start
     if size != KNOWN[code] * MIB:
         return None, 'check region and revision'
-    return size, 'outside XuluMenu save support'
+    return size, 'Lab 20 virtual NAND only, physical saving unsupported'
 
 
 def report(path):
