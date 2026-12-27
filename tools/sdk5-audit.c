@@ -45,7 +45,7 @@ static bool check(FILE *f,const char *path,unsigned input)
     bool twl=h[18]==2 || h[18]==3;
     printf("%u,%.4s,%u,%04X,%s,%s,%s,%s,%s,%s,%s\n",input,h+12,h[30],h[350]+256u*h[351],
            layout,result,s.size>0x10000000u?"over-limit":"within-limit",
-           xulu_startup_review(path,h+12)?"observed-stall":"no-match",pages,
+           xulu_startup_review(path,h+12)?"menu-reached":"no-match",pages,
            twl?state[parts.arm9i]:"unchecked",twl?state[parts.arm7i]:"unchecked");
     return true;
 }

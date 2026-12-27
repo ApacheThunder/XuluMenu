@@ -28,10 +28,11 @@ for image in ("xmenu.dat","xulumenu.dsi"):
             expected=bytearray(Path("data/arload.bin" if active and not native else "data/load.bin").read_bytes())
             struct.pack_into("<4I",expected,32,mode,slot,0x400000,123)
             assert u.mem_read(vram,len(expected))==expected
-            assert u.mem_read(vram+0x18800,len(packet))==(packet if active else bytes(len(packet)))
+            payload=vram+(0x18000 if native else 0x1a000)
+            assert u.mem_read(payload+0x800,len(packet))==(packet if active else bytes(len(packet)))
             if active:
                 runtime=Path(f"data/{prefix}engine.bin").read_bytes()
-                assert u.mem_read(vram+0x18000,len(runtime))==runtime
+                assert u.mem_read(payload,len(runtime))==runtime
                 if native:
                     words=u.mem_read(vram+0x18000,0xc0c)
                     checksum=2166136261
@@ -64,8 +65,8 @@ for image in ("xmenu.dat","xulumenu.dsi"):
             u.reg_write(UC_ARM_REG_LR,stop|1)
             u.emu_start(sym["stage_native_loader"]|1,stop,count=600000)
             assert u.reg_read(UC_ARM_REG_PC)==stop
-            assert u.mem_read(vram+0x18000,len(mapper))==mapper
-            assert struct.unpack("<II",u.mem_read(vram+0x18f00,8))==(0x320000,count)
-            assert u.mem_read(vram+0x19000,len(ar))==(ar if count else bytes(len(ar)))
-            assert u.mem_read(vram+0x19800,len(packet))==(packet if count else bytes(len(packet)))
+            assert u.mem_read(vram+0x1a000,len(mapper))==mapper
+            assert struct.unpack("<II",u.mem_read(vram+0x1af00,8))==(0x320000,count)
+            assert u.mem_read(vram+0x1b000,len(ar))==(ar if count else bytes(len(ar)))
+            assert u.mem_read(vram+0x1b800,len(packet))==(packet if count else bytes(len(packet)))
     print("PASS",image,"dual-map staging with zero, one and 128 code lines")

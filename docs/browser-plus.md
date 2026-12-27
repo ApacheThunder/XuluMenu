@@ -93,7 +93,7 @@ controls recording to disk. Up to 16 paths can use verbose mode.
 The browser warns before launching a title with a NAND save indication.
 Press **B** to return without launching. The size limit, DSi-only
 restriction and native DSi 4 Mbit limitation are shown separately.
-For the four revision-zero VPFV, V2GV, VC2E and VC2V startup blocks that failed in emulator testing, the browser offers B to return before save setup or A to retry. This advisory compares the executable prefix, so a different copy with the same title is unaffected.
+The tested revision-zero VPFV, V2GV, VC2E and VC2V copies reached a title, menu or language screen in both emulator routes. The earlier startup advisory has been retired. Incomplete DSi data still triggers a separate check.
 
 ### Choose DS mode for one game
 
@@ -296,27 +296,17 @@ current save. A small `.xulu-restore` file links the chosen image to that
 archive until the next native launch. If a check fails, keep the save,
 journal and backup files and take a read-only snapshot before retrying.
 
-## Compact 4 Mbit test
+## Banked saves for VDEE and V2GV
 
-Fossil Fighters Champions (VDEE revision 0, header CRC 1072) has an
-experimental **DS mode** adapter. It requires a verified bank pair and stock
-resources in DSYSTEM/XMENU.BAK. Keep a backup of your existing save and
-finish pending writeback before changing modes. A working installation
-needs no firmware update.
+Fossil Fighters Champions (VDEE) and Mini-Land Mayhem (V2GV) now use
+4 Mbit Flash by default. Explicit cart records and .4MB markers still
+take precedence. Both require a verified bank pair and the original
+resources in DSYSTEM/XMENU.BAK. Back up any existing saves first.
+The launcher stops if an existing banked save has the wrong size.
+Do not resize, discard or overwrite an old save to force a launch.
 
-In Game Info choose DS mode and save the setting. Open Game Info again,
-press Select and confirm the 4 Mbit override. An empty same-name .4MB
-marker selects the adapter. Select again to remove the marker. The loader
-checks the header and ARM7 image before accepting this layout. Existing
-saves must be 512 KiB. The compact native adapter is experimental. The
-tested copy has a repeated ARM7i page, so it requires DS mode. If the
-browser offers **A Boot DS once**, this uses the DS save and keeps your
-DSi preference. The native adapter has passed synthetic memory tests
-only.
-
-The full VPFV and V2GV samples stalled in direct melonDS startup as well
-as the N-Card test. DeSmuME reached the main menu for VPFV and the opening
-sequence for V2GV with the same files. The two Carnival samples VC2E
-and VC2V also stalled in melonDS and reached the title or language
-screen in DeSmuME. The advisory is specific to those
-startup bytes. Neither result establishes how the physical cart will boot.
+Select DS mode for the tested VDEE revision-zero backup. Its DSi program
+repeats a page. **Boot DS once** uses the DS save without changing the
+stored preference. The compact native adapter has passed synthetic
+memory tests only. V2GV reached the main menu with separate 512 KiB DS
+and DSi files on virtual carts. Neither result certifies physical hardware.

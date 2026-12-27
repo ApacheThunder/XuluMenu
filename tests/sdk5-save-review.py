@@ -56,7 +56,7 @@ int main(void) {
                     'lookup.c','-o','lookup'],cwd=d,check=True)
     def lookup():
         return subprocess.check_output(['./lookup'],cwd=d,input=''.join(choices).encode())
-    assert lookup()==bytes(choices[c] if c in ordinary else 2 for c in choices)
+    assert lookup()==bytes(choices[c] for c in choices)
     (d/'local.4MB').touch()
     assert lookup()==bytes([4])*len(choices)
 print('PASS 47 ordinary ID previews, two banked exclusions, existing rows and marker precedence')

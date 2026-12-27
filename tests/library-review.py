@@ -11,7 +11,7 @@ def check(*lines):
 
 
 assert not check()
-for code in ('IREO','IRDO','IREF','IRDF','IREI','IRDI'):
+for code in ('IREO','IRDO','IREF','IRDF','IREI','IRDI','VDEE','V2GV'):
     assert check(f'{code},0,2,0001,-,0')[0][3]==4
     assert check(f'{code},0,2,0001,2,0')[0][3]==2
 assert check('A2HE,0,0,FFFF,-,0')[0][3:6] == (1, '4 Kbit EEPROM', 'DB+288')

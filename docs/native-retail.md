@@ -153,9 +153,10 @@ for that argument. Check each field before selecting a launch mode.
   unclassified. This check cannot determine the save chip.
 - **Native size** flags files over 256 MiB. Selected dual-map games run in
   DS mode only, even when their startup records fit.
-- **Startup** flags the specific VPFV, V2GV, VC2E and VC2V executable
-  prefixes that also stalled in direct melonDS boot. A different prefix
-  has no result from this test.
+- **Startup** reports `menu-reached` for the tested VPFV, V2GV, VC2E
+  and VC2V prefixes. Those copies reached a title, language or menu screen
+  in both XuluMenu emulator routes. Other prefixes show `no-match`.
+  This is recorded evidence, not a live game test.
 - **arm9i_data** and **arm7i_data** are the same independent checks used
   by the browser. Each can report missing, blank, repeated-4K, present
   or read-error. Present means this screening found no missing program.

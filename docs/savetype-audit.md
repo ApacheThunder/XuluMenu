@@ -5,7 +5,7 @@
 The sorted table in `arm9/source/native/save-types.inc` contains 1,092
 original entries plus 288 annotated fallbacks. Of the additions, 232 use
 selector 1 for 512-byte EEPROM and 56 use selector 3 for 256 KiB Flash.
-They previously used the generic selector 2. No other default changed.
+They previously used the generic selector 2. Later updates also added V2GV and VDEE as banked defaults.
 The 24 disputed selectors and the conflicting AO3P duplicate were excluded.
 The launcher still honors valid cart entries and per-file overrides.
 
@@ -189,3 +189,19 @@ reference lists for both runs.
 The generated page contains the reviewed IDs and results, runs offline
 and starts on cart conflicts. A changed selector alone can be intentional.
 The report makes no changes to the database or saves.
+
+## Review capacity conflicts by ID
+
+Use the same reference folder and copied database that produced the scan.
+The plan reports one row per ID with a selector discrepancy and counts
+all copies. Differing reference values, missing evidence and unmapped sizes
+remain in the original matrix. The planner excludes them from proposals.
+
+    python3 tools/save_review_plan.py archived.csv SAVETYPE.SDB references review.csv
+
+A preview requires explicitly selected IDs marked optional preview, a new
+report path and a new .preview path. Use --approve ID once for each reviewed
+ID and --output choices.preview. No command installs the result. Marker
+conflicts, incompatible existing save sizes, current cart rows and banked
+save candidates are held back. An ID affects every revision of that game.
+Never install a database from another cartridge. Keep backups before testing.

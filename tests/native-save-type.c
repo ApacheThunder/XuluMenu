@@ -17,7 +17,7 @@ int main(void)
         assert(xulu_save_type(brain_age) == 3);
     }
     assert(xulu_save_type(unlisted) == 2);
-    const char *codes[]={"IRBO","IRAO","IRAF","IRAI","IREO","IRDO"};
+    const char *codes[]={"IRBO","IRAO","IRAF","IRAI","IREO","IRDO","V2GV","VDEE"};
     for (unsigned i=0;i<sizeof(codes)/sizeof(*codes);++i)
         assert(xulu_save_type((const uint8_t *)codes[i])==4);
     const uint8_t white_it[] = "IRAI";

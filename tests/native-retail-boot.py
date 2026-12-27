@@ -75,7 +75,7 @@ def run(code, addresses, rom, ecc, wrong_header=False, stock=None, from_dsi=Fals
         u.mem_map(start, length)
     u.mem_write(BASE, code)
     if ar:
-        u.mem_write(0x06038000,ar)
+        u.mem_write(0x0603a000,ar)
     if from_dsi:
         u.mem_write(addresses["dsiMode"], struct.pack("<I", 2))
         u.mem_write(0x02fffc80, b"TWL settings")
