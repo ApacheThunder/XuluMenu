@@ -32,5 +32,11 @@ static void boundaries(void)
 int main(void)
 {
     boundaries();
+    static uint8_t tiled[8193];
+    tiled[0]=tiled[4096]=tiled[8192]=1;
+    assert(sdk5_repeated_pages(tiled,sizeof tiled));
+    assert(!sdk5_repeated_pages(tiled,8191));
+    tiled[8192]=2;
+    assert(!sdk5_repeated_pages(tiled,sizeof tiled));
     puts("PASS SDK5 exact bounds, overflow, short table and invalid source");
 }

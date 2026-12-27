@@ -77,7 +77,7 @@ controls recording to disk. Up to 16 paths can use verbose mode.
 The browser warns before launching a title with a NAND save indication.
 Press **B** to return without launching. The size limit, DSi-only
 restriction and native DSi 4 Mbit limitation are shown separately.
-For the two revision-zero VPFV and V2GV startup blocks that failed in emulator testing, the browser offers B to return before save setup or A to retry. This advisory compares the executable prefix, so a different copy with the same title is unaffected.
+For the four revision-zero VPFV, V2GV, VC2E and VC2V startup blocks that failed in emulator testing, the browser offers B to return before save setup or A to retry. This advisory compares the executable prefix, so a different copy with the same title is unaffected.
 
 ### Choose DS mode for one game
 
@@ -292,9 +292,15 @@ In Game Info choose DS mode and save the setting. Open Game Info again,
 press Select and confirm the 4 Mbit override. An empty same-name .4MB
 marker selects the adapter. Select again to remove the marker. The loader
 checks the header and ARM7 image before accepting this layout. Existing
-saves must be 512 KiB. The compact layout has no native DSi 4 Mbit adapter.
+saves must be 512 KiB. The compact native adapter is experimental. The
+tested copy has a repeated ARM7i page, so it requires DS mode. If the
+browser offers **A Try DS once**, this uses the DS save and keeps your
+DSi preference. The native adapter has passed synthetic memory tests
+only.
 
 The full VPFV and V2GV samples stalled in direct melonDS startup as well
 as the N-Card test. DeSmuME reached the main menu for VPFV and the opening
-sequence for V2GV with the same files. The advisory is specific to those
+sequence for V2GV with the same files. The two Carnival samples VC2E
+and VC2V also stalled in melonDS and reached the title or language
+screen in DeSmuME. The advisory is specific to those
 startup bytes. Neither result establishes how the physical cart will boot.

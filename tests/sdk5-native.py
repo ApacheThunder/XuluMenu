@@ -74,6 +74,7 @@ def build(tmp,cart,arm):
     boot=tmp/'bootloader'
     shutil.copytree(here.parent/'bootloader',boot,ignore=shutil.ignore_patterns('build','*.map','*.elf','*.bin'))
     shutil.copytree(here.parent/'common',tmp/'common')
+    (tmp/'dual').symlink_to(here.parent/'dual',target_is_directory=True)
     (tmp/'arm9').symlink_to(here.parent/'arm9',target_is_directory=True)
     subprocess.run(['make','-j2','LIBNDS='+os.environ['LIBNDS']],cwd=boot,check=True)
     return (boot/'load.bin').read_bytes(),symbols(boot/'load.elf'),bytes(patched),prepare

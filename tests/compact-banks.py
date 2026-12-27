@@ -38,12 +38,21 @@ def trial(arm,overlay,w,lib,pages,active):
     u=cart.u
     u.mem_write(WRAM,w)
     u.ctl_flush_tb()
+    expected=commands(cart,w,active)
+    model['check_xulu'](lib,cart,expected,pages,active)
+    cart.writeback()
+    assert cart.fs['/test.SAV']==expected
+    print('PASS VDEE DS writeback',pages,'pages, final bank',active,flush=True)
+
+
+def commands(cart,w,active):
+    u=cart.u
     ptr=unpack_from('<I',w,0xc254)[0]
     u.mem_write(ptr,pack('<I',DESC))
     for at in (0xc260,0xc26c,0x4464,0x4478):
         u.hook_add(UC_HOOK_CODE,service,begin=WRAM+at,end=WRAM+at)
     u.hook_add(UC_HOOK_MEM_READ|UC_HOOK_MEM_WRITE,reject,begin=thumb['DATA'],end=thumb['DATA'])
-    expected=bytearray(cart.saved)
+    expected=bytearray(2*half)
     def run(cmd,pos,n,data=None,status=0):
         src,dst=(pos,BUF) if cmd==6 else (BUF,pos)
         desc=bytearray(96)
@@ -94,10 +103,7 @@ def trial(arm,overlay,w,lib,pages,active):
     expected[pos:pos+len(data)]=data
     assert u.mem_read(WRAM+0xbfe8,0x170)==w[0xbfe8:0xc158]
     assert cart.sram==expected[active*half:(active+1)*half]
-    model['check_xulu'](lib,cart,expected,pages,active)
-    cart.writeback()
-    assert cart.fs['/test.SAV']==expected
-    print('PASS VDEE DS writeback',pages,'pages, final bank',active,flush=True)
+    return expected
 
 
 if __name__=='__main__':

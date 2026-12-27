@@ -17,12 +17,19 @@ int main(int argc, char **argv)
     assert(out && fwrite(image,1,sizeof image,out)==sizeof image && !fclose(out));
     assert(!xulu_startup_review("alternate.nds",ride));
     assert(!xulu_startup_review("alternate.nds",mario));
-    assert(argc==1 || argc==3);
-    if (argc==3) {
+    assert(argc==1 || argc==3 || argc==5);
+    if (argc>=3) {
         assert(xulu_startup_review(argv[1],ride));
         assert(xulu_startup_review(argv[2],mario));
         assert(!xulu_startup_review(argv[2],ride));
         assert(!xulu_startup_review(argv[1],mario));
+    }
+    if (argc==5) {
+        const uint8_t us[]="VC2E", eu[]="VC2V";
+        assert(xulu_startup_review(argv[3],us));
+        assert(xulu_startup_review(argv[4],eu));
+        assert(!xulu_startup_review(argv[3],eu));
+        assert(!xulu_startup_review(argv[4],us));
     }
     puts("PASS startup review distinguishes copies and leaves unrelated files alone");
 }

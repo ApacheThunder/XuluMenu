@@ -21,6 +21,7 @@ static bool check(FILE *f,const char *path,unsigned input)
     // Keep untrusted titles and paths out of spreadsheets.
     for (unsigned i=12;i<16;i++)
         if (!((h[i]>='A' && h[i]<='Z') || (h[i]>='0' && h[i]<='9'))) return false;
+    const char *pages="unchecked";
     const char *layout="unknown",*result="unrecognized";
     if (h[18]!=2 && !xulu_twl_only_cart(h)) result="outside-scope";
     else if (h[150] || h[151]) result="nand-save";
@@ -33,13 +34,14 @@ static bool check(FILE *f,const char *path,unsigned input)
         bool compact=sdk5_compact_startup(arm,n);
         bool bank=sdk5_layout_for(arm,n)!=NULL;
         if (compact || bank) {
+            pages=sdk5_repeated_pages(extra,images[3].length)?"repeated-4K":"varied";
             layout=compact?"compact":"standard";
             result=sdk5_startup_safe(arm,n,images+3,extra)?"valid":"invalid-relocation";
         }
     }
-    printf("%u,%.4s,%u,%04X,%s,%s,%s,%s\n",input,h+12,h[30],h[350]+256u*h[351],
+    printf("%u,%.4s,%u,%04X,%s,%s,%s,%s,%s\n",input,h+12,h[30],h[350]+256u*h[351],
            layout,result,s.size>0x10000000u?"over-limit":"within-limit",
-           xulu_startup_review(path,h+12)?"observed-stall":"no-match");
+           xulu_startup_review(path,h+12)?"observed-stall":"no-match",pages);
     return true;
 }
 
@@ -49,7 +51,7 @@ int main(int argc,char **argv)
         fprintf(stderr,"Usage: sdk5-audit GAME [GAME ...]\n");
         return 2;
     }
-    puts("input,code,revision,header_crc,layout,records,native_size,startup");
+    puts("input,code,revision,header_crc,layout,records,native_size,startup,arm7i_pages");
     int status=0;
     for (int i=1;i<argc;i++) {
         FILE *f=fopen(argv[i],"rb");
@@ -57,7 +59,7 @@ int main(int argc,char **argv)
         if (f && fclose(f)) status=1;
         if (!ok) {
             fprintf(stderr,"Input %d could not be read or has an invalid header\n",i);
-            printf("%d,,,,unknown,input-error,,\n",i);
+            printf("%d,,,,unknown,input-error,,,unchecked\n",i);
             status=1;
         }
     }

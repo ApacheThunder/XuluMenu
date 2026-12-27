@@ -5,6 +5,7 @@ Inputs are opened read-only. A generated header covers the DSi-only
 cartridge path and rejects a mismatched title category.
 """
 import ctypes as C
+import runpy
 import os, struct, subprocess, sys, tempfile
 from pathlib import Path
 from unicorn import Uc, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_CODE, UC_HOOK_MEM_READ
@@ -29,7 +30,7 @@ def execute(u,entry,args):
     assert u.reg_read(UC_ARM_REG_PC)==stop,hex(u.reg_read(UC_ARM_REG_PC))
     return u.reg_read(UC_ARM_REG_R0)
 
-def staged(h,arm,overlay,size,records,success=True,cheats=False):
+def staged(h,arm,overlay,size,records,success=True,cheats=False,output=None):
     u=Uc(UC_ARCH_ARM,UC_MODE_ARM)
     for a,n in [(0x02000000,0x1000000),(0x04000000,0x2000),(0x037f8000,0x18000)]:
         u.mem_map(a,n)
@@ -69,24 +70,41 @@ def staged(h,arm,overlay,size,records,success=True,cheats=False):
     if not success:
         assert loaded==arm
         return
+    overlay=bytes(u.mem_read(0x02200000,len(overlay)))
+    compact=len(arm)==0x22b40
     w=loaded[0x644+shift:0x644+shift+word(arm,len(arm)-28)]
-    read,heap,call={0x28f84:(0xee40,0x5e88,0xf4dc),0x2909c:(0xeea4,0x5ee4,0xf540),
-                    0x2914c:(0xeef4,0x5ee4,0xf5d0),0x29164:(0xeef4,0x5ee4,0xf5d0),
-                    0x2a318:(0xf554,0x6130,0xfc20),0x2a2ec:(0xf538,0x6144,0xfc04),
-                    0x2af18:(0xf658,0x63a0,0xfcf4)}[len(arm)]
-    r4=len(arm) in (0x2a318,0x2a2ec)
-    high=r4 or shift
-    for at in (0x1f4,0x1fc,0x220):
-        assert word(w,read+at)==(0xe5943000 if r4 else 0xe5953000)
-    worker=0x02fd8000 if high else 0x02fd4000
-    heap_end=max(worker+0x2000,0x02fd7000 if cheats else 0)+32
-    for delta,target in zip([0,24,48,72,92,112,120],[0,0x1fc,0x1fc,0x1f4,0x204,0x20c,0x28]):
-        p=call+delta
-        assert word(w,p)==0xeb000000|(((read+target-p-8)>>2)&0xffffff)
-    assert word(w,read+0x320+(0x34 if cheats else 0x44))==0x037f8000+heap+4
-    assert word(w,read+0x320+0xa8)==0x037f8000+read+0x8f
+    if compact:
+        read,heap,worker=0xbd48,0x218,0x02fd4000
+        heap_end=0x02fd7020
+        assert w[0xbd10:0xbd48]==arm[0x644+0xbd10:0x644+0xbd48]
+        assert w[0xbfe8:0xc158]==arm[0x644+0xbfe8:0x644+0xc158]
+    else:
+        read,heap,call={0x28f84:(0xee40,0x5e88,0xf4dc),0x2909c:(0xeea4,0x5ee4,0xf540),
+                        0x2914c:(0xeef4,0x5ee4,0xf5d0),0x29164:(0xeef4,0x5ee4,0xf5d0),
+                        0x2a318:(0xf554,0x6130,0xfc20),0x2a2ec:(0xf538,0x6144,0xfc04),
+                        0x2af18:(0xf658,0x63a0,0xfcf4)}[len(arm)]
+        r4=len(arm) in (0x2a318,0x2a2ec)
+        high=r4 or shift
+        for at in (0x1f4,0x1fc,0x220):
+            assert word(w,read+at)==(0xe5943000 if r4 else 0xe5953000)
+        worker=0x02fd8000 if high else 0x02fd4000
+        heap_end=max(worker+0x2000,0x02fd7000 if cheats else 0)+32
+        for delta,target in zip([0,24,48,72,92,112,120],[0,0x1fc,0x1fc,0x1f4,0x204,0x20c,0x28]):
+            p=call+delta
+            assert word(w,p)==0xeb000000|(((read+target-p-8)>>2)&0xffffff)
+        assert word(w,read+0x320+(0x34 if cheats else 0x44))==0x037f8000+heap+4
+        assert word(w,read+0x320+0xa8)==0x037f8000+read+0x8f
     u.mem_write(0x037f8000,w)
     start=(word(records,16)+word(records,20)+word(records,28)+31)&~31
+    def reserve():
+        if not compact:
+            return execute(u,0x037f8000+heap,[1,start,0x02ffc000,1])
+        for i,v in enumerate([1,start,0x02ffc000,1]):
+            u.reg_write(UC_ARM_REG_R0+i,v)
+        u.reg_write(UC_ARM_REG_SP,0x0380f800)
+        u.emu_start(0x037f8219,0x037f821c,count=100000)
+        assert u.reg_read(UC_ARM_REG_PC)==0x037f821c,hex(u.reg_read(UC_ARM_REG_PC))
+        return u.reg_read(UC_ARM_REG_R0)
     if cheats:
         u.mem_map(0x06020000,0x20000)
         runtime=(build/'data/twlarengine.bin').read_bytes()
@@ -100,10 +118,10 @@ def staged(h,arm,overlay,size,records,success=True,cheats=False):
         for mapped, signature in [(0,check),(2,check^1)]:
             put(u,0x04000240,mapped)
             put(u,0x06038c0c,signature)
-            assert execute(u,0x037f8000+heap,[1,start,0x02ffc000,1])==heap_end
+            assert reserve()==heap_end
             assert word(u.mem_read(0x0380fffc,4),0)==word(arm,0x178+shift)
         put(u,0x06038c0c,check)
-    assert execute(u,0x037f8000+heap,[1,start,0x02ffc000,1])==heap_end
+    assert reserve()==heap_end
     if cheats:
         assert bytes(u.mem_read(0x02fd6000,len(payload)))==payload
         assert word(u.mem_read(0x0380fffc,4),0)==0x02fd6000
@@ -123,6 +141,16 @@ def staged(h,arm,overlay,size,records,success=True,cheats=False):
         put(cpu,addr,word(overlay,pos))
         ready[0]=len(reads)%128==0
     hooks=[u.hook_add(UC_HOOK_MEM_READ,fetch,begin=a,end=a) for a in [0x040001a4,0x04100010]]
+    if compact:
+        # A damaged pointer list must never be applied or cached.
+        saved=overlay
+        overlay=overlay[:0x21ff]+bytes([overlay[0x21ff]^1])+overlay[0x2200:]
+        u.reg_write(UC_ARM_REG_SP,0x023ec000)
+        u.emu_start(0x037f8000+read+0x6d,0x023ed000,count=500000)
+        assert u.reg_read(UC_ARM_REG_PC)==0x037f8000+0xbca8+0x40
+        assert word(u.mem_read(worker-0x300,4),0)==0 and len(reads)==2048
+        reads.clear()
+        overlay=saved
     assert execute(u,0x037f8000+read+0x6d,[])==worker
     assert len(reads)==2048
     assert bytes(u.mem_read(worker-0x300,4))==struct.pack('<I',0x55aa9988)
@@ -145,6 +173,18 @@ def staged(h,arm,overlay,size,records,success=True,cheats=False):
     with patch.object(hardware,'RUNTIME',worker): cart.hook_runtime()
     cart.entry=0x037f8000+read
     put(u,0x02fffe60,0xb11802fe)
+    if compact:
+        replay=runpy.run_path(str(root/'tests/compact-banks.py'))
+        with patch.object(hardware,'RUNTIME',worker):
+            active=int(cheats)
+            expected=replay['commands'](cart,w,active)
+        base=hardware.BANKS[1-active]
+        inactive=b''.join(cart.nand[base+i] for i in range(0,hardware.HALF,cart.block))
+        assert inactive==expected[(1-active)*hardware.HALF:(2-active)*hardware.HALF]
+        if output is not None:
+            output.update(active=active,sram=bytes(cart.sram),other=inactive,
+                          expected=bytes(expected),overlay=overlay)
+        return loaded
     assert cart.io(262140,8)==bytes([7]*4+[8]*4)
     # The erase adapter must return an alignment error via the right
     # descriptor. Put different sentinels behind r4 and r5.
@@ -184,7 +224,7 @@ def test(lib,path,unit3=False):
         f.seek(off)
         arm=f.read(word(h,60))
         f.seek(word(h,0x1d0)+word(arm,0x5e8 if len(arm)==0x2af18 else 0x5bc)-word(h,0x1d8))
-        records=f.read(32)
+        original_records=records=f.read(32)
     if unit3:
         h[18]=3
         h[12:16]=b'TSTX'
@@ -213,11 +253,26 @@ def test(lib,path,unit3=False):
             active=C.c_int()
             assert lib.irai_preview_storage(leaf,None,image,C.byref(active)) and active.value==-2,code
             assert not lib.changes()
-            if pages==64:
-                loaded=staged(h,arm,image.raw,path.stat().st_size,records)
+            compact=code==b'VDEE'
+            transfer={}
+            if pages==64 or compact:
+                if compact:
+                    # The archived sample fails the actual bounds checks.
+                    # Use synthetic ranges only in the host fixture. Never
+                    # replace game records in the launcher or on disk.
+                    if len(original_records)==32 and word(original_records,0)!=0x03000000:
+                        staged(h,arm,image.raw,path.stat().st_size,original_records,False)
+                    a=0x18000
+                    b=word(arm,0x5bc)-word(arm,0x5c4)-a
+                    records=struct.pack('<8I',0x3000000,a,0,0x1000,0x2f88000,b,0,0x2000)
+                    for at in (0x21e0,16384+off%16384+0x644+0xc1d4):
+                        bad=bytearray(image.raw)
+                        bad[at]^=1
+                        staged(h,arm,bytes(bad),path.stat().st_size,records,False)
+                loaded=staged(h,arm,image.raw,path.stat().st_size,records,output=transfer if pages==64 else None)
                 if unit3: unit3_boot(loaded)
                 else:
-                    staged(h,arm,image.raw,path.stat().st_size,records,cheats=True)
+                    staged(h,arm,image.raw,path.stat().st_size,records,cheats=True,output=transfer if pages==128 else None)
                     # Never stage into a game BSS extending into the AR page.
                     conflict=bytearray(records)
                     struct.pack_into('<I',conflict,28,0x02fd6004-word(records,16)-word(records,20))
@@ -234,6 +289,8 @@ def test(lib,path,unit3=False):
             assert not lib.irai_preview_storage(leaf,None,image,C.byref(active))
             Path('Local.dsi.nds').unlink()
             assert lib.irai_preview_storage(leaf,None,image,C.byref(active))
+            if compact:
+                image.raw=transfer['overlay']
             target.write_bytes(b'bad')
             assert not lib.irai_restore_banks(image,leaf) and not lib.changes()
             target.unlink()
@@ -242,12 +299,21 @@ def test(lib,path,unit3=False):
             assert lib.irai_trial_begin(b'fat:/',leaf,code)
             assert journal.exists() and not lib.irai_preview_storage(leaf,None,image,C.byref(active))
             before=target.read_bytes()
-            lib.set_half(0,None)
-            lib.set_half(1,b'B'*262144)
-            assert lib.stage(b'A'*262144) and not journal.exists()
-            result=b'A'*262144+b'B'*262144
+            if compact:
+                active_bank=transfer['active']
+                lib.set_half(active_bank,None)
+                lib.set_half(1-active_bank,transfer['other'])
+                assert lib.stage(transfer['sram']) and not journal.exists()
+                result=transfer['expected']
+            else:
+                lib.set_half(0,None)
+                lib.set_half(1,b'B'*262144)
+                assert lib.stage(b'A'*262144) and not journal.exists()
+                result=b'A'*262144+b'B'*262144
             assert target.read_bytes()==result and Path(str(target)+'.xulu-4m-bak').read_bytes()==before
             assert lib.irai_preview_storage(leaf,None,image,C.byref(active))
+            if compact:
+                image.raw=transfer['overlay']
             assert lib.irai_restore_banks(image,leaf)
             buf=C.create_string_buffer(524288);lib.fetch(buf)
             assert buf.raw==result
@@ -257,6 +323,7 @@ def test(lib,path,unit3=False):
             target.unlink()
             Path("dsystem/system.sdb").unlink()
         os.chdir('../..')
+    if code==b'VDEE': print('Synthetic ARM7i relocation fixture, both SRAM owners, failed fetch, actual worker writeback')
     print('PASS',code.decode(),'unit',h[18],'native stage, heap, worker fetch/reuse, 7 calls, seed, fresh, switch, both geometries',flush=True)
 
 with tempfile.TemporaryDirectory() as tmp:
@@ -267,4 +334,7 @@ with tempfile.TemporaryDirectory() as tmp:
                     ('save-files','save-transport','save-session','save-record','bank-patch')],'-o','fixture.so'],check=True)
     lib=C.CDLL('./fixture.so')
     for path in sources:test(lib,path)
-    test(lib,sources[0],True)
+    with sources[0].open('rb') as f:
+        first=f.read(16)[12:]
+    if first!=b'VDEE':
+        test(lib,sources[0],True)

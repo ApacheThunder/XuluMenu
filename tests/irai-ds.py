@@ -78,8 +78,10 @@ with tempfile.TemporaryDirectory() as td:
         pair=pack('<III',*stock.BANKS,pages)
         for at in (18,start_arm+0x5d4,wram+0xf4dc,start_arm+0x28f83):
             bad=ct.create_string_buffer(image)
-            bad[at]=bytes([image[at]^1])
-            assert lib.bank_try_patch(bad,pair)!=2
+            # Unit 3 is supported by the shared adapter. Clear the
+            # enhanced bit to exercise the legacy path for this image.
+            bad[at]=bytes([0 if at==18 else image[at]^1])
+            assert lib.bank_try_patch(bad,pair)!=2,hex(at)
         variant=bytearray(image)
         variant[12:16]=b"TEST"
         variant[30]=7

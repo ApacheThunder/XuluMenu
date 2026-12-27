@@ -148,12 +148,19 @@ for that argument. Check each field before selecting a launch mode.
   recognized layouts before native save setup and can offer DS mode if that
   path passes its own checks. A segment failure needs separate investigation.
 - **Layout** identifies the ARM7 family. Compact Thumb builds use the same
-  relocation checks but lack the native DSi 4 Mbit adapter. Unknown layouts remain
+  relocation checks. The compact 4 Mbit adapter is limited to the verified
+  VDEE revision-zero header and ARM7 match. Unknown layouts remain
   unclassified. This check cannot determine the save chip.
 - **Native size** flags files over 256 MiB. Selected dual-map games run in
   DS mode only, even when their startup records fit.
-- **Startup** flags the two specific executable prefixes that also stalled
-  in direct emulator boot. A different prefix has no result from this test.
+- **Startup** flags the specific VPFV, V2GV, VC2E and VC2V executable
+  prefixes that also stalled in direct melonDS boot. A different prefix
+  has no result from this test.
+- **ARM7i pages** reports `repeated-4K` when the complete section repeats
+  its first 4 KiB, including the partial final page. `varied` only rules
+  out that particular repetition. The loader still requires the native
+  relocation and memory checks. If a section is missing, use a complete
+  backup or choose DS mode for a compatible enhanced game.
 
 For developer replay, run `python3 tests/sdk5-thumb-io.py GAME.nds` with Unicorn
 and a supported compact image. It executes the Thumb dispatcher against simulated
@@ -184,3 +191,35 @@ dispatcher on virtual banks, injects readback failures, and verifies both
 writeback paths. The second checks the preview with the compiled save
 selector. Pass the full set of reviewed images to the second test to also
 check header matching. Both tests use disposable working folders.
+
+## Compact native 4 Mbit replay
+
+Use DS mode for the tested Fossil Fighters Champions backup. Its ARM7i
+section repeats a 4 KiB page and cannot supply a usable native relocation
+table. XuluMenu stops before setting up the native save. A one-time DS
+launch keeps the stored DSi preference and reads the separate DS save.
+
+The experimental native path verifies the header, ARM7, two ARM7i
+relocation records, memory bounds, dispatcher and stock worker. It
+reserves the worker and cheat page after the SDK clears the main heap.
+It reuses the checked DS Thumb writes. A 32-byte pointer list occupies
+the tail of the 8 KiB fetch only after the launcher verifies that the
+padding is empty. The ARM7 checks the entire fetch before using that list.
+A failed check stops execution. Preserve the original save and avoid
+interrupting any active writes.
+
+To reproduce the developer checks, build both launchers and run in the
+Unicorn lab with trace_banked available.
+
+```sh
+python3 tools/compact-native.py > /tmp/compact-native.inc
+cmp /tmp/compact-native.inc arm9/source/native/compact-native.inc
+python3 tests/twl-banked.py STOCK_MENU VDEE_GAME
+```
+
+The VDEE test checks rejection of the bad records. Its positive case
+uses synthetic memory ranges inside the test process. It exercises
+heap reservation, optional Action Replay installation, bad worker
+rejection, all seven storage calls, both SRAM owners and save recovery
+on both geometries. The launcher never replaces missing game records.
+A complete native VDEE game boot remains unverified.
