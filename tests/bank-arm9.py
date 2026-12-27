@@ -14,8 +14,8 @@ from unicorn.arm_const import (
 from trace_banked import arm9, XMENU, BANKS, HALF, dispatch, thumb_fixture, fixture, overlay
 
 
-def run(rom, elf, raw, image, pages, expected, diagnostic=False, fallback=False):
-    if not diagnostic and expected is not None:
+def run(rom, elf, raw, image, pages, expected, diagnostic=False, fallback=False, precorrected=False):
+    if not diagnostic and expected is not None and not precorrected:
         from expected_worker import corrected
         expected=corrected(expected)
     syms = {

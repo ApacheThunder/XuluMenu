@@ -279,3 +279,22 @@ selected mode. Before restoring a Black or White DSi backup, the browser archive
 current save. A small `.xulu-restore` file links the chosen image to that
 archive until the next native launch. If a check fails, keep the save,
 journal and backup files and take a read-only snapshot before retrying.
+
+## Compact 4 Mbit test
+
+Fossil Fighters Champions (VDEE revision 0, header CRC 1072) has an
+experimental **DS mode** adapter. It requires a verified bank pair and stock
+resources in DSYSTEM/XMENU.BAK. Keep a backup of your existing save and
+finish pending writeback before changing modes. A working installation
+needs no firmware update.
+
+In Game Info choose DS mode and save the setting. Open Game Info again,
+press Select and confirm the 4 Mbit override. An empty same-name .4MB
+marker selects the adapter. Select again to remove the marker. The loader
+checks the header and ARM7 image before accepting this layout. Existing
+saves must be 512 KiB. The compact layout has no native DSi 4 Mbit adapter.
+
+The full VPFV and V2GV samples stalled in direct melonDS startup as well
+as the N-Card test. DeSmuME reached the main menu for VPFV and the opening
+sequence for V2GV with the same files. The advisory is specific to those
+startup bytes. Neither result establishes how the physical cart will boot.

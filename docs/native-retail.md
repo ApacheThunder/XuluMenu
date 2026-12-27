@@ -148,7 +148,7 @@ for that argument. Check each field before selecting a launch mode.
   recognized layouts before native save setup and can offer DS mode if that
   path passes its own checks. A segment failure needs separate investigation.
 - **Layout** identifies the ARM7 family. Compact Thumb builds use the same
-  relocation checks but lack the 4 Mbit adapter. Unknown layouts remain
+  relocation checks but lack the native DSi 4 Mbit adapter. Unknown layouts remain
   unclassified. This check cannot determine the save chip.
 - **Native size** flags files over 256 MiB. Selected dual-map games run in
   DS mode only, even when their startup records fit.
@@ -160,3 +160,27 @@ and a supported compact image. It executes the Thumb dispatcher against simulate
 memory and models lock and timer services. The synthetic capacities test
 address framing, page splits and verification. They do not identify the
 capacity of an individual title or prove that saves persist on the cart.
+
+## Compact DS save replay
+
+The DS adapter currently accepts one VDEE header and ARM7 image. The
+header checksum, complete ARM7 checksum, autoload metadata and seven Thumb
+call sites must match. The adapter uses the existing N-Card worker and a
+20-byte verification buffer below the original status handler. Writes
+are read back, with up to three attempts. A repeated mismatch returns
+the SDK error. No stock worker or game bytes are stored in the adapter.
+
+Rebuild the generated include with `sh tools/compact-save.sh` and build
+both menu targets. In the existing Unicorn lab with trace_banked available,
+run the following from the menu root with read-only inputs.
+
+```sh
+python3 tests/compact-banks.py STOCK_MENU VDEE_GAME
+python3 tests/sdk5-save-review.py
+```
+
+The first test compares the host and linked overlays, executes the Thumb
+dispatcher on virtual banks, injects readback failures, and verifies both
+writeback paths. The second checks the preview with the compiled save
+selector. Pass the full set of reviewed images to the second test to also
+check header matching. Both tests use disposable working folders.

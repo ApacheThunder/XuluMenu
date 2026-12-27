@@ -127,3 +127,33 @@ six regional IDs use the same built-in 4 Mbit selector as the launcher.
 A valid cart override still takes priority. Reference sizes marked for
 review describe a possible mismatch. Preserve the original save and
 confirm its capacity before changing a selector.
+
+## SDK5 save review
+
+Use Python 3 and a **copy** of the intended cart's SAVETYPE.SDB. The new checker
+recognizes 50 header fingerprints across 49 game IDs. The two available
+references (Wood and melonDS) agree on their sizes. The pinned Acekard list
+has no matching entries. These are review candidates, and the built-in
+default table remains unchanged.
+
+```sh
+python3 tools/sdk5_save_review.py --database SAVETYPE.SDB first.nds second.nds
+```
+
+The report numbers the input files in argument order. An unknown header
+produces no suggestion. An existing cart entry takes priority. The checker
+cannot see a marker kept separately on your N-Card. An empty .4MB marker
+takes precedence at launch.
+
+For an ordinary candidate you have checked, specify its code and a fresh
+output path. This example assumes the scan listed VC2E as a candidate.
+
+```sh
+python3 tools/sdk5_save_review.py --database SAVETYPE.SDB --approve VC2E --output test.preview first.nds
+```
+
+The tool appends new records to a separate preview. Repeat --approve for
+additional codes. The cart database keys by game ID, so a change would apply
+to **every revision** with that ID. Keep the original database and saves
+backed up. Do not transfer a database between carts. The command does not
+install the preview, convert existing saves, or select banked mode.
