@@ -27,7 +27,7 @@ Launch `xulumenu.dsi` in DSi mode. Compatible DSi-enhanced titles with the SDK5 
 
 ## Compatibility and limits
 
-- DS retail games and compatible DSi-enhanced games. The loader checks two ARM7 startup patterns and the game's relocation ranges. Unrecognized layouts stay on the standard launch path. Homebrew and DSi-exclusive titles have no AR handler.
+- DS retail games and compatible DSi-enhanced games. The loader checks ARM7 startup patterns and relocation ranges, including the extended native SDK5 IRQ layout. Unrecognized layouts stay on the standard launch path. Homebrew and DSi-exclusive titles have no AR handler.
 - The ARM7 handler runs on enabled VBlank interrupts. Games that replace the handler, use a different interrupt scheme, or rely on ARM9-cached data may ignore codes. Never assume that a parsed code works in every game.
 - The supported subset includes 8/16/32-bit writes, comparisons, masked button tests, pointer and offset operations, one loop level, data-register operations and bounded block transfers. Runtime writes are confined to `0x02000000–0x0237FFFF`. Arbitrary assembly, C-type extensions, direct hardware writes, encrypted lists and master-code hooks are unsupported.
 - A selection has room for 128 lines including separators. The catalog is limited to 1,024 items and 8,192 raw lines per game, with a 512 KiB database record limit. Use a database with fewer codes for that title if its record is too large.

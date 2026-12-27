@@ -121,3 +121,9 @@ least two lists agree, all available records give the same size and
 the selector matches. Unlisted games have no evidence in those lists.
 The linked test uses Unicorn to run the DS selector against mocked
 file operations. Neither test establishes whether a game saves correctly.
+
+The offline audit reads the dual-map title list from `dual/profiles.h`. All
+six regional IDs use the same built-in 4 Mbit selector as the launcher.
+A valid cart override still takes priority. Reference sizes marked for
+review describe a possible mismatch. Preserve the original save and
+confirm its capacity before changing a selector.

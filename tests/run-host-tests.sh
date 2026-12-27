@@ -30,12 +30,16 @@ build "$test/native-save-type.c" "$src/save-type.c" -o "$tmp/save-type"
 build -I"$test/header-mocks" "$test/retail-header.c" "$root/arm9/source/retail-header.c" -o "$tmp/retail-header"
 build "$test/homebrew-layout.c" -o "$tmp/homebrew-layout"
 build "$test/startup-review.c" -o "$tmp/startup-review"
+build "$test/sdk5-startup.c" -o "$tmp/sdk5-startup"
 build "$test/fat-mirror.c" -o "$tmp/fat-mirror"
 
 build "$test/b7-auto.c" "$src/rom-map.c" "$src/launch-check.c" \
     "$src/save-transport.c" "$src/save-record.c" "$src/save-files.c" "$src/save-session.c" \
     "$src/banked.c" "$src/bank-patch.c" "$test/no-bank-device.c" -o "$tmp/b7-auto"
+build "$root/tools/sdk5-audit.c" -o "$tmp/sdk5-audit"
 cd "$tmp"
+if ./sdk5-audit missing.nds /dev/null >invalid.csv 2>/dev/null; then exit 1; fi
+test "$(grep -c 'input-error' invalid.csv)" = 2
 ./b7-auto
 ./retail-slot
 ./rom-map
@@ -46,6 +50,7 @@ mkdir "$tmp/save-files"
 ./retail-header "$@"
 ./homebrew-layout
 ./startup-review
+./sdk5-startup
 ./fat-mirror
 
 for mode in ds dsi; do

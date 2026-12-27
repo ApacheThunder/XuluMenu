@@ -62,7 +62,12 @@ def defaults():
     if not stock or len(stock) != table.count('{'):
         raise ValueError('Check save-types.inc format')
     profiles = re.findall(r'\{"([A-Z0-9]{4})", 0x', (NATIVE / 'bw-profile.h').read_text())
-    stock.update(dict.fromkeys(profiles + ['AZEJ', 'AZEK', 'IREO', 'IRDO'], 4))
+    dual = (NATIVE.parents[2] / 'dual/profiles.h').read_text()
+    ids = re.findall(r'\{0x([0-9a-fA-F]{8}),', dual)
+    if not ids:
+        raise ValueError('Check dual/profiles.h format')
+    profiles.extend(bytes.fromhex(key)[::-1].decode('ascii') for key in ids)
+    stock.update(dict.fromkeys(profiles + ['AZEJ', 'AZEK'], 4))
     return stock
 
 

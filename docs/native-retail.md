@@ -129,3 +129,34 @@ boundary and different known data on both sides. It must compare reads
 at and above 0x10000000 with the high data and the corresponding low
 addresses to rule out wrapping. Such a capture was unavailable. Keep the
 existing map ceiling and the checks protecting adjacent allocations.
+
+## Check SDK5 startup data offline
+
+Build the read-only checker from the XuluMenu root. It needs a host C compiler.
+Pass local backups in the order you want them numbered.
+
+```sh
+cc -std=c11 -O2 tools/sdk5-audit.c -o sdk5-audit
+./sdk5-audit first.nds second.nds > review.csv
+```
+
+The CSV omits file paths. An input error gives a nonzero exit status and a row
+for that argument. Check each field before selecting a launch mode.
+
+- **Records** marked `valid` passed the staged segment and ARM7i relocation
+  bounds. An invalid relocation may send startup outside RAM. XuluMenu checks
+  recognized layouts before native save setup and can offer DS mode if that
+  path passes its own checks. A segment failure needs separate investigation.
+- **Layout** identifies the ARM7 family. Compact Thumb builds use the same
+  relocation checks but lack the 4 Mbit adapter. Unknown layouts remain
+  unclassified. This check cannot determine the save chip.
+- **Native size** flags files over 256 MiB. Selected dual-map games run in
+  DS mode only, even when their startup records fit.
+- **Startup** flags the two specific executable prefixes that also stalled
+  in direct emulator boot. A different prefix has no result from this test.
+
+For developer replay, run `python3 tests/sdk5-thumb-io.py GAME.nds` with Unicorn
+and a supported compact image. It executes the Thumb dispatcher against simulated
+memory and models lock and timer services. The synthetic capacities test
+address framing, page splits and verification. They do not identify the
+capacity of an individual title or prove that saves persist on the cart.
