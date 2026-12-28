@@ -42,7 +42,7 @@ DS and native DSi modes use separate saves. If a DSi-enhanced dump is missing it
 
 ## Build
 
-Run `make` with devkitARM, legacy libnds and libfat, nds-zlib and Python 3. It builds `xmenu.dat` and `xulumenu.dsi` with the pinned database. Use `make release-firmware` for the [verified XuluDisk 0.6.3 build](tools/firmware/README.md).
+Run `make` with devkitARM, legacy libnds and libfat, nds-zlib and Python 3. It builds both launchers (`xmenu.dat` and `xulumenu.dsi`) and the development firmware (`XuluDisk.nds`). Use `make release-firmware` for the [verified XuluDisk 0.6.3 build](tools/firmware/README.md).
 
 [Build and test](MANUAL.md#build-and-test) · [Release checks](docs/release-checks.md) · [Full manual](MANUAL.md) · [Hardware notes](docs/native-retail.md)
 

@@ -1,8 +1,8 @@
 # File-based XuluMenu setup
 
 Use the N-Card's root `xmenu.dat` for normal play. Leave working hidden
-uDisk firmware in place. The default `make` builds the two menu files.
-`make split` also builds the optional XuluDisk firmware.
+uDisk firmware in place. Both `make` and `make split` build the two menu files and a development
+XuluDisk.nds. Installing the firmware is optional.
 
 ## Install with nrioTool
 

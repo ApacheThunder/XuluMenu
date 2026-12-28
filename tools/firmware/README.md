@@ -9,6 +9,6 @@ If your legacy libraries are outside the standard SDK tree, use the same LIBNDS 
 
 The target exports commit `17f7e9378b6d0d9ba2061d47cf65cb99ff424ad6` into a fresh temporary directory. The adjacent source patch restores the archived 0.6.3 loader, its compiler options, the earlier homebrew handoff and the use of the SDK libfat allocation module. The build verifies the entire resulting image before creating the output. An existing different file is preserved. No download, device access or flashing occurs.
 
-The development target `make split` uses current sources and writes XuluDisk.nds at the repository root. Keep that development build separate. Its displayed version alone does not identify a reviewed image.
+The default build (`make`, `make all` or `make split`) uses current sources and writes XuluDisk.nds at the repository root. Keep that development build separate. Its displayed version alone does not identify a reviewed image.
 
 For nrioTool use an absolute NRIO_XULUDISK_FILE pointing at the verified data/release/XuluDisk.nds. Clean nrioTool before switching firmware inputs. Verify the bundled copy using the release packager. See [recovery and rollback](https://github.com/ApacheThunder/XuluMenu/blob/main/docs/bridge.md) before hardware tests.

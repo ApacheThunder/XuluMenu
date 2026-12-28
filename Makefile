@@ -13,12 +13,13 @@ RECOVERY_BIN := $(addprefix data/recovery_,$(addsuffix .bin,udisk stage2 nriousb
 include $(DEVKITARM)/ds_rules
 -include .xulu-local.mk
 
-.PHONY: data bootloader udiskloader clean dsi
+.DEFAULT_GOAL := all
+.PHONY: all data bootloader udiskloader clean dsi
 
 #---------------------------------------------------------------------------------
 # main targets
 #---------------------------------------------------------------------------------
-all: xmenu.dat xulumenu.dsi
+all: xmenu.dat xulumenu.dsi XuluDisk.nds
 
 #---------------------------------------------------------------------------------
 checkarm7:
@@ -91,7 +92,7 @@ arm9/xulumenu-twl.elf: bootloader data/dual.bin apfix
 	$(MAKE) -C arm9 TARGET=xulumenu-twl BUILD=build-menu TWL_BUILD=1 ROLE=MENU
 
 .PHONY: split
-split: all XuluDisk.nds
+split: all
 
 xmenu.dat: arm9/xulumenu-twl.elf arm7/xulumenu-twl.elf nrio.dldi data/xulumenu-banner.bin Makefile
 	@ndstool -c $@ -7 arm7/xulumenu-twl.elf -9 arm9/xulumenu-twl.elf \

@@ -153,10 +153,9 @@ nrioTool file installer leave hidden firmware alone.
 
 Run `make` from the repository root with devkitARM, the project's legacy
 non-Calico libnds and libfat, devkitPro's `nds-zlib` portlib, Python 3,
-`grit`, `ndstool`, and `dlditool` available. The default outputs are `xmenu.dat` and `xulumenu.dsi`.
-The default build regenerates `data/apfix.pck` from the pinned mirror and embeds the compressed pack in both outputs. It requires no network access. Use `make apfix` for just the database.
-Use `make XuluDisk.nds` for the experimental firmware, or `make split`
-for all three outputs.
+`grit`, `ndstool`, and `dlditool` available. The default outputs are `xmenu.dat`, `xulumenu.dsi` and the development firmware `XuluDisk.nds`.
+The default build regenerates `data/apfix.pck` from the pinned mirror and embeds the compressed pack in both launchers. It requires no network access. Use `make apfix` for just the database.
+Use `make xmenu.dat xulumenu.dsi` for the launchers alone. `make split` remains an alias for `make all`.
 The reference build used libnds `04ff07c` and libfat `fef8efe`. Override
 `LIBNDS` and `PORTLIBS` on the make command line if those libraries are in
 a separate SDK tree. For repeated builds a local, ignored `.xulu-local.mk` can set recursive make options, for example `MAKE := $(MAKE) LIBNDS=/path/to/legacy-libnds PORTLIBS=$(DEVKITPRO)/portlibs/nds`. The NRIO mapping code is included in the checkout.
