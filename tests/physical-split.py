@@ -173,11 +173,6 @@ static bool xulu_write_fix(const char *name,const uint8_t *data,unsigned n){
     ++writes;
     return true;
 }
-// This fixture covers single-window repairs. A dual handoff is a regression here.
-static uint32_t dual_upper_slot;
-static bool verify_dual_window(const uint32_t *map, uint32_t lower, uint32_t upper){
-    (void)map; (void)lower; (void)upper; abort();
-}
 static uint32_t publish_game_map(const uint32_t *map,unsigned entries){
     if(pad_count){
         assert(entries==pad_count);
@@ -255,6 +250,10 @@ int main(int argc,char **argv){
     selective=1;
     struct stat st;
     assert(!symlink(argv[1],"VPFV.NDS") && !stat("VPFV.NDS",&st));
+    // A single-window build must fail before walking the FAT, even for retail.
+    st.st_size=XULU_ROM_MAX_BYTES+1;
+    assert(!prepare_b7_map("VPFV.NDS",&st,true,1,true,false));
+    assert(!writes && !published && !walks);
     damage=0;
     extra_padding=1;
     st.st_size=AT;
@@ -373,6 +372,6 @@ int main(int argc,char **argv){
 with tempfile.TemporaryDirectory() as t:
     p=Path(t)/'probe.c'
     p.write_text(harness)
-    subprocess.run(['cc','-O2','-std=c11','-D_POSIX_C_SOURCE=200809L','-I',src,p,src/'rom-map.c',src/'launch-check.c','-o',p.with_suffix('')],check=True)
+    subprocess.run(['cc','-O2','-Werror=array-bounds','-std=c11','-D_POSIX_C_SOURCE=200809L','-I',src,p,src/'rom-map.c',src/'launch-check.c','-o',p.with_suffix('')],check=True)
     assert len(sys.argv)>1
     for path in sys.argv[1:]:subprocess.run([p.with_suffix(''),Path(path).resolve()],cwd=t,check=True)
