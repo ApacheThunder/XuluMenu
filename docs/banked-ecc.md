@@ -5,6 +5,12 @@ matching `.4MB` marker if used, and existing repair files beside it.
 Launch with **A**.
 Hold **L** when pressing **A** to request a full check.
 
+## Check game data
+
+Press **START** in XuluMenu, select **Check game data**, change it with Left or Right and press **START** to save. Both DS and DSi launches use this setting. It defaults to **On**, including on carts with older settings files.
+
+**Off** skips the full data scan for games using banked saves. The launcher still checks the header, filesystem mapping, split chunks and repairs flagged in a matching verification record. It leaves the verification cache unchanged. Damage outside those checks can go unnoticed, including repairs that no longer have a matching record. Leave this on for unreliable carts. Hold **L** while launching with **A** for a one-time full check.
+
 ## Split ROM chunks
 
 One B7 entry represents one continuous 16 KiB range. During a pending
@@ -56,7 +62,7 @@ simulated storage and still needs a hardware check.
 
 Both DS and DSi launches use the N-Card's `fat:/dsystem/*.B74` records.
 This includes a DS-mode game launched from the DSi browser. No console SD
-mount is needed for verification. The first banked launch may read the full
+mount is needed for verification. With checking enabled, the first banked launch may read the full
 game. A missing or invalid record triggers a full check. If a record cannot
 be saved, the launcher rechecks the mapping before proceeding.
 
@@ -67,7 +73,7 @@ cartridges as proof of integrity.
 ## What gets skipped
 
 - A compatible N-Card record must match the header, file size, timestamp, first cluster, FAT chain and checksum. The launcher rebuilds the physical map and checks moved, unobserved and previously corrected chunks.
-- Without a valid record the first launch still reads the entire mapped game. The pure ECC calculation uses ARM instructions. No cartridge command timings changed.
+- With checking enabled and no valid record, the first launch reads the entire mapped game. The pure ECC calculation uses ARM instructions. No cartridge command timings changed.
 - When creating .FIX or .FX2, the launcher remembers which chunks passed during this launch. It still rebuilds the map and rechecks repairs and moved chunks. It does not deliberately rescan unchanged clean data. Insufficient memory, a missing cache, or changed source metadata can cause a full scan. A manual scan overrides copy hints. Changes in place that preserve file metadata and physical addresses can evade caching. Force a full scan if in doubt.
 - Existing bank registration and stock xmenu.dat requirements still apply. Existing .FIX files are preserved. A split or unusable repair candidate is skipped. XuluMenu can add a supplementary .FX2 when needed. Unresolved errors stop launch.
 

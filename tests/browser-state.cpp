@@ -31,6 +31,7 @@ int main(){
     FILE *old=fopen("fat:/DSYSTEM/XULU.INI","wb");
     assert(old); fputs("Volume=4\nTheme=Sea\n",old); fclose(old);
     readState();
+    assert(prefs.value[CheckGameData]);
     assert(!prefs.value[SaveDetails] && !strcmp(prefs.theme,"Sea"));
     assert(!favorites.count && !recent.count && prefs.value[Volume]==4);
     assert(!favorites.push("",false));

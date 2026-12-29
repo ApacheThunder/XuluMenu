@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <assert.h>
 #include <sys/stat.h>
+#include <unistd.h>
 enum { BANK_CHUNK = 16384, ENTRIES = 4392 };
 static uint32_t nrio_cached_logical_page;
 static unsigned reads, fix_digest = 12;
@@ -61,7 +62,7 @@ static bool read_checked_chunk(uint32_t lba,void *buf,unsigned bytes) {
 #include "native/b7-verify.inc"
 static struct b7_key key = {B7_MAGIC, 42, ENTRIES*BANK_CHUNK, 17, 33, ENTRIES, 91, 4, 0, 33, 27};
 static bool foreign_file;
-static void launch(bool force, unsigned checked)
+static void launch(enum b7_scan force, unsigned checked)
 {
     uint32_t map[ENTRIES], copies[4];
     for (unsigned i=0;i<ENTRIES;i++) map[i] = i*BANK_CHUNK;
@@ -85,6 +86,29 @@ int main(void)
     assert(!mkdir("fat:",0777) && !mkdir(ROOT,0777));
     uint32_t map[ENTRIES], logical[ENTRIES], spare[4];
     for(unsigned i=0;i<ENTRIES;i++) {map[i]=BANK_CHUNK*i;logical[i]=i;}
+    assert(b7_scan_mode(true,true,false,false,false)==B7_AUTO);
+    assert(b7_scan_mode(true,false,false,false,false)==B7_QUICK);
+    assert(b7_scan_mode(true,false,false,false,true)==B7_QUICK);
+    assert(b7_scan_mode(true,false,true,false,false)==B7_MANUAL);
+    assert(b7_scan_mode(false,false,false,false,false)==B7_SPLITS);
+    // A 512 MiB cold start must not scan the full image or create a cache.
+    static uint32_t large[B7_MAX_TAGS];
+    for (unsigned i=0;i<B7_MAX_TAGS;i++) large[i]=(1024+i)*BANK_CHUNK;
+    struct b7_key big={.magic=B7_MAGIC,.header=0xabc,.chunks=B7_MAX_TAGS,.bytes=B7_MAX_BYTES};
+    struct xulu_native_map none={0};
+    bool changed=false;
+    reads=0;
+    assert(verify_repairs(large,spare,&none,big,B7_QUICK,&changed,true,NULL,NULL));
+    assert(!reads && !changed && access(ROOT "/00000ABC.B74",F_OK));
+    // Split mappings still require repair while ordinary weak data goes unscanned.
+    map[90]=UINT32_MAX;
+    struct b7_plan fast={.logical=logical};
+    struct b7_key cold=key; cold.fix_count=0;
+    assert(verify_repairs(map,spare,&none,cold,B7_QUICK,&changed,true,&fast,NULL));
+    assert(fast.count==1 && !changed && access(ROOT "/0000002A.B74",F_OK));
+    free(fast.data);
+    reads=0;
+    puts("PASS 512 MiB quick launch, split repair, no cache publication, L override");
     map[90]=UINT32_MAX;
     struct b7_plan plan={.logical=logical};
     struct xulu_native_map empty={0};
@@ -146,6 +170,7 @@ int main(void)
 
     launch(false,ENTRIES);
     launch(false,4);
+    launch(B7_QUICK,4);
     key.rom_map++; launch(false,ENTRIES);
     // FTL moves two overlay chunks and the FIX data while leaving the
     // original FAT chain untouched. Only the moved chunks add work.
