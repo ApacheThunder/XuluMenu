@@ -1,11 +1,12 @@
 # XuluDisk v0.6.3
 
 This experimental build has its own recovery interface. It is separate
-from the file-based launcher. A working cart needs no firmware update
-for normal XuluMenu use. Build a development image with `make XuluDisk.nds`.
-The shared loader can change between builds, so the displayed version alone
-does not establish a match. For installation use the verified release image
-identified by nrioTool. The approved 0.6.3 SHA-256 starts with `cc2e50b2d88c`.
+from the file-based launcher. Both use the uDisk 1.45 filesystem layout. A working 1.45 cart can run XuluMenu without a firmware update. On older layouts, [back up before updating](../README.md#install). Installing XuluDisk leaves a legacy filesystem in place. Format it in nrioTool only after verifying your backups. Build a development image with `make XuluDisk.nds`.
+
+Current nrioTool accepts local builds with the XULUDISK marker and a valid
+per-build checksum. Rebuild older development images with the current Makefile.
+Use a trusted build. The checksum detects corruption and the displayed version
+can be shared by different builds. The reviewed 0.6.3 SHA-256 starts with `cc2e50b2d88c`.
 
 Use `make release-firmware` in a full checkout to reproduce the reviewed image.
 See [rebuild instructions](../tools/firmware/README.md) for prerequisites and verification.
@@ -85,6 +86,10 @@ stock uDisk have separate entries. Both check for pending saves.
 
 Use D-pad Up/Down to highlight an action and A to select. The upper
 screen explains each action. L/R shoulder buttons page through reports.
+When a report has a scrollbar, use D-pad Left/Right to scroll through its lines.
+If you see **N-Card filesystem did not mount**, XuluDisk started but could
+not open the files. Run **Check Cart** in nrioTool and verify backups before
+considering a format.
 B cancels confirmation or returns to the description. Y toggles verbose
 output for this session. X starts a full six-step scan from the menu.
 

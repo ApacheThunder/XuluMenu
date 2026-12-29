@@ -518,11 +518,12 @@ extern "C" __attribute__((noinline)) void bridgeFiles() {
             swiWaitForVBlank();
             scanKeys();
             k=keysDown();
+            if (report.details && !report.confirm) k|=keysDownRepeat()&(KEY_LEFT|KEY_RIGHT);
 #ifndef XULU_DISK_PREVIEW
             if (report.formatState==Report::Review && !(keysHeld()&(KEY_L|KEY_R|KEY_A))) released=true;
 #endif
         } while (!(k&(KEY_L|KEY_R|KEY_A|KEY_B|KEY_X|KEY_Y|KEY_DOWN|KEY_UP|
-                    (report.formatState ? KEY_LEFT|KEY_RIGHT : 0))));
+                    ((report.formatState || (report.details && !report.confirm)) ? KEY_LEFT|KEY_RIGHT : 0))));
         fifoSendValue32(FIFO_USER_02,0);
         if (report.confirm) {
             if (k&KEY_B) { report.confirm=false; report.formatState=Report::Closed; continue; }
@@ -558,6 +559,12 @@ extern "C" __attribute__((noinline)) void bridgeFiles() {
 #endif
             continue;
         }
+        if (report.details && (k==KEY_LEFT || k==KEY_RIGHT)) {
+            int next=report.firstLine+(k==KEY_LEFT?-1:1);
+            if (next>=0 && next+rows<=frame.reportLines(report,false)) report.firstLine=next;
+            continue;
+        }
+        report.firstLine=0;
         if (k&KEY_B) {
             report.details=false;
             report.reason=report.preview?"Read-only preview":"Recovery";

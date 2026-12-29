@@ -12,6 +12,7 @@ See [cartridge NAND saves](nand-saves.md) for storage requirements and unsupport
 
 | Console and cartridge | Firmware and entry | Observed result | Still open |
 | --- | --- | --- | --- |
+| DSi, 2 GiB DS-Linker | Migrated from 1.23O to XuluDisk 0.6.3, root xmenu.dat | Recovery and normal boot worked. After Guided Setup finished a pending save and prepared game maps, Mario Kart DS (AMCP revision 0) launched and retained progress after reboot. | Other DS-Linker revisions and banked saves |
 | DSi, 2 GB N-Card | Legacy XuluMenu uDisk, root xmenu.dat | Diamond kept progress across a cold boot and a switch to Zelda and back | More titles and capacities |
 | Same cart | Legacy XuluMenu uDisk, root boot.nds override | Diamond launched but lost progress on reboot | Autoboot Compact moved the journal before menu startup in replay |
 | Same cart | DSi SD, nrioTool snapshot test | Diamond’s fresh 512 KiB export matched the lower NAND bank plus SRAM byte for byte | Restore to a live cart untested |

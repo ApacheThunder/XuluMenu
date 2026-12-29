@@ -26,7 +26,7 @@ Use `xmenu.dat` in the N-Card root for normal play. On a cart with an older
 XuluMenu uDisk replacement, Pokémon Diamond lost progress through the
 [`boot.nds` override](docs/split-menu.md#diamond-save-writeback).
 
-1. Back up the cart files and finish any pending game save.
+1. Back up the cart files and finish any pending game save. XuluMenu and XuluDisk need the uDisk 1.45 layout. Follow the [older cart instructions](README.md#install) first if yours predates it.
 2. On DSi, use a build of nrioTool with **Utility Menu → XuluMenu → Install XuluMenu
    (file)**. It preserves stock XMenu and installs the file menu. For manual
    installation see [file-based setup](docs/split-menu.md).
@@ -35,7 +35,7 @@ XuluMenu uDisk replacement, Pokémon Diamond lost progress through the
 4. For standalone use, launch `xulumenu.dsi` from
    the console SD with the N-Card inserted.
 
-Keep working uDisk firmware installed. Both menu files open the browser
+Keep working uDisk 1.45 firmware installed. Both menu files open the browser
 directly. A mount failure displays an error. Recovery and USB startup
 shortcuts belong to the optional XuluDisk firmware.
 

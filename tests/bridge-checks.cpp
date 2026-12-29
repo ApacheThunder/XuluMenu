@@ -16,13 +16,46 @@ static Canvas screen;
 int main(int argc,char **argv) {
     assert(argc>=3);
     Report r{};
+    {
+        Report demo{};
+        demo.failed=true;
+        demo.reason="N-Card filesystem did not mount";
+        assert(ui::measure(demo.reason)>144 && ui::measure(demo.reason)<=240);
+        screen.bottom(demo);
+        static Canvas expected;
+        expected.base();
+        expected.text(8,4,240,demo.reason,coral);
+        assert(!memcmp(screen.pixels,expected.pixels,20*256*sizeof(Pixel)));
+        assert(ui::measure("Left/Right Scroll   L/R Page   B Back")<=246);
+        demo.details=true;
+        demo.page=Messages;
+        const char *message="Save read failed at offset 12345678. Check your backup.";
+        for (int i=0;i<rows;++i) demo.set(Messages,i,"",message,amber);
+        int total=screen.reportLines(demo,false);
+        assert(total>rows);
+        for (int i=0;i<=total-rows;++i) { demo.firstLine=i; screen.top(demo); screen.bottom(demo); }
+        demo.firstLine=0;
+        demo.page=System;
+        demo.set(System,0,"Filesystem","N-Card filesystem did not mount");
+        assert(screen.reportLines(demo,false)==2);
+        const char *s="WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW";
+        std::string original=s,joined;
+        while (*s) {
+            char part[64];
+            s=takeLine(s,part,224);
+            assert(*part && ui::measure(part)<=224);
+            joined+=part;
+        }
+        assert(joined==original);
+        puts("PASS complete mount error, wrapping, scrolling and long tokens");
+    }
     r.reason="Scan complete";
     auto check=[&](int page,const char *why,Severity level,bool full=true) {
         r.summarize(full);
         assert(r.page==page && !strcmp(r.reason,why));
         assert(r.failed==(level==Severity::Error));
         assert(r.warning==(level==Severity::Notice || level==Severity::Warning));
-        assert(ui::measure(r.reason)<=144);
+        assert(ui::measure(r.reason)<=240);
     };
     assert(!mkdir("fat:",0777) && !mkdir("fat:/DSYSTEM",0777));
     scanFiles(r);

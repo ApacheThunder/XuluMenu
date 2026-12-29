@@ -53,6 +53,7 @@ struct Report {
     bool fullFormat, aligned32;
     char formatInfo[44];
     bool startup;
+    int firstLine;
 
     void flag(int p,Severity level,const char *why) {
         if (level>findings[p].level) findings[p]={level,why};
@@ -104,6 +105,25 @@ struct Report {
         set(Trace,i,data[Trace][i].key,value,color);
     }
 };
+// Split at word boundaries, falling back to a glyph boundary for long paths.
+inline const char *takeLine(const char *s,char (&line)[64],int width) {
+    const char *end=s,*space=nullptr;
+    int used=0;
+    while (*end) {
+        const char *next=end;
+        int w=ui::glyph(ui::next(next))[0];
+        if (used+w>width || next-s>=int(sizeof line)) break;
+        if (*end==' ') space=end;
+        used+=w;
+        end=next;
+    }
+    if (*end && *end!=' ' && space && space>s) end=space;
+    memcpy(line,s,end-s);
+    line[end-s]=0;
+    while (*end==' ') ++end;
+    return end;
+}
+
 struct Canvas {
     Pixel pixels[256*192];
     void box(int x,int y,int w,int h,Pixel color,int radius=0) {
@@ -133,10 +153,42 @@ struct Canvas {
             if (v!='.') pixels[(6+i/16)*256+10+i%16]=
                 v=='E'?rgb(11,12,14):v=='W'?ink:v=='S'?rgb(23,25,27):v=='B'?rgb(5,5,6):rgb(1,1,1);
         }
-        text(32,6,118,"XuluDisk",ink);
-        text(139,6,106,"v0.6.3",muted,ui::Right);
+        text(32,6,118,"XuluDisk v0.6.3",ink);
     }
     static constexpr Pixel paper=rgb(30,30,31), black=rgb(2,3,4);
+    // Return the total line count even for rows outside the visible window.
+    int reportLines(const Report &r,bool draw) {
+        int n=0;
+        auto line=[&](const char *label,const char *value,Pixel color) {
+            const int pos=n++-r.firstLine;
+            if (!draw || pos<0 || pos>=rows) return;
+            const int y=52+pos*19;
+            if (pos) box(16,y-2,224,1,rule);
+            if (label) {
+                const int w=ui::measure(label);
+                text(16,y,w,label,muted);
+                text(16+w+6,y,218-w,value,color,ui::Right);
+            } else text(16,y,224,value,color);
+        };
+        for (const Row &row:r.data[r.page]) {
+            if (!row.key) break;
+            if (r.page!=Messages && ui::measure(row.key)+ui::measure(row.value)<=218) {
+                line(row.key,row.value,row.color);
+                continue;
+            }
+            char part[64];
+            if (r.page!=Messages)
+                for (auto key=row.key;*key;) {
+                    key=takeLine(key,part,224);
+                    line(nullptr,part,muted);
+                }
+            for (const char *value=row.value;*value;) {
+                value=takeLine(value,part,224);
+                line(nullptr,part,row.color);
+            }
+        }
+        return n;
+    }
     void startupPage(const Report &r,bool lower) {
         const Pixel blue=rgb(2,10,18), line=rgb(23,26,29);
         box(0,0,256,192,paper);
@@ -153,13 +205,15 @@ struct Canvas {
             const Row &row=r.data[Trace][i];
             if (!row.key) break;
             int y=42+i*20;
-            text(13,y,113,row.key,black);
-            text(128,y,115,row.value,row.color==cyan?blue:black,ui::Right);
+            const int width=ui::measure(row.key);
+            text(13,y,width<224?width:224,row.key,black);
+            if (width<224) text(19+width,y,224-width,row.value,row.color==cyan?blue:black,ui::Right);
         }
     }
     void top(const Report &r) {
         base();
         brand();
+        text(139,6,106,r.verbose?"Y  Verbose on":"Y  Verbose off",r.verbose?lime:muted,ui::Right);
         if (r.formatState) {
             center(35,"Format N-Card",cyan);
             box(8,58,240,124,card,6);
@@ -191,6 +245,8 @@ struct Canvas {
             else if (r.preview && (r.selected==Launch || r.selected==Stock)) hint="Preview only   /   No launch";
             else if (r.sramFault && (r.selected==Format || r.selected==Stock || r.selected==USB || r.selected==Launch)) hint="Check SRAM before reboot";
             else if (r.saveBlocked && (r.selected==Format || r.selected==Stock || r.selected==USB)) hint="Locked after save failure";
+            if (!r.confirm && r.failed && r.reason && !strcmp(r.reason,"N-Card filesystem did not mount"))
+                hint="Run Check Cart in nrioTool";
             center(151,hint,(r.confirm||r.saveBlocked)?amber:cyan);
             return;
         }
@@ -214,15 +270,11 @@ struct Canvas {
             center(100,r.page==Messages?"No loader messages":"No scan yet",ink);
             center(119,r.page==Messages?"This log stays in RAM.":"Press X to run diagnostics.",muted);
         }
-        for (int i=0;i<rows && list[i].key;++i) {
-            int y=52+i*19;
-            if (i) box(16,y-2,224,1,rule);
-            auto &row=list[i];
-            if (r.page==Messages) text(16,y,224,row.value,row.color);
-            else {
-                text(16,y,111,row.key,muted);
-                text(129,y,111,row.value,row.color,ui::Right);
-            }
+        int total=reportLines(r,true);
+        if (total>rows && r.details) {
+            box(249,52,3,130,rule);
+            int size=130*rows/total;
+            box(249,52+(130-size)*r.firstLine/(total-rows),3,size,cyan);
         }
     }
     void bottom(const Report &r) {
@@ -303,15 +355,19 @@ struct Canvas {
             }
             return;
         }
-        text(10,4,144,r.reason,r.failed?coral:r.warning?amber:cyan);
-        text(155,4,92,r.verbose?"Y  Verbose on":"Y  Verbose off",r.verbose?lime:muted,ui::Right);
-        constexpr int pitch=18;
-        box(6,22,244,pitch*ActionCount+2,card,5);
-        int y=23+pitch*r.selected+r.slide;
+        const Pixel status=r.failed?coral:r.warning?amber:cyan;
+        char first[64];
+        const char *second=takeLine(r.reason?r.reason:"",first,240);
+        text(8,4,240,first,status);
+        if (*second) text(8,20,240,second,status);
+        const int pitch=*second?16:18;
+        const int start=*second?39:23;
+        box(6,start-1,244,pitch*ActionCount+2,card,5);
+        int y=start+pitch*r.selected+r.slide*pitch/18;
         box(9,y,238,pitch,cyan,3);
         box(10,y+1,236,pitch-2,highlight,2);
         for (int i=0;i<ActionCount;++i) {
-            int row=24+pitch*i;
+            int row=start+(pitch-16)/2+pitch*i;
             bool locked=((i==Format || i==Stock || i==USB) && (r.saveBlocked || r.sramFault)) || (i==Launch && r.sramFault);
             bool disabled=locked || (r.preview && (i==Format || i==USB || i==Stock || i==Launch));
             text(18,row,153,choices[i].title,disabled?muted:ink);
@@ -327,7 +383,9 @@ struct Canvas {
                 }
             }
         }
-        center(171,r.details?"A  Select    B  Back    L / R  Page":"A  Select    X  Scan    L / R  Reports",muted);
+        center(171,r.details ? (reportLines(r,false)>rows ?
+            "Left/Right Scroll   L/R Page   B Back":"A Select    B Back    L/R Page") :
+            "A Select    X Scan    L/R Reports",muted);
     }
 };
 }

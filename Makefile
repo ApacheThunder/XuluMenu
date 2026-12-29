@@ -103,9 +103,10 @@ xmenu.dat: arm9/xulumenu-twl.elf arm7/xulumenu-twl.elf nrio.dldi data/xulumenu-b
 data/xuludisk-banner.bin: arm9/source/xuludisk-icon.inc tools/build-banner.py | data
 	$(PYTHON) tools/build-banner.py XuluDisk "$<" "$@"
 
-XuluDisk.nds: arm9/xulu-bridge.elf arm7/xulumenu.elf nrio.dldi data/xuludisk-banner.bin Makefile
+XuluDisk.nds: arm9/xulu-bridge.elf arm7/xulumenu.elf nrio.dldi data/xuludisk-banner.bin Makefile tools/firmware/stamp.py
 	@ndstool -c $@ -7 arm7/xulumenu.elf -9 arm9/xulu-bridge.elf -h 0x200 -t data/xuludisk-banner.bin
 	@dlditool nrio.dldi $@
+	@$(PYTHON) tools/firmware/stamp.py $@
 
 arm9/xulu-bridge.elf: bootloader udiskloader $(RECOVERY_BIN)
 	$(PYTHON) tools/pack-recovery.py --raw data/load.bin data/bridge_loader.bin

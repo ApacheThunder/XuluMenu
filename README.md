@@ -13,7 +13,9 @@ Browse games and homebrew in the familiar XMenu interface. Run XuluMenu from the
 
 ## Install
 
-Back up your files and let the current menu finish saving first. **You can keep your working uDisk firmware.**
+**XuluMenu and XuluDisk use the uDisk 1.45 filesystem layout.** If your cart already uses it, you can keep your working firmware. Finish pending saves and back up your files before updating.
+
+**Older cart?** In nrioTool on DSi, open **Check Cart → A Next** for [Guided Setup](https://github.com/ApacheThunder/nrioTool/blob/main/docs/update-and-format.md#guided-setup). Verify your SD backups before upgrading to uDisk 1.45 or installing XuluDisk. If legacy FAT remains, format after the upgrade, install XuluMenu, then restore your files. **Formatting erases cart files and saves.**
 
 - **Boot from the cart** — Use [nrioTool](https://github.com/ApacheThunder/nrioTool) on a DSi and choose **Install XuluMenu**. This installs `xmenu.dat` in the N-Card root and preserves the stock menu in `DSYSTEM/XMENU.BAK`.
 - **Launch from DSi SD** — Copy `xulumenu.dsi` to the console SD and launch it in DSi mode. Games and saves stay on the N-Card.
