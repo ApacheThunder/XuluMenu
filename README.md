@@ -22,6 +22,8 @@ Browse games and homebrew in the familiar XMenu interface. Run XuluMenu from the
 
 If another launcher opens first, check the [boot order and manual setup](docs/split-menu.md). On **XuluDisk** firmware, hold **B** at boot for the file browser or **L + R** for [recovery](docs/bridge.md).
 
+**DS and DSi now share saves** on compatible enhanced games. [Choose between existing saves](docs/browser-plus.md#shared-saves) or turn on **Separate saves** in Settings.
+
 ## XMenu-style browser
 
 | Button | Action |

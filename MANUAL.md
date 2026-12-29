@@ -62,6 +62,8 @@ save before enabling any code. The runtime is experimental and off by default.
 
 ## Saves and compatibility
 
+[Shared saves](docs/browser-plus.md#shared-saves) are on by default for compatible enhanced titles. Finish any pending writeback and back up both files before resolving a conflict.
+
 Check the [hardware matrix and game results](docs/compatibility.md) for
 the specific build and boot route. If progress is missing, use the
 [read-only snapshot guide](docs/save-recovery.md) before rebooting the cart.

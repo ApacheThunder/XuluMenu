@@ -1,5 +1,7 @@
 # Native DSi dual-map replay
 
+The `--native` replay below checks the separate DSi file. Enable **Separate saves** for that test. With the default shared setting, add `--shared` alongside `--native` to check the same native timeline against `.SAV`. Run `python3 tests/dual-save-switch.py STOCK_XMENU GAME.nds` for a disposable bank and journal replay of both settings.
+
 Use the N-Card development emulator and your own complete supported game. These checks require a working native DSi profile and a virtual cartridge with 4 Mbit save banks. Keep the unmodified base, original saves and any personal console data separate.
 
 ## First save

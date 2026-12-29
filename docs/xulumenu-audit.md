@@ -5,7 +5,7 @@
 | Area | Change |
 | --- | --- |
 | Launch progress | Compact mode keeps progress and error guidance visible. Select Verbose under X for detailed map, repair, cache and save checks. |
-| DSi save warnings | Eligible enhanced games offer DS mode once. The next launch follows the stored setting. DS and DSi saves remain separate. |
+| DSi save warnings | Eligible enhanced games offer DS mode once. The next launch follows the stored setting. Both modes share progress unless Separate saves is enabled. |
 | Homebrew | A small DS program can request a save profile even when too small for a B7 map. Cancelling the save prompt returns to the browser. |
 | Launch paths | DS argument files preserve absolute `fat:/` paths. Extension handlers match the dotted suffix. Failed launches wait for acknowledgement. |
 | Storage | The map reader can handle a mirrored FAT16 table rounded down by less than a sector. Mismatched mirrors and out-of-range entries still stop mapping. |

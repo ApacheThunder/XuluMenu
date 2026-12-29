@@ -20,7 +20,7 @@ Use a backed-up test cart with stable power. Start with the read-only checks. St
 | Read-only timing | Run MapTiming.dsi from console SD with existing distinct maps. Photograph the complete result and record which cart image it matches. If no pair is present skip the measurement. Never erase a map to create a test pair. |
 | Existing installation | Boot the prior working menu, clear pending saves normally, then use Check Cart. A repeat file installation preserves the stock backup and existing saves. |
 | DS and DSi | Boot through xmenu.dat and xulumenu.dsi separately. Confirm the selected game and launch mode. Test the incomplete-image warning and cancel before confirming DS once. |
-| Save cycle | Make identifiable progress, wait for completion, cold boot and load it. Repeat after another game. Check ordinary EEPROM and Flash, then a known working banked title. Confirm DS and DSi saves remain independent. |
+| Save cycle | Make identifiable progress, wait for completion, cold boot and load it. Repeat after another game. Check ordinary EEPROM and Flash, then a known working banked title. Check DS → DSi → DS progress, then enable Separate saves and confirm independent progress. |
 | Dual maps and data overlays | Check a complete supported game with saves, then a data-only overlay with and without the per-game opt-out. Confirm unchanged source files and stable reads. |
 | Optional USB | On DS or DS Lite with the correct Slot-2 writer, use a disposable test file and compare the copied bytes after safe ejection. Cancel computer format prompts. |
 | Optional firmware | Only on a separate recovery-capable test cart, verify the approved image, recovery route, backup and rollback. A file-menu update alone does not require flashing. |

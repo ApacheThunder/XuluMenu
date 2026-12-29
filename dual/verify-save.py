@@ -57,6 +57,7 @@ if __name__=="__main__":
     parser.add_argument("volume",type=Path)
     parser.add_argument("--code",choices=("IREO","IRDO","IREF","IRDF","IREI","IRDI"),default="IREO")
     parser.add_argument("--native",action="store_true",help="Check the separate native DSi save")
+    parser.add_argument("--shared",action="store_true",help="Use the shared .SAV for a native replay")
     parser.add_argument("--story-log",type=Path)
     parser.add_argument("--restart-log",type=Path)
     args=parser.parse_args()
@@ -66,4 +67,4 @@ if __name__=="__main__":
         if not args.native:
             parser.error("The replay checks use the native DSi timeline")
         verify_replay(args.story_log,args.restart_log)
-    verify(args.volume,args.code,args.native)
+    verify(args.volume,args.code,args.native and not args.shared)
