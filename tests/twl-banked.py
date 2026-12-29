@@ -4,17 +4,24 @@ Usage: python3 tests/twl-banked.py STOCK_XMENU COMPATIBLE_GAME [...]
 Inputs are opened read-only. A generated header covers the DSi-only
 cartridge path and rejects a mismatched title category.
 """
+import argparse
 import ctypes as C
 import runpy
-import os, struct, subprocess, sys, tempfile
+import os, struct, subprocess, tempfile
 from pathlib import Path
 from unicorn import Uc, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_CODE, UC_HOOK_MEM_READ
 from unicorn.arm_const import UC_ARM_REG_R0,UC_ARM_REG_R2,UC_ARM_REG_R3,UC_ARM_REG_SP,UC_ARM_REG_LR,UC_ARM_REG_PC
 
 root=Path(__file__).resolve().parents[1]
-stock=Path(sys.argv[1]).resolve()
-sources=[Path(x).resolve() for x in sys.argv[2:]]
-assert sources
+parser=argparse.ArgumentParser(description=__doc__)
+parser.add_argument('stock', type=Path)
+parser.add_argument('games', nargs='+', type=Path)
+parser.add_argument('--reject-records', action='store_true',
+                    help='Require explicit negative fixtures to fail before SRAM restore')
+args=parser.parse_args()
+stock=args.stock.resolve()
+sources=[game.resolve() for game in args.games]
+reject_records=args.reject_records
 build=Path.cwd()
 binary=Path("xulumenu.dsi").read_bytes()
 symbols={w[2]:int(w[0],16) for line in subprocess.check_output(
@@ -230,6 +237,7 @@ def test(lib,path,unit3=False):
         h[12:16]=b'TSTX'
         h[0x230:0x238]=b'XTST\x00\x00\x03\x00'
         h[30]=2
+    negative=reject_records or (unit3 and path.stat().st_size>0x10000000)
     leaf=b'Local.nds'
     code=bytes(h[12:16])
     with open('Local.nds','wb') as f:
@@ -253,6 +261,15 @@ def test(lib,path,unit3=False):
             active=C.c_int()
             assert lib.irai_preview_storage(leaf,None,image,C.byref(active)) and active.value==-2,code
             assert not lib.changes()
+            # A synthetic TSTX cannot use the dual map reserved for exact
+            # large profiles. The original title was tested separately.
+            if negative:
+                assert len(records)==32
+                staged(h,arm,image.raw,path.stat().st_size,records,False)
+                assert not lib.changes() and not journal.exists()
+                print('PASS',code.decode(),pages,'pages, rejected before bank restore',
+                      'invalid records' if reject_records else 'unknown large title')
+                continue
             compact=code==b'VDEE'
             transfer={}
             if pages==64 or compact:
@@ -323,6 +340,7 @@ def test(lib,path,unit3=False):
             target.unlink()
             Path("dsystem/system.sdb").unlink()
         os.chdir('../..')
+    if negative: return
     if code==b'VDEE': print('Synthetic ARM7i relocation fixture, both SRAM owners, failed fetch, actual worker writeback')
     print('PASS',code.decode(),'unit',h[18],'native stage, heap, worker fetch/reuse, 7 calls, seed, fresh, switch, both geometries',flush=True)
 
@@ -336,5 +354,5 @@ with tempfile.TemporaryDirectory() as tmp:
     for path in sources:test(lib,path)
     with sources[0].open('rb') as f:
         first=f.read(16)[12:]
-    if first!=b'VDEE':
+    if not reject_records and first!=b'VDEE':
         test(lib,sources[0],True)

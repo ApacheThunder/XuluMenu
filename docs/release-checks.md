@@ -10,6 +10,10 @@ Record the XuluMenu, nrioTool and N-Card emulator commit IDs and the checksums o
 4. Exercise fresh setup, stock installation, previous-version upgrade, repeat installation and rollback on disposable FAT images. Test both regular and 4 Mbit writes, interruption, low battery, and cold restart. Confirm both save files and previous backups. See the [dual-map replay](../dual/REPLAY.md).
 5. Generate the SD and Windows kits using nrioTool's packaging scripts. Verify each SHA256SUMS after extraction, compare the two launchers in NitroFS with the standalone builds and confirm the docs, licenses and notices are present. Never include private test fixtures or recovery folders.
 
+### Regional save replay
+
+Run `python3 tests/region-saves.py STOCK_XMENU LIBRARY library.csv` using the same folder and linked matrix created by the lab. This checks ARM7 storage, shared and separate saves, and native staging on both 64-page and 128-page blocks. Images with invalid ARM7i records must fail staging before bank restoration. Read the final list of untested regions. A successful storage replay does not establish native gameplay.
+
 ## Physical validation
 
 Use a backed-up test cart with stable power. Start with the read-only checks. Stop at the first unexpected result and keep the old files, pending journal and diagnostic report. Never simulate a power failure on physical hardware.

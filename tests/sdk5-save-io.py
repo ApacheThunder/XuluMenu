@@ -1,4 +1,4 @@
-"""Read-only ARM7 storage replay for IRBO/IRAO/IREO/IRDO/IRAI revision 0.
+"""Read-only ARM7 storage replay for verified revision-zero SDK5 layouts.
 Run with Unicorn 2 and one or more local ROM paths. No save or ROM writes.
 """
 from pathlib import Path
@@ -20,7 +20,7 @@ def arm_image(path):
     with path.open('rb') as f:
         header = f.read(512)
         code = header[12:16].decode('ascii')
-        assert code in ('IRBO','IRAO','IREO','IRDO','IRAI') and header[30]==0 and header[18]==2
+        assert code in ('IRBO','IRAO','IREO','IRDO','IRAI','IRDF','IREF','IRDI','IREI') and header[30]==0 and header[18]==2
         offset, entry, base, size = unpack_from('<4I',header,0x30)
         assert base==entry==0x02380000 and size==0x28f84
         f.seek(offset)
