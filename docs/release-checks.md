@@ -25,7 +25,7 @@ Use a backed-up test cart with stable power. Start with the read-only checks. St
 | Optional USB | On DS or DS Lite with the correct Slot-2 writer, use a disposable test file and compare the copied bytes after safe ejection. Cancel computer format prompts. |
 | Optional firmware | Only on a separate recovery-capable test cart, verify the approved image, recovery route, backup and rollback. A file-menu update alone does not require flashing. |
 
-Keep physical retail NAND saves out of the support claim. The lab models that hardware in software. Likewise, a successful virtual boot does not establish physical switch latency, out-of-range read values or compatibility with a specific adapter.
+Keep physical retail NAND saves out of the support claim. The lab models that hardware in software. A successful virtual boot does not establish physical switch latency or adapter compatibility. EeviCart verified linear B7 lookup on one DS-Linker. Other NAND profiles still need measurements.
 
 ## Sign-off
 

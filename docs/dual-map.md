@@ -14,7 +14,11 @@ If mapping fails, preserve the game and save, photograph the message and power o
 
 ## Coverage
 
-Native IREO reached gameplay and reloaded an Aspertia City save in the emulator. **English White 2 (IRDO) remains experimental.** The local complete revision-zero image reached the native title screen but stalled twice after naming the rival, before a player save. A new save file alone did not produce Continue. The cause remains unresolved. The same image saved and reloaded the bedroom in DS mode. Use the cart menu or choose DS in Game Info for this revision. Earlier tests used separate saves. The copy missing both DSi programs reached the DS title sequence after confirmation. French and Italian Black 2 and White 2 (IREF, IRDF, IREI and IRDI) each saved in the starting bedroom and reloaded the same player and location after a cold restart. All four exported volumes passed filesystem checks and retained a separate rollback file. See the [native replay procedure](../dual/REPLAY.md). The launcher verifies both tables and selects the lower table again after upper-bank staging. Native cartridge timing remains unmeasured.
+Native IREO reached gameplay and reloaded an Aspertia City save in the emulator. **English White 2 (IRDO, revision 0)** can stall after naming the rival in native DSi mode. This reproduced on 1 GiB and 2 GiB virtual carts, including with the DS-Linker read model. A new save file alone does not prove progress was saved.
+
+For a complete image the DSi browser offers **A** for DS once, **X** for experimental DSi or **B** to go back before save setup. Set **DS** in Game Info to skip the prompt. With Separate saves enabled, DS mode uses the DS file. Incomplete DSi images retain the existing missing-data warning and DS fallback.
+
+French and Italian Black 2 and White 2 (IREF, IRDF, IREI and IRDI) each saved in the starting bedroom and reloaded the same player and location after a cold restart. All four exported volumes passed filesystem checks and retained a separate rollback file. See the [native replay procedure](../dual/REPLAY.md). The launcher verifies both tables and selects the lower table again after upper-bank staging. Native cartridge timing remains unmeasured.
 
 The six revision-zero game IDs are IREO, IRDO, IREF, IRDF, IREI and IRDI. Six additional header and ARM9 combinations share these layouts. A matching ID alone does not qualify a file. NAND-save games and unknown large layouts are outside this feature.
 

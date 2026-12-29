@@ -461,6 +461,22 @@ int main(){
     mockKind=XULU_NDS_TWL_ENHANCED;
     dsiHost=true;
     bool fallback=false;
+    // Use sparse files so the complete enhanced title reaches the real dual-map picker.
+    memcpy(dump+12,"IRDO",4);
+    publish();
+    assert(!truncate("test.nds",0x20000000));
+    events={KEY_A,KEY_B,KEY_A,KEY_A|KEY_X,KEY_A,KEY_A};
+    assert(browseForFile({".nds"},selected,&fallback)=="test.nds" && fallback && events.empty());
+    assert(!forceDS("test.nds"));
+    events={KEY_A,KEY_X};
+    assert(browseForFile({".nds"},selected,&fallback)=="test.nds" && !fallback && events.empty());
+    memcpy(dump+12,"IRDF",4);
+    publish();
+    assert(!truncate("test.nds",0x12000000));
+    events={KEY_A};
+    assert(browseForFile({".nds"},selected,&fallback)=="test.nds" && !fallback && events.empty());
+    memset(dump+12,0,4);
+    puts("PASS IRDO DS once, native opt-in, cancellation and IRDF isolation");
     // Empty ARM9i, repeated ARM7i, both missing, short tail and overflow.
     dump[0xbfff]=0;
     publish();
