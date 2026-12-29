@@ -98,6 +98,12 @@ int main(void) {
         unsigned boot=find(data_page+62*n/4);
         assert(boot<used && records[boot][510]==0x55 && records[boot][511]==0xaa);
         assert(records[boot][13]==(small?64:128));
+        const uint8_t *b=records[boot];
+        unsigned root=b[14]+256*b[15]+2*(b[22]+256*b[23]);
+        unsigned page=find(data_page+62*n/4+root/4);
+        assert(page<used);
+        const uint8_t *label=records[page]+512*(root%4);
+        assert(!memcmp(label,b+43,11) && label[11]==8 && label[32]==0);
         assert(result.map_address==(data_page-512)*PAGE_SIZE);
         assert(result.bitmap_address==(full?(data_page-1024)*PAGE_SIZE:0));
         printf("PASS %u pages, %s, %u KiB, protected prefix and preflight failures\n",
