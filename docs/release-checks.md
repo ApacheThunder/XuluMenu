@@ -14,6 +14,12 @@ Record the XuluMenu, nrioTool and N-Card emulator commit IDs and the checksums o
 
 Run `python3 tests/region-saves.py STOCK_XMENU LIBRARY library.csv` using the same folder and linked matrix created by the lab. This checks ARM7 storage, shared and separate saves, and native staging on both 64-page and 128-page blocks. Images with invalid ARM7i records must fail staging before bank restoration. Read the final list of untested regions. A successful storage replay does not establish native gameplay.
 
+### ARM9 display startup
+
+After building the menu and firmware, run `python3 tests/display-init.py` with Unicorn and devkitARM tools available. For nrioTool, pass its ARM9 ELF and matching NDS as the two arguments. This checks CPU writes and DMA ranges during display initialization. It cannot reproduce 3DS screen timing.
+
+On a 3DS, try several cold starts with the updated `xmenu.dat` and unchanged firmware. Check the last rows of both screens in the browser. Compare with the installed XuluDisk recovery screen (hold **L + R** at power-on) and direct DSi launch where available. Record the first affected screen and whether closing and reopening the lid clears the artifact.
+
 ## Physical validation
 
 Use a backed-up test cart with stable power. Start with the read-only checks. Stop at the first unexpected result and keep the old files, pending journal and diagnostic report. Never simulate a power failure on physical hardware.
