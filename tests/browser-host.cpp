@@ -395,6 +395,13 @@ int main(){
     events.assign(30,0); events.push_back(KEY_B);
     Path choice;
     assert(!browserLibrary(choice));
+    bool gba=false;
+    events={KEY_X};
+    assert(!browserLibrary(choice,&gba) && gba);
+    events={KEY_RIGHT,KEY_X};
+    assert(!browserLibrary(choice,&gba) && gba);
+    events={KEY_B};
+    assert(!browserLibrary(choice,&gba) && !gba);
     assert(view->battery==11 && !charging());
     auto sample=[](unsigned value) {
         mockBattery=value;

@@ -8,10 +8,12 @@ from unicorn.arm_const import (UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2,UC_ARM_
 def syms(elf):
     return {r[2]:int(r[0],16) for l in subprocess.check_output(['arm-none-eabi-nm',elf],text=True).splitlines() if len(r:=l.split())==3}
 
-def replay(file,cancel=False,force_ds=False):
+def replay(file,cancel=False,force_ds=False,game=None):
     rom=file.read_bytes()
     extra=[struct.unpack_from('<4I',rom,i) for i in (0x1c0,0x1d0)]
-    twl=not force_ds and rom[18]==2 and all(x[0] and x[3] for x in extra)
+    # Images based below TWLCFG use the DS fallback even with both i sections.
+    twl=(not force_ds and rom[18]==2 and struct.unpack_from("<I",rom,0x28)[0]>=0x02004000
+         and all(x[0] and x[3] for x in extra))
     path=b'fat:/'+file.name.encode()+b'\0'
     u=Uc(UC_ARCH_ARM,UC_MODE_ARM)
     for base,length in [(0x02000000,0x1000000),(0x037f8000,0x18000),(0x03fff000,0x6000),(0x06020000,0x20000)]:
@@ -29,6 +31,13 @@ def replay(file,cancel=False,force_ds=False):
     u.reg_write(UC_ARM_REG_R0,0x023ef000)
     u.reg_write(UC_ARM_REG_SP,0x023e0000)
     u.reg_write(UC_ARM_REG_R1,int(force_ds))
+    if game:
+        u.mem_write(0x023ef100,path)
+        u.mem_write(0x023ef200,game)
+        u.mem_write(0x023ef300,struct.pack('<II',0x023ef100,0x023ef200))
+        u.reg_write(UC_ARM_REG_R0,0x023ef100)
+        u.reg_write(UC_ARM_REG_R2,2)
+        u.reg_write(UC_ARM_REG_R3,0x023ef300)
     cursor=0
     raw=(len(rom),zlib.crc32(rom)) in ((131072,0xbeb19b72),(308288,0xdefcf224))
     setup=[]
@@ -121,7 +130,7 @@ def replay(file,cancel=False,force_ds=False):
         for offset,_,addr,size in extra:
             assert u.mem_read(addr,size)==rom[offset:offset+size]
     assert word(header+0x24)==entry and word(header+0x70)==0x5f617267
-    assert u.mem_read(word(header+0x74),word(header+0x78))==path
+    assert u.mem_read(word(header+0x74),word(header+0x78))==path+(game or b"")
     assert u.mem_read(header+0x12,1)==rom[0x12:0x13]
     slot=rom.find(b'\xed\xa5\x8d\xbf Chishm',src,src+n)
     if slot<0:
@@ -139,6 +148,10 @@ def replay(file,cancel=False,force_ds=False):
 for name in sys.argv[1:]:
     file=Path(name)
     replay(file)
+    if file.name.lower().startswith('gbarunner'):
+        for mode in (False,True):
+            replay(file,force_ds=mode,game=b'fat:/Games/Test Game.gba\0')
+        print('PASS game argument with spaces, default and forced DS launches')
     if file.read_bytes()[18]==2: replay(file,force_ds=True)
     if (file.stat().st_size,zlib.crc32(file.read_bytes())) in ((131072,0xbeb19b72),(308288,0xdefcf224)):
         replay(file,True)

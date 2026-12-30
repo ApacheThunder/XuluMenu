@@ -10,10 +10,24 @@
 | X | View game information, change launch mode on compatible titles, or choose diagnostics |
 | R shoulder | Open save backups for the selected retail game |
 | Y | Add or remove a file from Favorites |
-| SELECT | Open the library. Left or Right changes tabs, A locates the file, Y removes it, B exits. |
+| SELECT | Open the library. Press X there for the GBA launcher. Left or Right changes tabs, A locates the file, Y removes it, B exits. |
 | START | Open Settings. Use Up and Down to select and Left and Right to change a value. START saves and B cancels. |
 | L + A | Request a full B7 scan on a banked launch |
 | Touch | Tap a row to select it. Tap the same row again to open it. Drag vertically to move the selection. |
+
+### GBA launcher and file associations
+
+Install your own runner and its required files **on the N-Card**. Restart XuluMenu after adding a runner or changing an association.
+
+* **A** on a `.gba` file starts the runner with the full game path. Spaces in the game name stay intact.
+* **SELECT → X** opens the GBA launcher without using the highlighted file. This works from either library tab. Some runners require a game path instead of showing a browser. GBARunner3 defaults to `/rom.gba` without a path.
+* XuluMenu looks for `GBARunner3.nds` in `/_gba`, `/nds`, then the cart root. It also recognizes `GBARunner2.nds` in `/nds` or the root. The GBA badge appears when a handler is available.
+* To override detection, create `/nds/gba.ext` with a line such as `fat:/Emulators/GBARunner3.nds`. The game path follows any configured arguments. Leave out extra arguments for GBARunner3 because it takes the game as its first argument.
+* To give **SELECT → X** its own target, put a launcher command in `/nds/gba.argv`. For example, `fat:/Emulators/GBARunner3.nds "fat:/Games/Color Bars.gba"`. Without this file, the shortcut uses the GBA handler.
+
+Other homebrew can use the same mechanism. For example, put `viewer.nds` in `/nds/txt.ext` to open text files in `/nds/viewer.nds`. Relative handler paths resolve from `/nds`. A standalone `.argv` file resolves its program from its own folder. Use double quotes for spaces and `#` for comments outside quotes. Keep the command file at or below 4 KiB and the resolved argument list within 512 bytes including terminators. An invalid configuration stops the launch.
+
+The runner controls GBA compatibility and saving. The shortcut does not boot a physical Slot-2 cartridge.
 
 ### Incomplete DSi backups
 

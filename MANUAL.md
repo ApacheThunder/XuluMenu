@@ -89,6 +89,8 @@ the specific build and boot route. If progress is missing, use the
 
 ## Homebrew
 
+Press **A** on a GBA game or **SELECT → X** to launch an external GBA app. Add your own runner to the N-Card first. See [GBA shortcuts and file associations](docs/browser-plus.md#gba-launcher-and-file-associations).
+
 Start `xulumenu.dsi` in DSi mode to run enhanced homebrew such as ftpd.
 The browser loads ARM9, ARM7, ARM9i and ARM7i for compatible unit-02 files.
 DS-only programs, enhanced files without a usable extended pair and
