@@ -34,6 +34,8 @@ static unsigned boundary=24;
 enum { PAD=0x1f000000, PAD_LBA=0x220000 };
 static unsigned pad_creates,pad_count,pad_start,pad_fault,pad_address=PAD;
 static uint32_t nrio_cached_logical_page;
+static unsigned ff_reads;
+enum { GAME_FF=0x216f8000 };
 
 static bool physical_sector(void *ctx,uint32_t sector,uint32_t *out) {
     if(sector>=PAD_LBA){
@@ -68,6 +70,13 @@ static bool DLDI_ReadSectors(uint32_t lba,unsigned count,void *buf){
 }
 static bool read_slot_page(void *ctx,uint32_t address,uint32_t *out,uint32_t *spare){
     memset(spare,0,64);
+    if(address>=GAME_FF && address<GAME_FF+BANK_CHUNK){
+        ++ff_reads;
+        memset(out,255,2048);
+        spare[0]=0xaa55aa55;
+        if(pad_fault==5 && ff_reads==16) out[511]=0;
+        return true;
+    }
     if(address>=pad_address && address<pad_address+BANK_CHUNK){
         memset(out,255,2048);
         if(pad_fault!=2) spare[0]=0xaa55aa55;
@@ -364,6 +373,19 @@ int main(int argc,char **argv){
             assert(!padding_address(PAD_LBA));
             if (pad_fault>1) assert(!padding_from_game(candidates,4));
         }
+        // DSFlash2: 32 KiB clusters, 280.9 MiB trimmed file and a
+        // 1 KiB final fragment. The last full FF run is before the DSi data.
+        enum { complete=0x118ec400/BANK_CHUNK };
+        static uint32_t game[complete+1];
+        game[complete]=GAME_FF;
+        pad_fault=3;
+        assert(!padding_address(PAD_LBA));
+        assert(!padding_from_game(game,complete) && !ff_reads);
+        game[complete-28]=GAME_FF;
+        assert(padding_from_game(game,complete)==GAME_FF && ff_reads==16);
+        ff_reads=0;pad_fault=5;
+        assert(!padding_from_game(game,complete) && ff_reads==16);
+        puts("PASS DSFlash2 trimmed dual-map padding, partial tail excluded, unstable FF rejected");
         pad_fault=0;
         st.st_size++;
         assert(!prepare_b7_map("VPFV.NDS",&st,true,0,true,false) && published==3);
