@@ -357,7 +357,13 @@ int main(int argc,char **argv){
         selective=0;
         assert(prepare_b7_map("VPFV.NDS",&st,true,1,true,false)==0x300000);
         assert(pad_creates==1 && published==3 && writes==1);
-        for(pad_fault=1;pad_fault<=4;pad_fault++) assert(!padding_address(PAD_LBA));
+        uint32_t candidates[]={UINT32_MAX,0,pad_address+1,pad_address};
+        assert(!padding_from_game(candidates,3));
+        assert(padding_from_game(candidates,4)==pad_address);
+        for(pad_fault=1;pad_fault<=4;pad_fault++) {
+            assert(!padding_address(PAD_LBA));
+            if (pad_fault>1) assert(!padding_from_game(candidates,4));
+        }
         pad_fault=0;
         st.st_size++;
         assert(!prepare_b7_map("VPFV.NDS",&st,true,0,true,false) && published==3);

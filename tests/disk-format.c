@@ -70,8 +70,8 @@ bool nand_program_page(u32 page,const u8 *record) {
     return true;
 }
 int main(void) {
-    for (unsigned n=64;n<=128;n*=2) for (int mode=0;mode<4;++mode) {
-        bool full=mode&2, small=mode&1;
+    for (unsigned n=64;n<=128;n*=2) for (int mode=0;mode<6;++mode) {
+        bool full=mode&1; unsigned kib=64u>>(mode/2);
         chip=(struct nand_geometry){123,n==64?0x40000:0x200000,n};
         data_page=64*n;
         floor_page=data_page-(full?1024:512);
@@ -85,19 +85,27 @@ int main(void) {
         assert(!disk_plan_read(&plan));
         unsafe=false;
         assert(disk_plan_read(&plan));
+        if (n==128) {
+            const unsigned keep=chip.sectors;
+            chip.sectors=0x400000;
+            assert(disk_plan_read(&plan) && !disk_run(&plan,full,16,NULL,&result));
+            assert(!mutations);
+            chip.sectors=keep;
+            assert(disk_plan_read(&plan));
+        }
         ++chip.id;
-        assert(!disk_run(&plan,full,small,NULL,&result));
+        assert(!disk_run(&plan,full,kib,NULL,&result));
         --chip.id;
         fail_read=true;
-        assert(!disk_run(&plan,full,small,NULL,&result));
+        assert(!disk_run(&plan,full,kib,NULL,&result));
         fail_read=false;
         assert(!mutations);
-        assert(disk_run(&plan,full,small,NULL,&result));
+        assert(disk_run(&plan,full,kib,NULL,&result));
         assert(mutations && result.stage==UDISK_FORMAT_COMPLETE && !result.bad_blocks);
         assert(result.tested_blocks==(full?chip.sectors/(4*n)-64:0));
         unsigned boot=find(data_page+62*n/4);
         assert(boot<used && records[boot][510]==0x55 && records[boot][511]==0xaa);
-        assert(records[boot][13]==(small?64:128));
+        assert(records[boot][13]==kib*2);
         const uint8_t *b=records[boot];
         unsigned root=b[14]+256*b[15]+2*(b[22]+256*b[23]);
         unsigned page=find(data_page+62*n/4+root/4);
@@ -107,6 +115,6 @@ int main(void) {
         assert(result.map_address==(data_page-512)*PAGE_SIZE);
         assert(result.bitmap_address==(full?(data_page-1024)*PAGE_SIZE:0));
         printf("PASS %u pages, %s, %u KiB, protected prefix and preflight failures\n",
-               n,full?"Full":"Quick",small?32:64);
+               n,full?"Full":"Quick",kib);
     }
 }

@@ -49,8 +49,11 @@ The first eligible launch may create `fat:/DSYSTEM/XULUPAD.BIN` on the
 N-Card. It contains 16 KiB of FF bytes and occupies one FAT cluster.
 Leave it in place. XuluMenu checks the current FAT chain, physical
 continuity, page markers, data and ECC before reusing the address.
-If the file is unavailable or fails validation, the normal ROM mapping
-remains available. An existing file is never overwritten.
+If the file is unavailable or fails validation, dual-map games can reuse
+a complete, aligned 16 KiB chunk of FF bytes from the game. XuluMenu
+samples up to 128 mapped chunks, checking the selected chunk twice
+including ECC. If no candidate passes, launch stops. An existing
+padding file is never overwritten.
 
 A partial last chunk keeps its real file bytes. If its trailing bytes
 need padding, XuluMenu can create a verified repair beside the game.

@@ -24,7 +24,7 @@ constexpr Choice choices[]={
     {"Run diagnostics","Check the three built-in tools,","storage, files and saves.","Read only   /   Six steps"},
     {"Check save status","Inspect saves and read SRAM","twice without writing.","Not a battery retention test"},
     {"View storage and boot","Check free space, startup files","and the menu checksum.","L / R to switch reports"},
-    {"Format N-Card","Quick or Full, 32 or 64 KiB.","Erases all games and saves.","A  Format options"},
+    {"Format N-Card","Quick or Full format.","Erases all games and saves.","A  Format options"},
     {"Boot stock uDisk","Boot once without installing.","Check saves before handoff.","A  Options and format menu"}
 };
 struct Row {
@@ -50,7 +50,8 @@ struct Report {
     bool rescue, unchecked, sramFault, formatMenu;
 
     enum FormatState { Closed, Options, Review, Progress, Success, Stopped } formatState;
-    bool fullFormat, aligned32;
+    bool fullFormat;
+    unsigned clusterKiB;
     char formatInfo[44];
     bool startup;
     int firstLine;
@@ -218,7 +219,7 @@ struct Canvas {
             center(35,"Format N-Card",cyan);
             box(8,58,240,124,card,6);
             center(69,r.fullFormat?"Full Format":"Quick Format",ink);
-            center(91,r.aligned32?"32 KiB clusters (experimental)":"64 KiB clusters (stock)",r.aligned32?amber:lime);
+            center(91,r.clusterKiB==16?"16 KiB clusters (experimental)":r.clusterKiB==32?"32 KiB clusters (experimental)":"64 KiB clusters (stock)",r.clusterKiB==64?lime:amber);
             center(119,r.fullFormat?"Tests each usable block.":"Skips the full block test.",muted);
             center(145,"Erases games, saves and menu!",coral);
             return;
@@ -284,13 +285,13 @@ struct Canvas {
             if (r.formatState==Report::Options) {
                 center(26,"XuluDisk format options",cyan);
                 center(54,r.fullFormat?"Up / Down     < Full >":"Up / Down     < Quick >",ink);
-                center(79,r.aligned32?"Left / Right   < 32 KiB >":"Left / Right   < 64 KiB >",ink);
-                center(111,"Back up all cart files first.",amber);
+                center(79,r.clusterKiB==16?"Left / Right   < 16 KiB >":r.clusterKiB==32?"Left / Right   < 32 KiB >":"Left / Right   < 64 KiB >",ink);
+                center(111,r.unchecked?"Cannot check pending saves.":"Back up all cart files first.",amber);
                 center(145,"A  Review     B  Cancel",cyan);
             } else if (r.formatState==Report::Review) {
                 center(24,"Erase ALL N-Card files?",coral);
                 center(50,"This cannot be undone.",ink);
-                center(72,"Restore files via USB or SD.",muted);
+                center(72,r.unchecked?"FAT unreadable. Saves at risk.":"Restore files via USB or SD.",r.unchecked?amber:muted);
                 center(94,"Keep power connected.",amber);
                 center(123,"Release buttons, then hold",ink);
                 center(146,"L + R + A  Erase     B  Cancel",cyan);

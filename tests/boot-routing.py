@@ -148,6 +148,8 @@ def replay(image, sym, expected, keys=0, usb=False, fat=True, dsi=False, files=(
         elif pc == sym.get("disk_plan_read"):
             assert format_keys
             events.append("format plan")
+            sectors=0x400000 if fault=="large" or (fault=="changed plan" and events.count("format plan")==2) else 0x200000
+            emu.mem_write(r0,struct.pack("<6I",1,sectors,128,0,0,0))
             result = int(fault!="bad plan")
         elif pc == sym.get("fatUnmount"):
             assert format_keys and path(emu)=="fat:"

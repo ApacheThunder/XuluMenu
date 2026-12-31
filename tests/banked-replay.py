@@ -165,8 +165,8 @@ with tempfile.TemporaryDirectory() as tmp:
             rom.write_bytes(c.fs["/test.nds"])
             file.write_bytes(c.saved)
             sdb.write_bytes(c.fs[SDB])
-            # Both erased or an unreadable bank must stop before overlay
-            # publication, whether or not the game already has a save file.
+            # A verified blank pair can be initialized on first use.
+            # An unreadable bank must stop before overlay publication.
             for existing in (False, True):
                 if existing:
                     file.write_bytes(c.saved)
@@ -179,7 +179,15 @@ with tempfile.TemporaryDirectory() as tmp:
                     else:
                         lib.set_half(0, None)
                         lib.set_half(1, None)
-                    assert lib.stage_route() == -1 and lib.changes() == 0
+                    if corrupt:
+                        assert lib.stage_route() == -1 and lib.changes() == 0
+                    else:
+                        assert lib.stage_route() == 1 and lib.changes() == 256
+                        blank = ct.create_string_buffer(HALF * 2)
+                        lib.fetch(blank)
+                        assert blank.raw == (c.saved if existing else bytes([255]) * (2*HALF))
+                        record.unlink()
+                        sdb.write_bytes(c.fs[SDB])
                     assert not record.exists() and sdb.read_bytes() == c.fs[SDB]
                     assert file.exists() == existing
                     if existing:

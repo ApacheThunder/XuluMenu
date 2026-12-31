@@ -1,6 +1,6 @@
 #include "disk-format.h"
 #include "raw_nand.h"
-// Use the same internal entry point for all four combinations, including Full + 32 KiB.
+// Share preflight and verification across all format options.
 #include "format-native.inc"
 
 static uint32_t le32(const uint8_t *p)
@@ -68,14 +68,15 @@ static bool write_record(void *ctx,uint32_t row,const uint8_t *buf)
     return allowed(ctx,row) && nand_program_page(row,buf);
 }
 
-bool disk_run(const struct disk_plan *expected,bool full,bool small,
+bool disk_run(const struct disk_plan *expected,bool full,unsigned kib,
               disk_progress callback,struct udisk_native_format_report *result)
 {
     struct disk_plan current;
     *result=(struct udisk_native_format_report){.stage=UDISK_FORMAT_CHECK};
+    if (kib!=64 && kib!=32 && (kib!=16 || expected->sectors>0x200000)) return false;
     if (!disk_plan_read(&current) || memcmp(expected,&current,sizeof current)) return false;
     if (!full) current.first_page+=0x100000/PAGE; // Quick preserves the bad-block bitmap.
     const struct udisk_native_format_io io={&current,read_record,erase_record,write_record,callback};
     uint32_t data_lba;
-    return format(&io,current.sectors,current.pages,result,full,small?&data_lba:NULL);
+    return format(&io,current.sectors,current.pages,result,full,kib*2,kib==64?NULL:&data_lba);
 }

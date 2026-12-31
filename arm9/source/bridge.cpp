@@ -285,19 +285,19 @@ static bool released;
 static void runFormat() {
     report.confirm=false;
     report.formatState=Report::Closed;
-    if (!allowStock()) return;
+    if (report.saveBlocked || report.sramFault || (mounted ? !allowStock() : !report.unchecked)) return;
     // No filesystem calls, launches or remounts once the driver is detached.
     // The formatter, UI, fonts and progress buffers all live in RAM.
     report.formatState=Report::Progress;
     formatProgress(nullptr,UDISK_FORMAT_CHECK,0,0);
-    fatUnmount("fat:");
+    if (mounted) fatUnmount("fat:");
     mounted=ready=false;
     udisk_native_format_report result{};
     if (FindDevice("fat:/")>=0) {
         report.formatState=Report::Stopped;
         report.reason="Cannot unmount N-Card";
         strcpy(report.formatInfo,"No format writes made.");
-    } else if (disk_run(&plan,report.fullFormat,report.aligned32,formatProgress,&result)) {
+    } else if (disk_run(&plan,report.fullFormat,report.clusterKiB,formatProgress,&result)) {
         // Rebuild the logical map after the raw writer. Do not remount FAT.
         report.reason="Checking FAT readback";
         report.formatInfo[0]=0;
@@ -306,9 +306,9 @@ static void runFormat() {
         bool read=DLDI_Startup() && DLDI_ReadSectors(0,1,boot);
         DLDI_Shutdown();
         unsigned actual=read?nrio_cluster_kib(boot):0;
-        if (read && nrio_format_matches(boot,result.sectors,report.aligned32)) {
+        if (read && nrio_format_matches_kib(boot,result.sectors,report.clusterKiB)) {
             report.formatState=Report::Success;
-            report.reason=report.aligned32?"Verified 32 KiB clusters":"Verified 64 KiB clusters";
+            report.reason=report.clusterKiB==16?"Verified 16 KiB clusters":report.clusterKiB==32?"Verified 32 KiB clusters":"Verified 64 KiB clusters";
             snprintf(report.formatInfo,sizeof report.formatInfo,"%lu blocks skipped",(unsigned long)result.bad_blocks);
         } else {
             report.formatState=Report::Stopped;
@@ -531,10 +531,16 @@ extern "C" __attribute__((noinline)) void bridgeFiles() {
 #ifndef XULU_DISK_PREVIEW
             if (report.formatState==Report::Options) {
                 if (k==KEY_UP || k==KEY_DOWN) report.fullFormat=!report.fullFormat;
-                if (k==KEY_LEFT || k==KEY_RIGHT) report.aligned32=!report.aligned32;
+                if (k==KEY_LEFT || k==KEY_RIGHT) {
+                    // 2 GiB exceeds the FAT16 cluster count at 16 KiB.
+                    const unsigned minKiB=plan.sectors<=0x200000?16:32;
+                    const unsigned size=report.clusterKiB;
+                    report.clusterKiB=k==KEY_LEFT ? (size==minKiB?64:size/2) : (size==64?minKiB:size*2);
+                }
                 if (k==KEY_A) {
                     released=false;
-                    if (disk_plan_read(&plan)) report.formatState=Report::Review;
+                    disk_plan verify{};
+                    if (disk_plan_read(&verify) && !memcmp(&plan,&verify,sizeof plan)) report.formatState=Report::Review;
                     else {
                         report.formatState=Report::Closed;
                         report.confirm=false;
@@ -622,14 +628,19 @@ extern "C" __attribute__((noinline)) void bridgeFiles() {
                 report.details=false;
                 report.confirm=true;
             } else if (report.selected==Format) {
-                if (!mount(true,false)) {
+                // The raw formatter can rebuild a missing FAT map. If a filesystem
+                // mounts, its pending-save checks still take precedence.
+                mount(true,false);
+                if (mounted && !allowStock()) continue;
+                if (!disk_plan_read(&plan)) {
                     report.failed=true;
-                    report.reason=mounted?"N-Card setup failed":"FAT mount failed";
+                    report.reason="Check boot maps";
                     continue;
                 }
-                if (!allowStock()) continue;
+                report.unchecked=!mounted;
                 report.details=report.rescue=report.formatMenu=false;
-                report.fullFormat=report.aligned32=false;
+                report.fullFormat=false;
+                report.clusterKiB=64;
                 report.formatState=Report::Options;
                 report.confirm=true;
             } else requestStock();

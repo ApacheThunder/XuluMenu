@@ -101,7 +101,7 @@ output for this session. X starts a full six-step scan from the menu.
 | Run diagnostics | Checks all three embedded tools before checking the card |
 | Check save status | Checks the journal and resources, then compares two reads of the active 256 KiB SRAM window |
 | View storage and boot | Opens the system report after the same scan |
-| Format N-Card | Opens XuluDisk’s Quick and Full options with 32 or 64 KiB clusters |
+| Format N-Card | Opens the Quick and Full format options |
 | Boot stock uDisk | Requests confirmation before starting the embedded copy for one session |
 
 ### Which menu will start?
@@ -154,20 +154,25 @@ native formatter has only been tested on simulated NAND.
 2. Press Up or Down for Quick or Full. Both erase the data area. Full
    also tests usable blocks and updates the bad-block bitmap. It takes
    longer and adds wear.
-3. Press Left or Right for stock 64 KiB or experimental aligned 32 KiB
-   clusters. Press **A** to review. **B** cancels before the erase.
+3. Press Left or Right to select stock 64 KiB or experimental 32 KiB.
+   Carts up to 1 GiB also offer experimental 16 KiB. Smaller clusters can
+   save space on small files but increase the number of FAT entries.
+   A 2 GiB cart would exceed FAT16 limits at 16 KiB.
+   Press **A** to review. **B** cancels before the erase.
 4. Only if you intend to erase the cart, release all buttons, then hold
    **L + R** and press **A**. Keep power connected until the result.
-5. Wait for **Verified 32 KiB clusters** or **Verified 64 KiB clusters**.
+5. Wait for the selected cluster size to show as verified.
    XuluDisk restarts the driver and checks the logical boot sector against
    the expected filesystem. A mismatch or read failure stops here.
 6. Power off. Restore the menu and files with nrioTool or USB. If the
    format stopped, check the cart with nrioTool before restoring files.
 
-Native format requires a mounted N-Card and a clear save journal. For a
-missing filesystem use nrioTool from independent storage. The firmware
-checks both boot maps before confirmation, rechecks the save journal,
-unmounts FAT, then repeats the geometry and map checks. It runs from RAM
+If FAT mounts, XuluDisk requires a clear save journal and unmounts FAT
+before formatting. If FAT cannot mount, XuluDisk can rebuild a missing
+map but cannot check pending saves. Back up SRAM and any recoverable
+files with nrioTool first. If the boot maps fail verification or the map
+area contains unrecognized data, stop and review Check Cart.
+XuluDisk checks both boot maps and geometry again before writing. It runs from RAM
 and only permits writes to the data and applicable FTL metadata regions.
 The separate SD preview omits the writer.
 

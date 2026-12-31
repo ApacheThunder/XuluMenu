@@ -104,20 +104,25 @@ replay(image,sym,normal,keys=L|R,fault='journal',buttons=[UP,A,X],reason='Check 
 print('PASS guarded stock boot, USB rescue, format warning, cancellation and failed journal locks')
 
 options=[UP,UP,A]
-replay(image,sym,normal+['journal'],keys=L|R,buttons=options+[B])
-replay(image,sym,normal,keys=L|R,fat=False,buttons=options,reason='FAT mount failed')
+replay(image,sym,normal+['journal','format plan'],keys=L|R,buttons=options+[B],format_keys=True)
+replay(image,sym,normal+['format plan'],keys=L|R,fat=False,buttons=options+[B],format_keys=True)
 replay(image,sym,normal,keys=L|R,fault='journal',buttons=options,reason='Check pending save')
 replay(image,sym,normal+['journal','journal','payload 3'],keys=L|R,buttons=[UP,A,X,A,Y])
+checked=normal+['journal','format plan','format plan']
+confirm=[0,L|R,L|R|A]
 for full in (0,1):
-    for aligned in (0,1):
-        review=options+[DOWN]*full+[16]*aligned+[A]
-        checked=normal+['journal','format plan']
+    for index,kib in enumerate((64,16,32)):
+        review=options+[DOWN]*full+[16]*index+[A]
         for cancel in ([B],[L|R|A,B],[0,A,B],[0,L|R|A|B]):
             replay(image,sym,checked,keys=L|R,buttons=review+cancel,format_keys=True)
-        replay(image,sym,checked+['journal','unmount',('format',full,aligned)],
-               keys=L|R,buttons=review+[0,L|R,L|R|A],format_keys=True)
-replay(image,sym,checked,keys=L|R,buttons=options+[A],format_keys=True,fault='bad plan',reason='Check boot maps')
-print('PASS native format options, release, cancel, chord, journal recheck, unmount and unsafe map')
+        replay(image,sym,checked+['journal','unmount',('format',full,kib)],
+               keys=L|R,buttons=review+confirm,format_keys=True)
+        replay(image,sym,normal+['format plan','format plan',('format',full,kib)],
+               keys=L|R,fat=False,buttons=review+confirm,format_keys=True)
+replay(image,sym,normal+['journal','format plan'],keys=L|R,buttons=options,format_keys=True,fault='bad plan',reason='Check boot maps')
+replay(image,sym,checked,keys=L|R,buttons=options+[A],format_keys=True,fault='changed plan',reason='Check boot maps')
+replay(image,sym,checked+['journal','unmount',('format',0,32)],keys=L|R,buttons=options+[16,A]+confirm,format_keys=True,fault='large')
+print('PASS mounted and unmounted format, release, cancel, journal, 2 GiB limit and changed map')
 
 # Compare each returned boot sector through the final linked UI, using a
 # host copy of the same formatter to simulate the sector read from storage.
@@ -132,13 +137,15 @@ with TemporaryDirectory() as tmp:
     stock_sector=sector.raw
     assert lib.udisk_build_aligned_32k_boot_sector(488064,sector,ctypes.byref(ctypes.c_uint()))
     small_sector=sector.raw
+    assert lib.udisk_build_aligned_boot_sector(32,488064,sector,ctypes.byref(ctypes.c_uint()))
+    layouts={64:stock_sector,16:sector.raw,32:small_sector}
     for full in (0,1):
-        for aligned in (0,1):
+        for aligned,kib in enumerate(layouts):
             review=options+[DOWN]*full+[16]*aligned+[A]
-            for data in (small_sector,stock_sector,b''):
+            for data in (*layouts.values(),b''):
                 reason='Cannot reread FAT' if not data else 'FAT readback mismatch'
-                if data==(small_sector if aligned else stock_sector):
-                    reason='Verified %d KiB clusters'%(32 if aligned else 64)
-                replay(image,sym,checked+['journal','unmount',('format',full,aligned),'reopen','read back','closed'],
+                if data==layouts[kib]:
+                    reason='Verified %d KiB clusters'%kib
+                replay(image,sym,checked+['journal','unmount',('format',full,kib),'reopen','read back','closed'],
                        keys=L|R,buttons=review+[0,L|R,L|R|A],format_keys=True,formatted=data,reason=reason)
-print('PASS 12 native format readbacks including mismatched and unreadable FAT boot sectors')
+print('PASS 24 native format readbacks including mismatched and unreadable FAT boot sectors')
