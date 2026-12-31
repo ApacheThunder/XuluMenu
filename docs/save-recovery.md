@@ -97,3 +97,15 @@ without a consistent pair of ECC copies. Normal save restoration still
 writes changed data and requires strict readback of all three copies.
 If recovery fails, preserve the save, its backups and any pending journal.
 Do not reallocate the registered banks.
+
+## Interrupted launch before the game started
+
+If the only journal is `DSYSTEM/lastsave.sdb.xulu-new`, XuluMenu checks all
+three copies of the ordinary save path and their checksums. If the record
+matches exactly, the menu moves it to the first free `UNSENT00.SDB` through
+`UNSENT99.SDB` in the same folder and verifies the contents. These files
+record paths. They contain no game progress.
+
+If a live or old journal is present, the temporary file is damaged, or it
+describes a banked save, keep all the files and take a save snapshot before
+attempting recovery. Do not delete the temporary file to clear the message.

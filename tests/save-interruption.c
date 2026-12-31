@@ -207,8 +207,28 @@ static void corrupt_matrix(int bank)
     printf("PASS journal truncation and damaged copies, bank %d geometry %u\n",bank,geometry);
 }
 
+static void unpublished_matrix(void)
+{
+    const char *tmp = JOURNAL ".xulu-new";
+    const char *archived = "fat:/dsystem/UNSENT01.SDB";
+    for (int i=0; i<4; ++i) {
+        setup(i==3 ? 0 : -1);
+        assert(!rename(JOURNAL,tmp));
+        put("fat:/dsystem/UNSENT00.SDB",other,length);
+        if (i==1) { record[length-1]^=1; put(tmp,record,length); }
+        if (i==2) put(JOURNAL ".xulu-old",other,length);
+        assert(!!stage(window)==(i==0));
+        assert(equal(i==0 ? archived : tmp,record,length));
+        assert(equal("fat:/dsystem/UNSENT00.SDB",other,length));
+        assert(equal(SAVE,before,bytes) && !changes());
+        assert(!chdir(".."));
+    }
+}
+
 int main(void)
 {
+    geometry=128;
+    unpublished_matrix();
     for (geometry = 64; geometry <= 128; geometry *= 2)
         for (int bank = -1; bank <= 1; ++bank) {
             restart_matrix(bank, INTERRUPT);
