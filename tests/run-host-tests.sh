@@ -23,6 +23,8 @@ sh tests/save-interruption.sh
 python3 tests/save-integrity.py
 build "$test/native-retail-slot.c" "$src/retail-slot.c" -o "$tmp/retail-slot"
 build "$test/native-rom-map.c" "$src/rom-map.c" "$src/launch-check.c" -o "$tmp/rom-map"
+build -DXULU_MENU "$test/format-rom-map.c" "$src/rom-map.c" "$src/launch-check.c" "$root/arm9/source/format/runtime.c" -o "$tmp/format-map"
+"$tmp/format-map"
 build "$test/native-save-session.c" "$src/save-session.c" -o "$tmp/save-session"
 build "$test/native-save-transport.c" "$src/save-transport.c" "$src/save-record.c" \
     "$src/save-files.c" "$src/save-session.c" "$src/banked.c" "$src/bank-patch.c" "$test/no-bank-device.c" -o "$tmp/save-transport"

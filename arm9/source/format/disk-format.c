@@ -73,10 +73,10 @@ bool disk_run(const struct disk_plan *expected,bool full,unsigned kib,
 {
     struct disk_plan current;
     *result=(struct udisk_native_format_report){.stage=UDISK_FORMAT_CHECK};
-    if (kib!=64 && kib!=32 && (kib!=16 || expected->sectors>0x200000)) return false;
+    if (!udisk_format_type(expected->sectors,kib)) return false;
     if (!disk_plan_read(&current) || memcmp(expected,&current,sizeof current)) return false;
     if (!full) current.first_page+=0x100000/PAGE; // Quick preserves the bad-block bitmap.
     const struct udisk_native_format_io io={&current,read_record,erase_record,write_record,callback};
     uint32_t data_lba;
-    return format(&io,current.sectors,current.pages,result,full,kib*2,kib==64?NULL:&data_lba);
+    return udisk_native_cluster_format(&io,current.sectors,current.pages,result,full,kib,&data_lba);
 }

@@ -121,7 +121,7 @@ for full in (0,1):
                keys=L|R,fat=False,buttons=review+confirm,format_keys=True)
 replay(image,sym,normal+['journal','format plan'],keys=L|R,buttons=options,format_keys=True,fault='bad plan',reason='Check boot maps')
 replay(image,sym,checked,keys=L|R,buttons=options+[A],format_keys=True,fault='changed plan',reason='Check boot maps')
-replay(image,sym,checked+['journal','unmount',('format',0,32)],keys=L|R,buttons=options+[16,A]+confirm,format_keys=True,fault='large')
+replay(image,sym,checked+['journal','unmount',('format',0,16)],keys=L|R,buttons=options+[16,A]+confirm,format_keys=True,fault='large')
 print('PASS mounted and unmounted format, release, cancel, journal, 2 GiB limit and changed map')
 
 # Compare each returned boot sector through the final linked UI, using a

@@ -154,10 +154,11 @@ native formatter has only been tested on simulated NAND.
 2. Press Up or Down for Quick or Full. Both erase the data area. Full
    also tests usable blocks and updates the bad-block bitmap. It takes
    longer and adds wear.
-3. Press Left or Right to select stock 64 KiB or experimental 32 KiB.
-   Carts up to 1 GiB also offer experimental 16 KiB. Smaller clusters can
-   save space on small files but increase the number of FAT entries.
-   A 2 GiB cart would exceed FAT16 limits at 16 KiB.
+3. Press Left or Right to choose a filesystem and cluster size. Stock
+   64 KiB is **(recommended)**. FAT12 always uses 64 KiB. FAT16 offers
+   16, 32 or 64 KiB where the cluster count allows. On 2 GiB carts,
+   16 KiB uses experimental FAT32. Stock uDisk 1.45 boot has passed
+   in emulation on this layout. Physical compatibility remains unverified.
    Press **A** to review. **B** cancels before the erase.
 4. Only if you intend to erase the cart, release all buttons, then hold
    **L + R** and press **A**. Keep power connected until the result.

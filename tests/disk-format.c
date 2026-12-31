@@ -70,9 +70,9 @@ bool nand_program_page(u32 page,const u8 *record) {
     return true;
 }
 int main(void) {
-    for (unsigned n=64;n<=128;n*=2) for (int mode=0;mode<6;++mode) {
-        bool full=mode&1; unsigned kib=64u>>(mode/2);
-        chip=(struct nand_geometry){123,n==64?0x40000:0x200000,n};
+    for (unsigned n=64;n<=128;n*=2) for (int mode=0;mode<8;++mode) {
+        bool full=mode&1; unsigned kib=mode>=6?16:64u>>(mode/2);
+        chip=(struct nand_geometry){123,mode>=6?0x400000:n==64?0x80000:0x200000,n};
         data_page=64*n;
         floor_page=data_page-(full?1024:512);
         used=mutations=0;
@@ -87,8 +87,8 @@ int main(void) {
         assert(disk_plan_read(&plan));
         if (n==128) {
             const unsigned keep=chip.sectors;
-            chip.sectors=0x400000;
-            assert(disk_plan_read(&plan) && !disk_run(&plan,full,16,NULL,&result));
+            chip.sectors=0x40000;
+            assert(disk_plan_read(&plan) && !disk_run(&plan,full,32,NULL,&result));
             assert(!mutations);
             chip.sectors=keep;
             assert(disk_plan_read(&plan));
@@ -108,10 +108,27 @@ int main(void) {
         assert(records[boot][13]==kib*2);
         const uint8_t *b=records[boot];
         unsigned root=b[14]+256*b[15]+2*(b[22]+256*b[23]);
+        if (mode>=6) {
+            assert(!b[17] && !b[18] && !b[22] && !b[23] && b[44]==2);
+            assert(!memcmp(b+82,"FAT32   ",8));
+            unsigned span=b[36]+256*b[37];
+            root=32+span*2;
+            unsigned bk=find(data_page+62*n/4+1);
+            assert(bk<used && !memcmp(b,records[bk]+1024,512));
+            assert(!memcmp(b+512,records[bk]+1536,512));
+            assert(!memcmp(b+512,"RRaA",4) && !memcmp(b+512+484,"rrAa",4));
+            assert((result.sectors-root)/32>=65525);
+            for (unsigned pos=0; pos<span; pos+=4) {
+                unsigned one=find(data_page+62*n/4+(32+pos)/4);
+                unsigned two=find(data_page+62*n/4+(32+span+pos)/4);
+                assert(one<used && two<used && !memcmp(records[one],records[two],PAGE_SIZE));
+                if (!pos) assert(records[one][8]==255 && records[one][12]==0);
+            }
+        }
         unsigned page=find(data_page+62*n/4+root/4);
         assert(page<used);
         const uint8_t *label=records[page]+512*(root%4);
-        assert(!memcmp(label,b+43,11) && label[11]==8 && label[32]==0);
+        assert(!memcmp(label,b+(mode>=6?71:43),11) && label[11]==8 && label[32]==0);
         assert(result.map_address==(data_page-512)*PAGE_SIZE);
         assert(result.bitmap_address==(full?(data_page-1024)*PAGE_SIZE:0));
         printf("PASS %u pages, %s, %u KiB, protected prefix and preflight failures\n",

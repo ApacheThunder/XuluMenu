@@ -532,10 +532,12 @@ extern "C" __attribute__((noinline)) void bridgeFiles() {
             if (report.formatState==Report::Options) {
                 if (k==KEY_UP || k==KEY_DOWN) report.fullFormat=!report.fullFormat;
                 if (k==KEY_LEFT || k==KEY_RIGHT) {
-                    // 2 GiB exceeds the FAT16 cluster count at 16 KiB.
-                    const unsigned minKiB=plan.sectors<=0x200000?16:32;
-                    const unsigned size=report.clusterKiB;
-                    report.clusterKiB=k==KEY_LEFT ? (size==minKiB?64:size/2) : (size==64?minKiB:size*2);
+                    unsigned kib=report.clusterKiB;
+                    do {
+                        kib=k==KEY_LEFT ? (kib==16?64:kib/2) : (kib==64?16:kib*2);
+                    } while (!udisk_format_type(plan.sectors,kib));
+                    report.clusterKiB=kib;
+                    report.fatBits=udisk_format_type(plan.sectors,kib);
                 }
                 if (k==KEY_A) {
                     released=false;
@@ -641,6 +643,7 @@ extern "C" __attribute__((noinline)) void bridgeFiles() {
                 report.details=report.rescue=report.formatMenu=false;
                 report.fullFormat=false;
                 report.clusterKiB=64;
+                report.fatBits=udisk_format_type(plan.sectors,64);
                 report.formatState=Report::Options;
                 report.confirm=true;
             } else requestStock();

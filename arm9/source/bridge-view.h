@@ -51,7 +51,7 @@ struct Report {
 
     enum FormatState { Closed, Options, Review, Progress, Success, Stopped } formatState;
     bool fullFormat;
-    unsigned clusterKiB;
+    unsigned clusterKiB, fatBits;
     char formatInfo[44];
     bool startup;
     int firstLine;
@@ -219,8 +219,12 @@ struct Canvas {
             center(35,"Format N-Card",cyan);
             box(8,58,240,124,card,6);
             center(69,r.fullFormat?"Full Format":"Quick Format",ink);
-            center(91,r.clusterKiB==16?"16 KiB clusters (experimental)":r.clusterKiB==32?"32 KiB clusters (experimental)":"64 KiB clusters (stock)",r.clusterKiB==64?lime:amber);
-            center(119,r.fullFormat?"Tests each usable block.":"Skips the full block test.",muted);
+            center(91,r.fatBits==12?"FAT12 64 KiB (recommended)":
+                      r.fatBits==32?"FAT32 16 KiB (experimental)":
+                      r.clusterKiB==64?"FAT16 64 KiB (recommended)":
+                      r.clusterKiB==32?"FAT16 32 KiB":"FAT16 16 KiB",r.clusterKiB==64?lime:amber);
+            center(119,r.clusterKiB!=64?"Stock boot untested":
+                       r.fullFormat?"Tests each usable block.":"Skips the full block test.",muted);
             center(145,"Erases games, saves and menu!",coral);
             return;
         }
@@ -285,7 +289,7 @@ struct Canvas {
             if (r.formatState==Report::Options) {
                 center(26,"XuluDisk format options",cyan);
                 center(54,r.fullFormat?"Up / Down     < Full >":"Up / Down     < Quick >",ink);
-                center(79,r.clusterKiB==16?"Left / Right   < 16 KiB >":r.clusterKiB==32?"Left / Right   < 32 KiB >":"Left / Right   < 64 KiB >",ink);
+                center(79,r.fatBits==12?"< FAT12 64 KiB >":r.fatBits==32?"< FAT32 16 KiB >":r.clusterKiB==16?"< FAT16 16 KiB >":r.clusterKiB==32?"< FAT16 32 KiB >":"< FAT16 64 KiB >",ink);
                 center(111,r.unchecked?"Cannot check pending saves.":"Back up all cart files first.",amber);
                 center(145,"A  Review     B  Cancel",cyan);
             } else if (r.formatState==Report::Review) {
