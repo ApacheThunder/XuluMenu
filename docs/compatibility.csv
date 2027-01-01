@@ -26,3 +26,5 @@ VPFV,0,Phineas and Ferb Ride Again,melonDS,256 MiB virtual,unknown,xulumenu.dsi,
 IRDO,0,Pokémon White 2,melonDS,1 GiB virtual,unknown,xulumenu.dsi external DSi BIOS,DSi,4 Mbit,lab115,partial,untested,Complete copy stalled after naming sequence. Use DS mode
 IRBO,0,Pokémon Black,melonDS,512 MiB virtual,unknown,xulumenu.dsi,DSi,4 Mbit,2be45b9,pass,untested,Loaded test trainer and interacted without stock backup
 IRAO,0,Pokémon White,melonDS,512 MiB virtual,unknown,xulumenu.dsi,DSi,4 Mbit,2be45b9,pass,untested,Loaded test trainer and interacted with invalid stock backup
+IRDO,0,Pokémon White 2,melonDS,1 GiB virtual default,unknown,xulumenu.dsi external DSi BIOS,DSi,4 Mbit,a85e36a,pass,pass,Complete image passed rival naming and cold reload in Aspertia City. Earlier stall remains unexplained
+IRDO,0,Pokémon White 2,melonDS,1 GiB virtual DS-Linker,unknown,xulumenu.dsi external DSi BIOS,DSi,4 Mbit,a85e36a,pass,pass,Complete image passed rival naming and cold reload in Aspertia City. Earlier stall remains unexplained

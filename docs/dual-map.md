@@ -14,7 +14,7 @@ If mapping fails, preserve the game and save, photograph the message and power o
 
 ## Coverage
 
-Native IREO reached gameplay and reloaded an Aspertia City save in the emulator. **English White 2 (IRDO, revision 0)** can stall after naming the rival in native DSi mode. This reproduced on 1 GiB and 2 GiB virtual carts, including with the DS-Linker read model. The same complete image passed rival naming and reached the town in direct DSi emulation. A new save file alone does not prove progress was saved.
+Native IREO reached gameplay and reloaded an Aspertia City save in the emulator. **English White 2 (IRDO, revision 0)** previously stalled after rival naming on 1 GiB and 2 GiB virtual carts. Later native DSi runs with the complete image saved in Aspertia City and reloaded the bedroom on a 1 GiB virtual cart with both the default and DS-Linker controller settings. The cause of the earlier stall remains unknown. Choose DS mode if it recurs.
 
 For a complete image the DSi browser offers **A** for DS once, **X** for experimental DSi or **B** to go back before save setup. Set **DS** in Game Info to skip the prompt. With Separate saves enabled, DS mode uses the DS file. Incomplete DSi images retain the existing missing-data warning and DS fallback.
 

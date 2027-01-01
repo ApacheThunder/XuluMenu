@@ -11,6 +11,11 @@ Press **START** in XuluMenu, select **Check game data**, change it with Left or 
 
 **Off** skips the full data scan for games using banked saves. The launcher still checks the header, filesystem mapping, split chunks and repairs flagged in a matching verification record. It leaves the verification cache unchanged. Damage outside those checks can go unnoticed, including repairs that no longer have a matching record. Turn this on for unreliable carts. Hold **L** while launching with **A** for a one-time full check.
 
+In a 512 MiB White 2 test on the same 1 GiB virtual cart, the first
+mapped read was observed about 780 emulated frames after launch selection
+with quick checks and 9,840 with the full scan. Sampling was every 60
+frames. Both runs verified seven map samples. Actual card speeds vary.
+
 ## Split ROM chunks
 
 One B7 entry represents one continuous 16 KiB range. During a pending
