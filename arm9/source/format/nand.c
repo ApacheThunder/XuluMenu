@@ -1,4 +1,5 @@
 /* From nrioTool arm9/source/recovery_nand/nand.c via tools/sync-disk-format.py */
+#include "geometry.h"
 #include "raw_nand.h"
 #include "disk-slot.h"
 
@@ -163,12 +164,20 @@ bool nand_read_sector(u32 column, u8 *buffer)
     REG_CARD_COMMAND[1] = 0;
     if (!nrio_slot1_allowed()) return false;
     REG_ROMCTRL = 0xa1000000;
-    for (u32 i = 0; i < SECTOR_SIZE; i += 4) {
-        u32 word;
-        if (!receive_word(&word)) {
-            return false;
+    // SD dump buffers are aligned. Keep unaligned callers safe on ARM9
+    // and leave the Slot-1 polling and command sequence unchanged.
+    if (!((uintptr_t)buffer & 3)) {
+        for (u32 i = 0; i < SECTOR_SIZE; i += 4) {
+            u32 word;
+            if (!receive_word(&word)) return false;
+            __builtin_memcpy(__builtin_assume_aligned(buffer + i, 4), &word, sizeof word);
         }
-        store_word(buffer + i, word);
+    } else {
+        for (u32 i = 0; i < SECTOR_SIZE; i += 4) {
+            u32 word;
+            if (!receive_word(&word)) return false;
+            store_word(buffer + i, word);
+        }
     }
     return wait_idle();
 }
@@ -252,27 +261,8 @@ bool nand_probe(struct nand_geometry *geometry)
     if (!nand_read_probe_id(&geometry->id)) {
         return false;
     }
-    u8 maker = geometry->id;
-    if (maker != 0xec && maker != 0xad && maker != 0x2c && maker != 0x98) {
-        return false;
-    }
-
-    // The original NRIO geometry subtracts 64 blocks for the hidden region.
-    // Recover the full physical capacity by using the complete block count.
-    u8 device = geometry->id >> 8;
-    u32 sectors_per_128_mib = 128 * 1024 * 1024 / SECTOR_SIZE;
-    if (device == 0x74 || device == 0x79 || device == 0xc1 || device == 0xf1) {
-        geometry->sectors = sectors_per_128_mib;
-    } else if (device == 0x71 || device == 0xca || device == 0xda) {
-        geometry->sectors = sectors_per_128_mib * 2;
-    } else if (device == 0xcc || device == 0xdc) {
-        geometry->sectors = sectors_per_128_mib * 4;
-    } else if (device == 0xc3 || device == 0xd3) {
-        geometry->sectors = sectors_per_128_mib * 8;
-    } else if (device == 0xc5 || device == 0xd5) {
-        geometry->sectors = sectors_per_128_mib * 16;
-    }
-    geometry->pages_per_block = geometry->id & (0x20u << 24) ? 128 : 64;
+    geometry->sectors = nrio_nand_sectors(geometry->id);
+    geometry->pages_per_block = nrio_nand_pages(geometry->id);
     return geometry->sectors != 0;
 }
 
