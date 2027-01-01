@@ -59,6 +59,37 @@ int main(int argc,char **argv) {
     w(b,512+408,0x023803f4); w(b,512+412,0x02380400); w(b,512+416,0x02380200);
     w(b,512+1012,0x037f8000); w(b,512+1016,500);
     put(rom,b,sizeof b);
+    uint32_t runtime[]={0x52001234,42,0x02001238,11,0xd2000000,0};
+    const uint8_t *payload=(const uint8_t *)runtime;
+    ar_native=0;
+    assert(ar_runtime_data(rom,payload,sizeof runtime) && ar_selected.count==3);
+    assert(!ar_runtime_data(rom,payload,sizeof runtime) && ar_selected.count==3);
+    ar_selected.count=0;
+    assert(!ar_runtime_data(rom,payload,sizeof runtime-1));
+    assert(!ar_runtime_data(rom,payload,sizeof runtime-8));
+    assert(!ar_runtime_data(rom,payload+8,sizeof runtime-8));
+    ar_native=1;
+    assert(!ar_runtime_data(rom,payload,sizeof runtime));
+    ar_native=0;
+    const uint32_t invalid[]={0xe2001000,0x04000000,0x02380000,0x02000001,0xd6000000};
+    for (unsigned i=0;i<sizeof invalid/sizeof *invalid;i++) {
+        runtime[2]=invalid[i];
+        assert(!ar_runtime_data(rom,payload,sizeof runtime) && !ar_selected.count);
+    }
+    puts("PASS conditional runtime records, termination, user priority and range checks");
+    if (getenv("TEST_RUNTIME_PACK")) {
+        for (int i=1; i<argc; i++) {
+            uint8_t data[1024];
+            FILE *in=fopen(argv[i],"rb");
+            assert(in);
+            size_t n=fread(data,1,sizeof data,in);
+            assert(feof(in) && !ferror(in) && !fclose(in));
+            ar_selected.count=0;
+            assert(ar_runtime_data(rom,data,n) && ar_selected.count==4);
+        }
+        puts("PASS exact conditional records against synthetic SDK layout");
+        return 0;
+    }
     static struct ar_catalog c;
     assert(ar_catalog_open(rom,&c) && !ar_prepare(rom) && !ar_selected.count);
     // A stale sidecar must not override the shared database.

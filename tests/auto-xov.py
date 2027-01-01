@@ -17,6 +17,8 @@ with tempfile.TemporaryDirectory() as tmp:
     native=work/'arm9/source/native'
     native.mkdir(parents=True)
     (work/'data').mkdir()
+    (native.parent/'cheats.h').write_text('#include "' + str(root/'arm9/source/cheats.h') + '"')
+    (work/'nds.h').write_text('int isDSiMode(void);')
     src=root/'arm9/source/native/b7-apfix.inc'
     (native/src.name).write_bytes(src.read_bytes())
     game=work/'demo.nds'
@@ -31,7 +33,8 @@ with tempfile.TemporaryDirectory() as tmp:
     def compile_pack():
         subprocess.run([sys.executable,root/'tools/build-apfix.py'],cwd=work,check=True)
         subprocess.run(['cc','-std=gnu11','-DTEST_AUTO_XOV','-Wall','-Wextra','-Werror',
-                        '-O2','-I',native,root/'tests/xov.c','-lz','-o',app],check=True)
+                        '-O2','-I',native,'-I',work,'-ffunction-sections','-Wl,--gc-sections',
+                        root/'tests/xov.c','-DXULU_MENU=1',root/'arm9/source/cheats.c','-lz','-o',app],check=True)
 
     def run():
         return subprocess.check_output([app,game])
@@ -109,3 +112,29 @@ with tempfile.TemporaryDirectory() as tmp:
             raise AssertionError('Program byte changed')
     assert game.read_bytes()==original
     print('PASS shared ARM9/ARM7 boundaries, bank-worker collision and protected byte checks')
+
+    cache.unlink()
+    # A runtime match must go through the compiled SDK/AR checks. No cache.
+    h=bytearray(original)
+    struct.pack_into('<H',h,350,0x1235)
+    struct.pack_into('<6I',h,40,0x02000000,256,512,0x02380000,0x02380000,1024)
+    struct.pack_into('<6I',h,512+180,0xe59f1034,0xe59f0034,0xe5810000,0xe59f1030,0xe59fe030,0xe12fff11)
+    struct.pack_into('<3I',h,512+236,0x02380198,0x0380fffc,0x037f8004)
+    struct.pack_into('<3I',h,512+408,0x023803f4,0x02380400,0x02380200)
+    struct.pack_into('<2I',h,512+1012,0x037f8000,500)
+    game.write_bytes(h)
+    record=struct.pack('<6I',0x52001234,42,0x02001238,11,0xd2000000,0)
+    (files/'cht/DEMO-1235.bin').write_bytes(record)
+    compile_pack()
+    assert run()==record
+    assert not subprocess.check_output([app,game],env=native_mode)
+    assert not subprocess.check_output([app,game],env=worker)
+    for ext in ('.NOAP','.XOV'):
+        marker=game.with_suffix(ext)
+        marker.touch()
+        assert not run()
+        marker.unlink()
+    h[512+180]^=1
+    game.write_bytes(h)
+    assert not run()
+    print('PASS runtime pack selection, SDK, mode, bank collision and manual precedence')

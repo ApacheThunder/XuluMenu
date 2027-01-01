@@ -1,5 +1,7 @@
 // Host replay of the launcher's real XOV parser with synthetic sector addresses.
+#ifndef XULU_MENU
 #define XULU_MENU
+#endif
 #include "../arm9/source/native/rom-map.h"
 #include "../arm9/source/native/b7-cache.h"
 #include <stdio.h>
@@ -45,7 +47,10 @@ int main(int argc,char **argv)
         struct stat st;
         char cache[32]={0};
         assert(!stat(argv[1],&st));
-        return ap_prepare(argv[1],st.st_size,cache,policy)?0:1;
+        if (!ap_prepare(argv[1],st.st_size,cache,policy)) return 1;
+        if (ar_selected.count)
+            assert(fwrite(ar_selected.line,8,ar_selected.count,stdout)==ar_selected.count);
+        return 0;
     }
 #endif
     assert(argc==4);

@@ -9,7 +9,20 @@ Run `make` and install the resulting xmenu.dat or xulumenu.dsi as usual. Both co
 3. Otherwise the launcher checks the stored title code and header CRC16. If the entire entry fits the data-overlay rules, it constructs XOV1 directly from affected original chunks. Unsupported entries and unmatched titles follow normal launch without an automatic overlay.
 4. Before the map is built the launcher writes or reuses a content-named file such as DSYSTEM/28E66B29.XOV. It verifies the bytes before use and rebuilds the cartridge map through the normal FAT and NAND checks. The original game file stays unchanged.
 
-Each cache uses a 16 KiB index plus 16 KiB per changed chunk, subject to FAT allocation. A changed payload produces a new name. Older cache files may remain. Keep other DSYSTEM files and saves intact. If a cache is incomplete, conflicting, out of space or cannot be published, launch stops. Back up the affected file and its transaction files before recovery, or use the per-game opt-out. The package does not execute runtime cheats, patch staged CPUs or apply only part of a mixed entry. RAM availability can limit large overlays.
+Each cache uses a 16 KiB index plus 16 KiB per changed chunk, subject to FAT allocation. A changed payload produces a new name. Older cache files may remain. Keep other DSYSTEM files and saves intact. If a cache is incomplete, conflicting, out of space or cannot be published, launch stops. Back up the affected file and its transaction files before recovery, or use the per-game opt-out. The overlay builder skips entire mixed entries and never edits the staged CPUs. RAM availability can limit large overlays.
+
+## Conditional runtime records
+
+A separate DS-mode path accepts exact title and CRC matches from the
+bundled pack. It checks the ARM7 layout and accepts only guarded,
+fixed-address RAM writes with a complete reset terminator. The interpreter
+can read Timer 0 for a halfword condition. Timer writes remain blocked.
+
+A manual XOV, a NOAP marker or selected user codes take priority. Native
+DSi mode, banked saves, dual maps, wildcard checksums, inline programs and
+computed writes are excluded from automatic runtime records. The original
+ROM and the user's code selection stay unchanged. The four YKW records
+passed parser tests on a synthetic SDK layout. Gameplay remains unverified.
 
 ## Optional manual overlays
 
@@ -63,4 +76,4 @@ Put Game.XOV alongside Game.nds in the N-Card filesystem. The launcher still use
 
 The importer matches the four-byte title code and stored header CRC16. It accepts a single ordinary IPS entry with all writes in the region between the end of ARM9 and the start of ARM7. It handles literal and run-length records in order, including overlaps and chunk crossings. The XOV reserved-chunk rules still apply. A match does not establish that a game works.
 
-Runtime cheats, ARM9-only entries, resizing records, ambiguous matches and mixed entries with any unsupported write are rejected as a whole. No partial overlay is published. The importer checks the packed index and bounds but cannot authenticate the source. Use the generated data/apfix.pck to test the same revision as the build.
+The offline XOV importer cannot represent runtime actions. Runtime cheats, ARM9-only entries, resizing records, ambiguous matches and mixed entries with any unsupported write are rejected as a whole. No partial overlay is published. The importer checks the packed index and bounds but cannot authenticate the source. Use the generated data/apfix.pck to test the same revision as the build.

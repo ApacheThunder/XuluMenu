@@ -65,3 +65,12 @@ for addr in [0x02004940,0x0200495c,0x02004980,0x02004a00,0x02004d3c,hook,hook+4]
 run([(base,222)],site=hook)
 assert read()==struct.pack("<I",222)
 print("PASS dual-map protected ranges, including pointer and spanning writes")
+
+for timer,expected in [(10,0),(3,1)]:
+    u.mem_write(0x04000100,struct.pack("<H",timer))
+    u.mem_write(base,bytes(4))
+    run([(0x74000100,5),(base,1),(0xd2000000,0)])
+    assert read()==struct.pack("<I",expected)
+    run([(0x14000100,123)])
+    assert bytes(u.mem_read(0x04000100,2))==struct.pack("<H",timer)
+print("PASS Timer 0 condition reads and write refusal")
