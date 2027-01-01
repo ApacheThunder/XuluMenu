@@ -28,3 +28,4 @@ IRBO,0,Pokémon Black,melonDS,512 MiB virtual,unknown,xulumenu.dsi,DSi,4 Mbit,2b
 IRAO,0,Pokémon White,melonDS,512 MiB virtual,unknown,xulumenu.dsi,DSi,4 Mbit,2be45b9,pass,untested,Loaded test trainer and interacted with invalid stock backup
 IRDO,0,Pokémon White 2,melonDS,1 GiB virtual default,unknown,xulumenu.dsi external DSi BIOS,DSi,4 Mbit,a85e36a,pass,pass,Complete image passed rival naming and cold reload in Aspertia City. Earlier stall remains unexplained
 IRDO,0,Pokémon White 2,melonDS,1 GiB virtual DS-Linker,unknown,xulumenu.dsi external DSi BIOS,DSi,4 Mbit,a85e36a,pass,pass,Complete image passed rival naming and cold reload in Aspertia City. Earlier stall remains unexplained
+IRBO,0,Pokémon Black,melonDS,512 MiB virtual separated banks,unknown,xulumenu.dsi to xmenu.dat to xulumenu.dsi,DSi/DS,4 Mbit,lab121,pass,pass,Pending native save loaded in DS and DS save loaded in DSi. Both rollbacks matched the preceding save

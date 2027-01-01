@@ -20,3 +20,20 @@ For English White 2 revision 0 with a complete image and the default DSi launch 
 3. Run `python3 dual/verify-save.py VOLUME --code IRDF --native --story-log STORY --restart-log RESTART` with the actual title code and the two complete activity logs. The verifier checks for a write after frame 23400 and no reinitialization through frame 6300 on restart. This checks for a changed, nonblank 512 KiB .dsi.SAV and a separate rollback file. The original DS check still defaults to IREO.SAV. When starting DS mode without an existing save, perform two separate saves with a full writeback and reload between them before testing rollback. The first save has no predecessor to preserve.
 
 The counters and file checks complement the on-screen confirmation. A changed file alone cannot establish that the game accepted the save. Keep out-of-range B7 reports visible on unmeasured devices. The 2555D5EC emulator profile models the linear lookup observed on a DS-Linker.
+
+## Pokémon Black and White shared saves
+
+For the original games, start with a named trainer. Keep separate copies
+of the initial save, the save written in DSi mode and the next save
+written in DS mode. Run the following from the menu source directory.
+
+```sh
+python3 tests/bw-shared-switch.py GAME.nds initial.SAV after-dsi.SAV after-ds.SAV
+```
+
+This host test uses temporary banks at 004C0000 and 00540000. It checks
+both active halves, both erase geometries, malformed owner records,
+rollback files and a stale save followed by a retry. The input files
+stay unchanged. For a console check, switch directly to the other
+launcher after the game finishes saving. Confirm the new position in
+both directions with **Separate saves** off.

@@ -102,7 +102,8 @@ with tempfile.TemporaryDirectory() as tmp:
             lib.set_half(1-active,second[(1-active)*half:][:half])
             lib.xulu_set_shared_save(False)
             owned=journal.read_bytes()
-            for bad in (owned[:-1],owned[:-7]+b'BAD'+code):
+            for bad in (owned[:-1],owned[:-7]+b'BAD'+code,
+                        owned[:-4]+b'OTHR',owned+b'X'):
                 journal.write_bytes(bad)
                 assert not lib.stage(second[active*half:][:half])
                 assert journal.read_bytes()==bad and ds.read_bytes()==first
