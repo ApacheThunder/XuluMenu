@@ -138,3 +138,39 @@ with tempfile.TemporaryDirectory() as tmp:
     game.write_bytes(h)
     assert not run()
     print('PASS runtime pack selection, SDK, mode, bank collision and manual precedence')
+
+    # Test the production compiler and its fallback checks with the pinned
+    # files. The guest body stays synthetic. No helper code is executed here.
+    import runpy
+    compiler=runpy.run_path(str(root/'tools/build-apfix.py'))
+    vendor=root/'third_party/nds-bootstrap'
+    raw=compiler['assemble'](vendor)
+    h[512+180]^=1
+    cases=[]
+    for index,crc in compiler['runtime_layouts'](raw):
+        code,key,pos,size,kind,_=struct.unpack_from('<4sHIIBB',raw,16+16*index)
+        assert size==120 and kind==1 and crc!=0xffff
+        blob=raw[pos:pos+size]
+        target=files/'cht'/f'{code.decode()}-{key:04X}.bin'
+        target.write_bytes(blob)
+        cases.append((code,crc,blob,target))
+    assert cases
+    compile_pack()
+    for code,crc,blob,target in cases:
+        h[12:16]=code
+        struct.pack_into('<H',h,350,crc)
+        game.write_bytes(h)
+        assert run()==blob[:24],code
+        assert not subprocess.check_output([app,game],env=native_mode)
+        assert not subprocess.check_output([app,game],env=worker)
+        h[350]^=1
+        game.write_bytes(h)
+        assert not run()
+        target.write_bytes(blob[:-1]+bytes([blob[-1]^1]))
+    compile_pack()
+    for code,crc,_,_ in cases:
+        h[12:16]=code
+        struct.pack_into('<H',h,350,crc)
+        game.write_bytes(h)
+        assert not run()
+    print('PASS',len(cases),'reviewed helpers, exact CRC, altered payload refusal')

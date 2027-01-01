@@ -74,3 +74,26 @@ for timer,expected in [(10,0),(3,1)]:
     run([(0x14000100,123)])
     assert bytes(u.mem_read(0x04000100,2))==struct.pack("<H",timer)
 print("PASS Timer 0 condition reads and write refusal")
+
+# Reserved storage is never an ordinary code destination. Only a DS
+# record with the dedicated metadata and a matching game word may use it.
+site=0x020009f8
+target=0x023ff100
+test=bytes(range(76))
+slot=start+2048+12+96*8
+u.mem_write(slot-8,struct.pack('<II',0x41504c42,76)+test)
+u.mem_write(target-4,b'Z'*84)
+lines=[(0x50000000|site,7),(site,9),(0xd2000000,0)]
+u.mem_write(site,struct.pack('<I',4))
+run(lines)
+assert bytes(u.mem_read(target-4,84))==b'Z'*84
+u.mem_write(site,struct.pack('<I',7))
+run(lines,site=0x10c)
+assert bytes(u.mem_read(target-4,84))==b'Z'*84
+u.mem_write(site,struct.pack('<I',7))
+run(lines)
+assert bytes(u.mem_read(target-4,84))==(b'Z'*84 if native else b'ZZZZ'+test+b'ZZZZ')
+assert bytes(u.mem_read(site,4))==struct.pack('<I',9)
+run([(target,123)])
+assert bytes(u.mem_read(target,4))==(b'ZZZZ' if native else test[:4])
+print("PASS guarded helper placement, boundaries and ordinary code isolation")
