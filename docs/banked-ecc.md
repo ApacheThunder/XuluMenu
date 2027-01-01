@@ -7,9 +7,9 @@ Hold **L** when pressing **A** to request a full check.
 
 ## Check game data
 
-Press **START** in XuluMenu, select **Check game data**, change it with Left or Right and press **START** to save. Both DS and DSi launches use this setting. It defaults to **On**, including on carts with older settings files.
+Press **START** in XuluMenu, select **Check game data**, change it with Left or Right and press **START** to save. Both DS and DSi launches use this setting. New setups and settings files without this option default to **Off**. Explicit selections are preserved.
 
-**Off** skips the full data scan for games using banked saves. The launcher still checks the header, filesystem mapping, split chunks and repairs flagged in a matching verification record. It leaves the verification cache unchanged. Damage outside those checks can go unnoticed, including repairs that no longer have a matching record. Leave this on for unreliable carts. Hold **L** while launching with **A** for a one-time full check.
+**Off** skips the full data scan for games using banked saves. The launcher still checks the header, filesystem mapping, split chunks and repairs flagged in a matching verification record. It leaves the verification cache unchanged. Damage outside those checks can go unnoticed, including repairs that no longer have a matching record. Turn this on for unreliable carts. Hold **L** while launching with **A** for a one-time full check.
 
 ## Split ROM chunks
 
