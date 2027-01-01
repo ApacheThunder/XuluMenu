@@ -258,6 +258,17 @@ int main(void)
     geometry = 128;
     setup(0);
     uint8_t padded[513] = {0};
+    put(JOURNAL,padded,512);
+    mode=FAIL;
+    point=1;
+    calls=0;
+    assert(stage(window) && !calls && equal(JOURNAL,padded,512));
+    mode=NORMAL;
+    put(JOURNAL ".xulu-new",record,length);
+    assert(!stage(window) && equal(JOURNAL,padded,512) && equal(JOURNAL ".xulu-new",record,length));
+    assert(!unlink(JOURNAL ".xulu-new"));
+    put(JOURNAL,padded,511);
+    assert(!stage(window) && equal(JOURNAL,padded,511));
     padded[512] = 0x7a;
     put(JOURNAL, padded, sizeof padded);
     assert(!stage(window) && equal(JOURNAL, padded, sizeof padded));

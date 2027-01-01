@@ -203,6 +203,23 @@ static void file_roundtrip(struct mock *mock, const struct xulu_sram_bus *bus)
     assert(!xulu_stage_native_save("Classic Word Games - DSi Test.nds", bus, 2));
     assert(mock->reads == prior_reads && mock->writes == prior_writes);
     assert(access("fat:/dsystem/lastsave.sdb", F_OK) != 0);
+    // Stock XMenu leaves an empty file or one zero-filled sector after
+    // writeback. Opening the browser must not rotate or delete either.
+    const char *marker="fat:/dsystem/lastsave.sdb";
+    uint8_t zeros[512]={0};
+    for (unsigned n=0;n<=512;n+=512) {
+        target=fopen(marker,"wb");
+        assert(target && fwrite(zeros,1,n,target)==n && !fclose(target));
+        for (unsigned attempt=0;attempt<2;attempt++) {
+            assert(xulu_stage_native_save(NULL,bus,0));
+            target=fopen(marker,"rb");
+            assert(target);
+            for (unsigned i=0;i<n;i++) assert(fgetc(target)==0);
+            assert(fgetc(target)==EOF && !ferror(target) && !fclose(target));
+        }
+    }
+    assert(mock->reads==prior_reads && mock->writes==prior_writes);
+    puts("PASS repeated stock completion markers stay idle until the next game");
     assert(xulu_stage_native_save(game, bus, 2) && sram[0] == 0x31);
     sram[0] = 0x62;
     assert(xulu_stage_native_save(NULL, bus, 0));

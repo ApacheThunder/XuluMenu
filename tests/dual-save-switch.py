@@ -56,6 +56,8 @@ with tempfile.TemporaryDirectory() as tmp:
             old = b'C'*half+b'D'*half
             new = b'E'*half+b'F'*half
             ds.write_bytes(old)
+            journal.write_bytes(bytes(active*512))
+            assert lib.stage(b'Z'*half) and journal.read_bytes()==bytes(active*512)
             start_native()
             assert loaded() == old
             lib.set_half(active,None)
