@@ -49,7 +49,16 @@ def inspect(path, profiles, revisions):
             pair=(zlib.crc32(normalized),pair[1])
             if pair!=(hcrc,crc) and (key,*pair) not in revisions:
                 return f'{tag} different ARM9 or layout'
-        code=codeCompression.decompress(image)
+        # Repacked images can retain bytes beyond compressedStaticEnd.
+        # The SDK starts decompression at the end recorded in module params.
+        magic=struct.pack('<II',0xdec00621,0x2106c0de)
+        params=image.find(magic,28,0x4000)
+        if params<28:
+            return f'{tag} missing SDK module parameters'
+        end=struct.unpack_from('<I',image,params-8)[0]-base
+        if not params+8<=end<=len(image):
+            return f'{tag} invalid compressed ARM9 end'
+        code=codeCompression.decompress(image[:end])
         signature=struct.pack('<II',0x0a0ab4f0,0x1c160600)
         if (code[0x980:0x984]!=struct.pack('<I',call) or
             code[hook-base:hook-base+8]!=signature or code.count(signature)!=1):

@@ -14,13 +14,13 @@ If mapping fails, preserve the game and save, photograph the message and power o
 
 ## Coverage
 
-Native IREO reached gameplay and reloaded an Aspertia City save in the emulator. **English White 2 (IRDO, revision 0)** can stall after naming the rival in native DSi mode. This reproduced on 1 GiB and 2 GiB virtual carts, including with the DS-Linker read model. A new save file alone does not prove progress was saved.
+Native IREO reached gameplay and reloaded an Aspertia City save in the emulator. **English White 2 (IRDO, revision 0)** can stall after naming the rival in native DSi mode. This reproduced on 1 GiB and 2 GiB virtual carts, including with the DS-Linker read model. The same complete image passed rival naming and reached the town in direct DSi emulation. A new save file alone does not prove progress was saved.
 
 For a complete image the DSi browser offers **A** for DS once, **X** for experimental DSi or **B** to go back before save setup. Set **DS** in Game Info to skip the prompt. With Separate saves enabled, DS mode uses the DS file. Incomplete DSi images retain the existing missing-data warning and DS fallback.
 
 French and Italian Black 2 and White 2 (IREF, IRDF, IREI and IRDI) each saved in the starting bedroom and reloaded the same player and location after a cold restart. All four exported volumes passed filesystem checks and retained a separate rollback file. See the [native replay procedure](../dual/REPLAY.md). The launcher verifies both tables and selects the lower table again after upper-bank staging. Native cartridge timing remains unmeasured.
 
-The six revision-zero game IDs are IREO, IRDO, IREF, IRDF, IREI and IRDI. Six additional header and ARM9 combinations share these layouts. A matching ID alone does not qualify a file. A changed 12-byte title is accepted if the header checksum is valid and the normalized header and both executable checks match a tested layout. NAND-save games and unknown large layouts are outside this feature.
+The six revision-zero game IDs are IREO, IRDO, IREF, IRDF, IREI and IRDI. Seven additional header and ARM9 combinations share these layouts. A matching ID alone does not qualify a file. A changed 12-byte title is accepted if the header checksum is valid and the normalized header and both executable checks match a tested layout. NAND-save games and unknown large layouts are outside this feature.
 
 English Black 2 saved and reloaded in the N-Card emulator with an instrumented Action Replay test. It also reloaded through the DS menu with just one usable 256 KiB map block. English White 2 and trimmed French Black 2 and Italian White 2 reached the introduction. These are early-game tests. Additional revision variants have only passed file checks.
 
@@ -37,3 +37,11 @@ The launcher prefers distinct map blocks. When just one validated 256 KiB block 
 The first 32 KiB of the upper bank uses the last two entries of its window. Full images require three identical final chunks. Shorter images must leave at least three full unused chunks and pass the shared padding checks. Seven mapped reads check both tables against the actual NAND data before starting the game.
 
 For local inspection, run `python3 dual/profile_check.py game.nds` with ndspy installed. Compile `dual/validate.c` with zlib for the loader's file checks. Use `dual/run-tests.sh` from a fixture directory with the N-Card emulator checkout as its argument. Use only disposable test images with `dual/guest-run.sh`. Its scripted inputs assume a fresh English Black 2 save, no cheats and the game already selected.
+
+
+Moon Black 2 beta 4.2 saved and reloaded in the starting bedroom in native
+DSi emulation. The exported shared save changed in both halves, retained a
+rollback file and passed a filesystem check. The ARM9 file keeps bytes beyond the SDK compressed end.
+The host checker uses that end for decompression and the complete stored
+image for revision checks. Run `python3 dual/test-entry.py` after building
+to exercise all six command sites and rejection of altered signatures.

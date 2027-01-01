@@ -55,12 +55,14 @@ def verify(volume, code="IREO", native=False):
 if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("volume",type=Path)
-    parser.add_argument("--code",choices=("IREO","IRDO","IREF","IRDF","IREI","IRDI"),default="IREO")
+    parser.add_argument("--code",default="IREO",help="ROM basename in Games without extension")
     parser.add_argument("--native",action="store_true",help="Check the separate native DSi save")
     parser.add_argument("--shared",action="store_true",help="Use the shared .SAV for a native replay")
     parser.add_argument("--story-log",type=Path)
     parser.add_argument("--restart-log",type=Path)
     args=parser.parse_args()
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}",args.code):
+        parser.error("Use a simple filename stem without path components")
     if args.native and not (args.story_log and args.restart_log):
         parser.error("Native mode needs --story-log and --restart-log from the two replays")
     if args.story_log or args.restart_log:
