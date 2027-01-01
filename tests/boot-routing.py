@@ -35,6 +35,46 @@ def slot2(cpu, sym, d14, d12):
     return reads
 
 
+def ds_mount(image, sym):
+    """Run the actual mount selector, with only platform I/O stubbed."""
+    offset,_,base,size=struct.unpack_from("<4I",image,32)
+    cpu=Uc(UC_ARCH_ARM,UC_MODE_ARM)
+    cpu.mem_map(BASE,0x400000)
+    cpu.mem_write(base,image[offset:offset+size])
+    calls=[]
+    def stub(u,pc,_,name):
+        calls.append(name)
+        result=1
+        if name=="dldiGetInternal":
+            result=STOP+32 if identity else 0
+        elif name=="fatMountSimple":
+            interface=u.reg_read(UC_ARM_REG_R1)
+            assert bytes(u.mem_read(interface,4))==b"NRIO"
+            callbacks=struct.unpack("<6I",u.mem_read(interface+8,24))
+            for ptr,fn in zip(callbacks,("Startup","IsInserted","ReadSectors","WriteSectors","ClearStatus","Shutdown")):
+                assert ptr&~1==sym["DLDI_"+fn]
+            result=int(mount)
+        elif name=="chdir":
+            assert bytes(u.mem_read(u.reg_read(UC_ARM_REG_R0),6))==b"fat:/\0"
+            result=int(not folder)
+        u.reg_write(UC_ARM_REG_R0,result)
+        u.reg_write(UC_ARM_REG_PC,u.reg_read(UC_ARM_REG_LR))
+    for name in ("dldiGetInternal","fatInitDefault","fatMountSimple","sysSetCardOwner","chdir"):
+        cpu.hook_add(UC_HOOK_CODE,stub,name,begin=sym[name],end=sym[name])
+    for identity,mount,folder in [(b"NRIO",1,1),(b"NRIO",0,1),(b"NRIO",1,0),(b"DLDI",1,1),(None,1,1)]:
+        calls.clear()
+        if identity: cpu.mem_write(STOP+32,identity)
+        cpu.reg_write(UC_ARM_REG_SP,STOP-16)
+        cpu.reg_write(UC_ARM_REG_LR,STOP|1)
+        cpu.emu_start(sym["xulu_mount_ds_cart"]|1,STOP,count=200)
+        assert cpu.reg_read(UC_ARM_REG_PC)==STOP
+        assert cpu.reg_read(UC_ARM_REG_R0)==int(mount and folder)
+        expected=["sysSetCardOwner","fatMountSimple"]+["chdir"]*mount if identity==b"NRIO" else ["fatInitDefault"]
+        assert calls==["dldiGetInternal"]+expected,calls
+        assert cpu.mem_read(sym["linked_ds"],1)[0]==int(identity==b"NRIO" and mount and folder)
+    print("PASS linked DS NRIO callbacks, mount errors, foreign and absent DLDI fallback")
+
+
 def quiet_log(image,sym):
     # No LCD memory is mapped. A quiet write must still record the reason.
     offset,_,base,size=struct.unpack_from("<4I",image,32)
@@ -221,7 +261,7 @@ def replay(image, sym, expected, keys=0, usb=False, fat=True, dsi=False, files=(
         elif pc == sym["xulu_finish_pending_native_save"]:
             events.append("save check")
             result = saved
-        elif pc == sym["fatInitDefault"]:
+        elif pc in (sym["fatInitDefault"],sym.get("xulu_mount_ds_cart")):
             events.append("mount")
             result = fat
         elif pc == sym.get("stat"):
@@ -334,6 +374,7 @@ if __name__ == "__main__":
     assert browser <= ms.keys() and not recovery & ms.keys()
     for name, signature in (("xulumenu.dsi", b"XUTW01\x03"), ("xmenu.dat", b"XUFM01\x02")):
         menu = Path(name).read_bytes()
+        ds_mount(menu, ms)
         assert menu[12:19] == signature and b"Boot stock uDisk" not in menu
         replay(menu, ms, ["retail init","mount","browser"], keys=L|R, usb=True,
                files=("/boot.nds","/xmenu.dat"))
