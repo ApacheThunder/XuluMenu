@@ -472,18 +472,39 @@ int main(){
     memcpy(dump+12,"IRDO",4);
     publish();
     assert(!truncate("test.nds",0x20000000));
-    events={KEY_A,KEY_B,KEY_A,KEY_A|KEY_X,KEY_A,KEY_A};
-    assert(browseForFile({".nds"},selected,&fallback)=="test.nds" && fallback && events.empty());
-    assert(!forceDS("test.nds"));
-    events={KEY_A,KEY_X};
+    events={KEY_A};
     assert(browseForFile({".nds"},selected,&fallback)=="test.nds" && !fallback && events.empty());
+    if (const char *sample=getenv("IRDO_SAMPLE")) {
+        FILE *src=fopen(sample,"rb"),*dst=fopen("test.nds","r+b");
+        uint8_t body[16384];
+        assert(src && dst && !fseek(src,0xd95c000,SEEK_SET) && fread(body,1,sizeof body,src)==sizeof body);
+        assert(!fseek(dst,0xd95c000,SEEK_SET) && fwrite(body,1,sizeof body,dst)==sizeof body);
+        assert(!fclose(src) && !fclose(dst) && winterMismatch("test.nds"));
+        events={KEY_A,KEY_B,KEY_A,KEY_A};
+        assert(browseForFile({".nds"},selected,&fallback)=="test.nds" && !fallback && events.empty());
+        assert(!forceDS("test.nds"));
+        if (const char *overlay=getenv("IRDO_OVERLAY")) {
+            FILE *ref=fopen(overlay,"rb"),*side=fopen("test.XOV","wb");
+            assert(ref && side);
+            for (int i=0;i<2;i++) {
+                assert(fread(body,1,sizeof body,ref)==sizeof body);
+                assert(fwrite(body,1,sizeof body,side)==sizeof body);
+            }
+            assert(!fclose(ref) && !fclose(side));
+            assert(!winterMismatch("test.nds"));
+            assert(!truncate("test.XOV",16384) && winterMismatch("test.nds"));
+            assert(!unlink("test.XOV"));
+            puts("PASS verified winter chunk and truncated overlay handling");
+        }
+        puts("PASS winter mismatch warning, cancel and continue");
+    }
     memcpy(dump+12,"IRDF",4);
     publish();
     assert(!truncate("test.nds",0x12000000));
     events={KEY_A};
     assert(browseForFile({".nds"},selected,&fallback)=="test.nds" && !fallback && events.empty());
     memset(dump+12,0,4);
-    puts("PASS IRDO DS once, native opt-in, cancellation and IRDF isolation");
+    puts("PASS IRDO normal launch and IRDF isolation");
     // Empty ARM9i, repeated ARM7i, both missing, short tail and overflow.
     dump[0xbfff]=0;
     publish();

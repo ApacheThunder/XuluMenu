@@ -23,9 +23,10 @@ AMCP,0,Mario Kart DS,DSi,2 GiB DS-Linker,XuluDisk 0.6.3,xmenu.dat,DS,2 Mbit Flas
 VPFE,0,Phineas and Ferb Ride Again,melonDS,DSFlash2 import,unknown,xulumenu.dsi external DSi BIOS,DSi,EEPROM,lab115,pass,untested,Main menu reached with private firmware and no external NAND
 VPFE,0,Phineas and Ferb Ride Again,melonDS,DSFlash2 import,unknown,xulumenu.dsi built-in BIOS,DSi,EEPROM,lab115,fail,untested,ARM9 abort at 0240547C
 VPFV,0,Phineas and Ferb Ride Again,melonDS,256 MiB virtual,unknown,xulumenu.dsi,DSi,EEPROM,45143ea,partial,untested,Reached language selection
-IRDO,0,Pokémon White 2,melonDS,1 GiB virtual,unknown,xulumenu.dsi external DSi BIOS,DSi,4 Mbit,lab115,partial,untested,Complete copy stalled after naming sequence. Use DS mode
+IRDO,0,Pokémon White 2,melonDS,1 GiB virtual,unknown,xulumenu.dsi external DSi BIOS,DSi,4 Mbit,lab115,partial,untested,Winter scene stalled after naming. See the White 2 winter repair guide
 IRBO,0,Pokémon Black,melonDS,512 MiB virtual,unknown,xulumenu.dsi,DSi,4 Mbit,2be45b9,pass,untested,Loaded test trainer and interacted without stock backup
 IRAO,0,Pokémon White,melonDS,512 MiB virtual,unknown,xulumenu.dsi,DSi,4 Mbit,2be45b9,pass,untested,Loaded test trainer and interacted with invalid stock backup
-IRDO,0,Pokémon White 2,melonDS,1 GiB virtual default,unknown,xulumenu.dsi external DSi BIOS,DSi,4 Mbit,a85e36a,pass,pass,Complete image passed rival naming and cold reload in Aspertia City. Earlier stall remains unexplained
-IRDO,0,Pokémon White 2,melonDS,1 GiB virtual DS-Linker,unknown,xulumenu.dsi external DSi BIOS,DSi,4 Mbit,a85e36a,pass,pass,Complete image passed rival naming and cold reload in Aspertia City. Earlier stall remains unexplained
+IRDO,0,Pokémon White 2,melonDS,1 GiB virtual default,unknown,xulumenu.dsi external DSi BIOS,DSi,4 Mbit,a85e36a,pass,pass,Complete image passed rival naming and cold reload in Aspertia City. Earlier stall reproduced on winter scene data
+IRDO,0,Pokémon White 2,melonDS,1 GiB virtual DS-Linker,unknown,xulumenu.dsi external DSi BIOS,DSi,4 Mbit,a85e36a,pass,pass,Complete image passed rival naming and cold reload in Aspertia City. Earlier stall reproduced on winter scene data
 IRBO,0,Pokémon Black,melonDS,512 MiB virtual separated banks,unknown,xulumenu.dsi to xmenu.dat to xulumenu.dsi,DSi/DS,4 Mbit,lab121,pass,pass,Pending native save loaded in DS and DS save loaded in DSi. Both rollbacks matched the preceding save
+IRDO,0,Pokémon White 2,melonDS,1 GiB virtual,unknown,xulumenu.dsi winter XOV,DSi,4 Mbit,lab122,pass,pass,December 31 replay with one data sector restored from a second local dump. Snowy town and bedroom save and cold reload verified

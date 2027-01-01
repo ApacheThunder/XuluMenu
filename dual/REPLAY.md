@@ -4,7 +4,11 @@ The `--native` replay below checks the separate DSi file. Enable **Separate save
 
 Use the N-Card development emulator and your own complete supported game. These checks require a working native DSi profile and a virtual cartridge with 4 Mbit save banks. Keep the unmodified base, original saves and any personal console data separate.
 
-For English White 2 revision 0 with a complete image and the default DSi launch setting, add a second key event after choosing the game. Use `1080:001` to select DS once or `1080:400` to test native DSi. The IRDO native stall is still under investigation. The first DS run can require a separate map scan, which shifts the input timing.
+For English White 2 revision zero, test with a winter date as well as a
+January date. The affected dump stopped in August and December. The title
+alone no longer triggers a mode prompt. If the winter-data warning appears,
+**A** continues and **B** cancels. Keep unmodified and overlay runs in
+separate virtual carts. Use the same date and compare the saved location.
 
 ## First save
 

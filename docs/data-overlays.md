@@ -13,16 +13,51 @@ Each cache uses a 16 KiB index plus 16 KiB per changed chunk, subject to FAT all
 
 ## Conditional runtime records
 
-A separate DS-mode path accepts exact title and CRC matches from the
-bundled pack. It checks the ARM7 layout and accepts only guarded,
-fixed-address RAM writes with a complete reset terminator. The interpreter
-can read Timer 0 for a halfword condition. Timer writes remain blocked.
+DS mode can use 18 of the 34 runtime entries in the bundled snapshot.
+Four use guarded RAM writes. Fourteen more use a fixed 76-byte helper
+in the DS header cache after startup. The build checks those helpers by
+title, source checksum and SHA-256. Four source records labelled FFFF
+are bound to individual observed header CRCs. They do not match other
+revisions. Ordinary cheats have no write access to the helper area.
 
-A manual XOV, a NOAP marker or selected user codes take priority. Native
-DSi mode, banked saves, dual maps, wildcard checksums, inline programs and
-computed writes are excluded from automatic runtime records. The original
-ROM and the user's code selection stay unchanged. The four YKW records
-passed parser tests on a synthetic SDK layout. Gameplay remains unverified.
+The launcher checks the ARM7 layout. A manual XOV, a NOAP marker or
+selected user codes take priority. Native DSi, banked-save and dual-map
+launches skip automatic runtime records. The pack cannot request an
+arbitrary helper address, file or length. The original ROM stays unchanged.
+
+The host tests cover matching, altered payloads and the protected memory
+range. In DS emulation the guarded write was observed during startup for
+B3UE, B3UP, BJCP, BEBD, BEBP, BEEP and YEEP. YKWE loaded its conditional
+record, but its write was not observed at the sampled frame. Startup tests
+do not verify every gameplay path. CLJP remains excluded after a prefetch
+abort in the helper area. Other records with unsupported layouts or no
+verified revision are skipped as a whole.
+After an upstream sync, review changed helpers before updating the pins.
+Use `python3 tests/auto-xov.py` and run `python3 tests/cheat-runtime.py`
+both with and without `--dsi` after building.
+
+## White 2 winter repair
+
+The browser can recognize a specific damaged data chunk in English White 2
+revision zero. It can freeze after rival naming when the game loads the
+snowy town. A fresh, verified dump is the simplest fix. If you have a
+second backup with the same header and the working winter data, you can
+build a removable overlay on your computer from the XuluMenu directory.
+
+```sh
+python3 tools/xov.py repair-white2 "Game.nds" "Other backup.nds" "Game.XOV"
+python3 tools/xov.py verify "Game.nds" "Game.XOV"
+```
+
+Copy the XOV beside the original game on the N-Card with the same base
+filename. Keep an existing manual overlay backed up. Only one manual
+overlay can be active. Remove the XOV to undo the repair.
+
+The command reads both files and replaces one 1 KiB region at offset
+`0x0D95CC00` within a 16 KiB chunk. It requires the known input and
+output checksums and refuses existing output files. It cannot supply
+missing DSi programs or verify the rest of the ROM. No game data is
+included in the tool.
 
 ## Optional manual overlays
 

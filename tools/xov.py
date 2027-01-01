@@ -235,12 +235,36 @@ def from_pck(original, pack, output=None, *, native=False):
         return publish(original, output, size, h, changes)
 
 
+def winter_repair(original, donor, output):
+    """Use one data sector from a second local revision-zero White 2 dump."""
+    index, col = divmod(0x0d95cc00, CHUNK)
+    with original.open('rb') as rom, donor.open('rb') as src:
+        size, h = identity(rom)
+        _, other = identity(src)
+        require(h[12:16] == b'IRDO' and h[30] == 0 and crc32(h) == 0xfed50896,
+                'Expected the English White 2 revision-zero layout')
+        require(h == other, 'Different donor header')
+        require(allowed(h, index, size), 'Not an eligible game data chunk')
+        rom.seek(index*CHUNK)
+        before = rom.read(CHUNK)
+        require(len(before) == CHUNK and crc32(before) == 0x365c6704,
+                'No matching winter data fault in original')
+        src.seek(index*CHUNK + col)
+        sector = src.read(1024)
+        after = before[:col] + sector + before[col+1024:]
+        require(len(sector) == 1024 and crc32(after) == 0xddfb89fc,
+                'Donor does not restore the tested winter data')
+        return publish(original, output, size, h, [(index, before, after)])
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest='command', required=True)
-    for action in ('build', 'verify', 'pck', 'check-pck'):
+    for action in ('build', 'verify', 'pck', 'check-pck', 'repair-white2'):
         cmd = sub.add_parser(action)
         cmd.add_argument('original', type=Path)
+        if action == 'repair-white2':
+            cmd.add_argument('donor', type=Path)
         if action == 'build':
             cmd.add_argument('edited', type=Path)
         if action in ('pck', 'check-pck'):
@@ -252,6 +276,8 @@ if __name__ == '__main__':
     try:
         if args.command == 'build':
             chunks = build(args.original, args.edited, args.cache)
+        elif args.command == 'repair-white2':
+            chunks = winter_repair(args.original, args.donor, args.cache)
         elif args.command == 'verify':
             chunks = verify(args.original, args.cache)
         else:
