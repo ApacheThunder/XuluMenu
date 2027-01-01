@@ -259,7 +259,7 @@ a fresh check of all three tools.
   with a known copy. The checksum covers files up to 2 MiB. Other / stock
   means the header is not recognized as XuluMenu. It does not certify stock.
 - **Save checks** lists XMENU.BAK, SAVETYPE.SDB and SYSTEM.SDB. It checks
-  the three stock patch resource CRCs and reads LASTSAVE.SDB for the pending
+  the backup for stock resources and reads LASTSAVE.SDB for the pending
   save type and filename. Full diagnostics and Check save status also read
   SRAM twice. A CRC32 means both non-uniform samples matched. Uniform
   is inconclusive. Unstable or failed reads lock stock and USB until

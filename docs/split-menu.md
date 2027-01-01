@@ -58,13 +58,8 @@ With the same working firmware left in place and the menu installed as
 
 ## Manual installation
 
-Preserve the original stock xmenu.dat off-card and copy it to
-DSYSTEM/XMENU.BAK on the N-Card. Verify that the copy matches before
-replacing the root file. Keep any earlier backup intact. The file menu
-checks three stock resource CRCs for 4 Mbit DS saves. A missing backup
-allows the side-by-side test to use a stock root file. A damaged backup
-stops patching. A previous launcher that only reads stock resources from
-the root will need the original file restored to use that feature.
+Keep a verified backup of stock XMenu for restoration. Leave any earlier
+`DSYSTEM/XMENU.BAK` intact. Both launchers include the 4 Mbit save code.
 
 Put the new xmenu.dat in the N-Card root. Keep a verified copy of the
 previous working menu for rollback. Remove test overrides from the boot

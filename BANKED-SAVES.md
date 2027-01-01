@@ -22,12 +22,16 @@ the game can use the patch. Unit 00 is DS. For an enhanced title (02)
 the patch applies only to the DS-mode cart route. Native enhanced
 execution for selector 4 is limited to verified Black and White profiles.
 
-The file menu checks `DSYSTEM/XMENU.BAK` first. If it is missing,
-the original stock `xmenu.dat` at the N-Card root can supply the resources. It reads
-the signature table, save shim and worker from that file and checks the
-three ranges against the traced XMenu revision. Reference file SHA-256
-`e6570e7fe26bebb924993853980c5061cdab4b6cc9eb66027324631e53c270a1`.
-The worker is not bundled in the new launcher.
+XuluMenu includes the signature table, save shim and worker in both builds.
+It checks each resource before preparing the save overlay. Keep the original
+`DSYSTEM/XMENU.BAK` for stock restoration. Launching a game does not read it.
+
+The 7,784 bytes in `arm9/source/native/bank-resources.inc` come from the
+stock `xmenu.dat` in nrioTool's `assets/starter.zip` (SHA-256
+`e6570e7fe26bebb924993853980c5061cdab4b6cc9eb66027324631e53c270a1`).
+The three file offsets and lengths are `0x4559C + 0x314`, `0x88E50 + 0x1F4`
+and `0x891D8 + 0x1960`. Only the working copy receives the cart addresses
+and save fixes.
 
 For the write-enabled launch to work, the cart must already have two
 distinct stock addresses registered in `DSYSTEM/SAVETYPE.SDB` and valid backing data.

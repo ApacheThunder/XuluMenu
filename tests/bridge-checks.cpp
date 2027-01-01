@@ -52,6 +52,7 @@ int main(int argc,char **argv) {
     r.reason="Scan complete";
     auto check=[&](int page,const char *why,Severity level,bool full=true) {
         r.summarize(full);
+        if (r.page!=page || strcmp(r.reason,why)) fprintf(stderr,"Expected %s, got %s\n",why,r.reason);
         assert(r.page==page && !strcmp(r.reason,why));
         assert(r.failed==(level==Severity::Error));
         assert(r.warning==(level==Severity::Notice || level==Severity::Warning));
@@ -166,7 +167,7 @@ int main(int argc,char **argv) {
     put("fat:/DSYSTEM/XMENU.BAK",stockFile);
     put("fat:/xmenu.dat",image.substr(0,1200));
     scanFiles(r);
-    assert(r.data[Saves][1].color==coral && r.data[Saves][4].color==coral);
+    assert(r.data[Saves][1].color==amber && r.data[Saves][4].color==coral);
     assert(!r.data[Saves][5].key && identifyMenu()==FileMenu::Invalid);
     assert(read(journalPath)=="bad" && read("fat:/DSYSTEM/XMENU.BAK")==stockFile);
     assert(r.data[Files][5].color==coral);
@@ -174,7 +175,14 @@ int main(int argc,char **argv) {
     check(Saves,"Check save journal",Severity::Error);
     put(journalPath,clear);
     scanFiles(r);
-    check(Saves,"Check XMENU.BAK",Severity::Error);
+    check(Files,"Check xmenu.dat",Severity::Error);
+    put("fat:/xmenu.dat",image);
+    scanFiles(r);
+    check(Saves,"Check XMENU.BAK",Severity::Warning);
+    assert(!unlink("fat:/DSYSTEM/XMENU.BAK"));
+    scanFiles(r);
+    check(Files,"Scan complete",Severity::Clear);
+    put("fat:/xmenu.dat",image.substr(0,1200));
     stockFile[0x891d8]^=1;
     put("fat:/DSYSTEM/XMENU.BAK",stockFile);
     scanFiles(r);

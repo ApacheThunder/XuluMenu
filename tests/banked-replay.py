@@ -60,7 +60,6 @@ with tempfile.TemporaryDirectory() as tmp:
     rootdir = Path("fat:")
     folder = rootdir / "dsystem"
     folder.mkdir(parents=True)
-    (rootdir / "xmenu.dat").write_bytes(stock.read_bytes())
     if sample is not None:
         assert len(sample) == HALF and sample[12:16] == b"IREO"
         if sample[0x1e] == 0:
@@ -128,10 +127,7 @@ with tempfile.TemporaryDirectory() as tmp:
             sdb.write_bytes(c.fs[SDB])
         lib.initialize(128)
         prior_prompts = lib.prompt_count()
-        menu = rootdir / "xmenu.dat"
-        menu.rename(rootdir / "hidden")
-        assert lib.stage_route() == -1 and not record.exists() and lib.changes() == 0
-        (rootdir / "hidden").rename(menu)
+        assert not (rootdir / "xmenu.dat").exists()
         db.write_bytes(c.fs[TYPES][:-8])
         assert lib.stage_route() == -1 and not record.exists() and lib.changes() == 0
         db.write_bytes(c.fs[TYPES])
@@ -155,7 +151,7 @@ with tempfile.TemporaryDirectory() as tmp:
         assert file.read_bytes() == c.fs["/test.SAV"] == c.saved
         if stale:
             sdb.unlink()
-    print("PASS patch miss with absent/stale overlay, no fallback on missing resources or keys")
+    print("PASS patch miss with absent/stale overlay, no stock menu needed, missing bank keys rejected")
     for pages in (64, 128):
         for active in (0, 1):
             c = Cart(arm, pages)
@@ -239,7 +235,7 @@ with tempfile.TemporaryDirectory() as tmp:
             assert c.io(HALF - 4, 8) == b"12345678"
             assert c.io(active * HALF + 64, 8) == b"new data"
             assert c.io(active * HALF + 252, 8) == expected[active * HALF + 252:active * HALF + 260]
-            assert (rootdir / "xmenu.dat").read_bytes() == stock.read_bytes()
+            assert not (rootdir / "xmenu.dat").exists()
             # Both banks erased, or a duplicate address, must leave the pending owner intact.
             before = lib.changes()
             lib.set_half(0, None)

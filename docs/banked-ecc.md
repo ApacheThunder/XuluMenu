@@ -78,7 +78,7 @@ cartridges as proof of integrity.
 - A compatible N-Card record must match the header, file size, timestamp, first cluster, FAT chain and checksum. The launcher rebuilds the physical map and checks moved, unobserved and previously corrected chunks.
 - With checking enabled and no valid record, the first launch reads the entire mapped game. The pure ECC calculation uses ARM instructions. No cartridge command timings changed.
 - When creating .FIX or .FX2, the launcher remembers which chunks passed during this launch. It still rebuilds the map and rechecks repairs and moved chunks. It does not deliberately rescan unchanged clean data. Insufficient memory, a missing cache, or changed source metadata can cause a full scan. A manual scan overrides copy hints. Changes in place that preserve file metadata and physical addresses can evade caching. Force a full scan if in doubt.
-- Existing bank registration and stock xmenu.dat requirements still apply. Existing .FIX files are preserved. A split or unusable repair candidate is skipped. XuluMenu can add a supplementary .FX2 when needed. Unresolved errors stop launch.
+- Bank registration is still required. The menu includes its own save resources. Existing .FIX files are preserved. A split or unusable repair candidate is skipped. XuluMenu can add a supplementary .FX2 when needed. Unresolved errors stop launch.
 
 ## Validation
 

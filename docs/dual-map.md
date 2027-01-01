@@ -6,7 +6,7 @@ A normal N-Card game table covers 256 MiB. This build supports selected Black 2 
 
 1. Back up saves and finish any pending writeback with your current menu. Keep your working launcher available. Use a backed-up test card. This build can erase and republish game tables and write saves.
 2. Use a copy that retains all required data. The loader checks the header, ARM9 revision, ARM7 layout and tail before preparing this game's save. Game Info shows the candidate route. Final validation happens at launch.
-3. Use Flash 4 Mbit and retain the stock resources in DSYSTEM/XMENU.BAK. A standalone launch still uses the N-Card for game and save storage.
+3. Use Flash 4 Mbit with a verified bank pair. A standalone launch still uses the N-Card for game and save storage.
 4. Try the game first with cheats off. Save, let the write finish, restart the same menu, then verify Continue loads the same place. Keep power connected during mapping and save writes.
 5. For codes, use DSYSTEM/usercheat.dat or DSYSTEM/usrcheat.dat. Highlight the game, press X then Y, toggle one mode-appropriate code with A and press Start. DS and native selections are separate. No .cht files are required.
 

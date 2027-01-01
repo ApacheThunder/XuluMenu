@@ -43,15 +43,16 @@ inline const char *kind(FileMenu menu) {
     }
 }
 
-inline void sizeRow(Report &r,int page,int row,const char *label,const char *path) {
+inline void sizeRow(Report &r,int page,int row,const char *label,const char *path,bool optionalBackup=false) {
     struct stat st;
     if (stat(path,&st)) {
         bool absent=errno==ENOENT;
         if (!absent) r.flag(page,Severity::Error,page==Saves?"Save file read error":"Boot file read error");
-        else if (page==Saves) r.flag(page,Severity::Warning,"Check save files");
-        r.set(page,row,label,absent?"Absent":"Stat failed",absent?(page==Saves?amber:muted):coral);
+        else if (page==Saves && !optionalBackup) r.flag(page,Severity::Warning,"Check save files");
+        r.set(page,row,label,absent?"Absent":"Stat failed",absent?(page==Saves && !optionalBackup?amber:muted):coral);
     } else if (!S_ISREG(st.st_mode) || st.st_size<=0) {
-        r.flag(page,Severity::Error,page==Saves?"Invalid save file":"Invalid boot file");
+        if (optionalBackup) r.flag(page,Severity::Warning,"Check XMENU.BAK");
+        else r.flag(page,Severity::Error,page==Saves?"Invalid save file":"Invalid boot file");
         r.set(page,row,label,"Invalid",coral);
     }
     else {
@@ -121,14 +122,14 @@ inline __attribute__((noinline)) const char *stockMenuCheck(const char *path) {
     return error;
 }
 
-// Compare only the resources consumed by bank_try_patch. No NAND commands,
+// Optional backup check for stock restoration. No NAND commands,
 // save writeback, cleanup of empty journals or configuration changes here.
 inline void resources(Report &r) {
     FILE *f=fopen("fat:/DSYSTEM/XMENU.BAK","rb");
     if (!f) {
         bool absent=errno==ENOENT;
-        r.flag(Saves,absent?Severity::Warning:Severity::Error,"Check XMENU.BAK");
-        r.set(Saves,1,"4 Mbit resources",absent?"No backup":"Open failed",absent?amber:coral);
+        if (!absent) r.flag(Saves,Severity::Error,"Check XMENU.BAK");
+        r.set(Saves,1,"Stock backup",absent?"No backup":"Open failed",absent?amber:coral);
         return;
     }
     uint32_t sum;
@@ -136,8 +137,8 @@ inline void resources(Report &r) {
             readCrc(f,0x88e50,0x1f4,sum) && sum==0xa6926f0e &&
             readCrc(f,0x891d8,0x1960,sum) && sum==0x8c36de51;
     if (fclose(f)) ok=false;
-    if (!ok) r.flag(Saves,Severity::Error,"Check XMENU.BAK");
-    r.set(Saves,1,"4 Mbit resources",ok?"3 CRCs OK":"Check failed",ok?lime:coral);
+    if (!ok) r.flag(Saves,Severity::Warning,"Check XMENU.BAK");
+    r.set(Saves,1,"Stock backup",ok?"3 CRCs OK":"Check failed",ok?lime:amber);
 }
 
 inline bool journal(Report &r) {
@@ -205,7 +206,7 @@ inline void scanFiles(Report &r) {
     if (!ok && (menu==FileMenu::Stock || menu==FileMenu::Xulu))
         r.flag(Files,Severity::Warning,"Menu CRC unavailable");
     r.set(Files,6,"Menu CRC32",ok?value:"Unavailable",ok?ink:amber);
-    sizeRow(r,Saves,0,"XMENU.BAK","fat:/DSYSTEM/XMENU.BAK");
+    sizeRow(r,Saves,0,"XMENU.BAK","fat:/DSYSTEM/XMENU.BAK",true);
     resources(r);
     sizeRow(r,Saves,2,"SAVETYPE.SDB","fat:/DSYSTEM/SAVETYPE.SDB");
     sizeRow(r,Saves,3,"SYSTEM.SDB","fat:/DSYSTEM/SYSTEM.SDB");

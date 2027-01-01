@@ -34,41 +34,25 @@ def run(rom, elf, raw, image, pages, expected, diagnostic=False, fallback=False,
     u.reg_write(UC_ARM_REG_SP, 0x023F0000)
     stop = 0x023F4000
     u.reg_write(UC_ARM_REG_LR, stop | 1)
-    cursor = 0
-    opened = []
+
 
     def hook(cpu, addr, size, name):
-        nonlocal cursor
-        a, b, c = [cpu.reg_read(k) for k in (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2)]
+        a = cpu.reg_read(UC_ARM_REG_R0)
         result = 0
+        if name in ("fopen","fread","fseek","fclose"):
+            raise AssertionError("4 Mbit launch accessed a menu file")
         if name == "malloc":
             assert a < 0x1000
             result = 0x02251000
-        elif name == "fopen":
-            path = b"fat:/DSYSTEM/XMENU.BAK" if not opened else b"fat:/xmenu.dat"
-            assert bytes(cpu.mem_read(a, len(path)+1)) == path + b"\0"
-            opened.append(path)
-            result = int(not fallback or len(opened)>1)
-        elif name == "__errno":
-            result = 0x02254000
-            cpu.mem_write(result,struct.pack("<I",2))
-        elif name == "fseek":
-            assert c == 0
-            cursor = b
-        elif name == "fread":
-            cpu.mem_write(a, raw[cursor : cursor + b * c])
-            cursor += b * c
-            result = c
         elif name == "puts":
             assert expected is None, bytes(cpu.mem_read(a, 40))
         cpu.reg_write(UC_ARM_REG_R0, result)
         cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
 
     for key in ["__errno", "malloc", "fopen", "fseek", "fread", "fclose", "free", "puts"]:
-        u.hook_add(UC_HOOK_CODE, hook, key, begin=syms[key], end=syms[key])
+        if key in syms: u.hook_add(UC_HOOK_CODE, hook, key, begin=syms[key], end=syms[key])
     u.emu_start(syms["bank_try_patch"] | 1, stop, count=20000000)
     assert u.reg_read(UC_ARM_REG_PC) == stop
-    assert len(opened) == (2 if fallback else 1)
     if expected is None:
         assert u.reg_read(UC_ARM_REG_R0) == 0
         return
@@ -91,9 +75,11 @@ if __name__ == "__main__":
             expected = b"".join(overlay(arm, mut)[3])
             run(Path(name).read_bytes(), elf, p.read_bytes(), bytes(h + w), 64, expected)
         print(name, "matched all six corrected overlays")
-        if name=="xmenu.dat":
-            run(Path(name).read_bytes(), elf, p.read_bytes(), bytes(h+w), 64, expected, fallback=True)
-            corrupt = bytearray(p.read_bytes())
-            corrupt[0x88fd8+0x200] ^= 1
-            run(Path(name).read_bytes(), elf, bytes(corrupt), bytes(h+w), 64, None)
-            print("PASS stock root fallback and refusal of damaged backup")
+        # The linked code must reject damage to any embedded resource.
+        raw=p.read_bytes()
+        for pos in (0x4559c,0x88e50,0x891d8):
+            corrupt=bytearray(Path(name).read_bytes())
+            at=corrupt.index(raw[pos:pos+96])
+            corrupt[at]^=1
+            run(bytes(corrupt),elf,b"",bytes(h+w),64,None)
+        print("PASS no menu file reads and refusal of damaged built-in resources")

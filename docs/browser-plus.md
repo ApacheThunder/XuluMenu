@@ -270,8 +270,8 @@ reversals, a settings save and reboot, and a test save using backed-up data.
 ### Native DSi banked saves
 
 Launch `xulumenu.dsi` in DSi mode. The N-Card's own DS boot still runs
-games in DS mode. Keep the registered pair and original
-`DSYSTEM/XMENU.BAK` on that cart. A firmware update is unnecessary.
+games in DS mode. Keep the registered bank pair on that cart.
+XuluMenu includes the 4 Mbit save code. A firmware update is unnecessary.
 
 For games that use **4 Mbit Flash (512 KiB)**, the menu uses the save
 database or an empty `.4MB` marker beside the game. On compatible layouts,
@@ -336,8 +336,7 @@ journal and backup files and take a read-only snapshot before retrying.
 
 Fossil Fighters Champions (VDEE) and Mini-Land Mayhem (V2GV) now use
 4 Mbit Flash by default. Explicit cart records and .4MB markers still
-take precedence. Both require a verified bank pair and the original
-resources in DSYSTEM/XMENU.BAK. Back up any existing saves first.
+take precedence. Both require a verified bank pair. Back up any existing saves first.
 The launcher stops if an existing banked save has the wrong size.
 Do not resize, discard or overwrite an old save to force a launch.
 
