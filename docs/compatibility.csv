@@ -20,3 +20,9 @@ IRAI,0,Pokémon White (Italy),DSi,2 GB N-Card,XuluDisk 0.4,xmenu.dat,DS,4 Mbit,u
 ATRP,0,Tetris DS,DSi,2 GB N-Card,XuluDisk 0.4,xmenu.dat,DS,standard EEPROM,C8806839,pass,pass,Owner reported the reboot and relaunch test passed. Route and build inferred from the test plan and QA003. LIB000 header CRC C964.
 AMCP,0,Mario Kart DS,DSi,2 GB N-Card,XuluDisk 0.4,xmenu.dat,DS,2 Mbit Flash,C8806839,pass,pass,Owner reported the reboot and relaunch test passed. Route and build inferred from the test plan and QA003. LIB000 header CRC 73A0.
 AMCP,0,Mario Kart DS,DSi,2 GiB DS-Linker,XuluDisk 0.6.3,xmenu.dat,DS,2 Mbit Flash,DS-Linker migration,pass,pass,Owner verified launch and persistence after reboot following pending save completion and game map repair. Firmware target CRC 5117815B.
+VPFE,0,Phineas and Ferb Ride Again,melonDS,DSFlash2 import,unknown,xulumenu.dsi external DSi BIOS,DSi,EEPROM,lab115,pass,untested,Main menu reached with private firmware and no external NAND
+VPFE,0,Phineas and Ferb Ride Again,melonDS,DSFlash2 import,unknown,xulumenu.dsi built-in BIOS,DSi,EEPROM,lab115,fail,untested,ARM9 abort at 0240547C
+VPFV,0,Phineas and Ferb Ride Again,melonDS,256 MiB virtual,unknown,xulumenu.dsi,DSi,EEPROM,45143ea,partial,untested,Reached language selection
+IRDO,0,Pokémon White 2,melonDS,1 GiB virtual,unknown,xulumenu.dsi external DSi BIOS,DSi,4 Mbit,lab115,partial,untested,Complete copy stalled after naming sequence. Use DS mode
+IRBO,0,Pokémon Black,melonDS,512 MiB virtual,unknown,xulumenu.dsi,DSi,4 Mbit,2be45b9,pass,untested,Loaded test trainer and interacted without stock backup
+IRAO,0,Pokémon White,melonDS,512 MiB virtual,unknown,xulumenu.dsi,DSi,4 Mbit,2be45b9,pass,untested,Loaded test trainer and interacted with invalid stock backup

@@ -99,12 +99,13 @@ validates both tables independently on the supported dual-map route.
 
 ## Startup review
 
-The local VPFV and V2GV revision-zero samples reached the mapped handoff
-and stopped at ARM9 addresses 0200417A and 020045B2. VPFV also stopped in
-forced DS mode. V2GV created the expected 512 KiB DSi save before the fault.
-Neither run verified gameplay or save reload. The browser offers a way back
-before save setup on the matching samples. This does not diagnose the cause
-or repair the executable. Leave existing saves in place.
+The European Ride Again sample (VPFV) reached language selection. The US
+sample (VPFE) reached the main menu on both a fresh virtual cart and the
+imported DSFlash2 image with external DSi BIOS and firmware enabled.
+With the built-in BIOS, the same imported image stopped at ARM9 address
+`0240547C`. Use your configured DSi system files in the N-Card lab or
+select DS mode once. The V2GV sample has also passed later startup tests.
+These results do not verify physical save retention.
 
 ## SDK5 memory checks
 

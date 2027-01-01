@@ -6,6 +6,15 @@ import zlib
 from pathlib import Path
 from ndspy import codeCompression
 
+def checksum(header):
+    crc=65535
+    for value in header[:350]:
+        crc ^= value
+        for _ in range(8):
+            crc=(crc>>1) ^ (0xa001 if crc&1 else 0)
+    return crc
+
+
 def inspect(path, profiles, revisions):
     with path.open('rb') as f:
         header=f.read(512)
@@ -29,8 +38,17 @@ def inspect(path, profiles, revisions):
         f.seek(offset)
         image=f.read(n)
         pair=(zlib.crc32(header),zlib.crc32(image))
-        if len(image)!=n or (pair!=(hcrc,crc) and (key,*pair) not in revisions):
-            return f'{tag} different ARM9'
+        if len(image)!=n:
+            return f'{tag} incomplete ARM9'
+        if pair!=(hcrc,crc) and (key,*pair) not in revisions:
+            if checksum(header)!=int.from_bytes(header[350:352],"little"):
+                return f'{tag} bad header checksum'
+            normalized=bytearray(header)
+            normalized[:12]=b"POKEMON B2\0\0" if tag[2]=="E" else b"POKEMON W2\0\0"
+            normalized[350:352]=checksum(normalized).to_bytes(2,"little")
+            pair=(zlib.crc32(normalized),pair[1])
+            if pair!=(hcrc,crc) and (key,*pair) not in revisions:
+                return f'{tag} different ARM9 or layout'
         code=codeCompression.decompress(image)
         signature=struct.pack('<II',0x0a0ab4f0,0x1c160600)
         if (code[0x980:0x984]!=struct.pack('<I',call) or

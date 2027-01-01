@@ -20,7 +20,7 @@ For a complete image the DSi browser offers **A** for DS once, **X** for experim
 
 French and Italian Black 2 and White 2 (IREF, IRDF, IREI and IRDI) each saved in the starting bedroom and reloaded the same player and location after a cold restart. All four exported volumes passed filesystem checks and retained a separate rollback file. See the [native replay procedure](../dual/REPLAY.md). The launcher verifies both tables and selects the lower table again after upper-bank staging. Native cartridge timing remains unmeasured.
 
-The six revision-zero game IDs are IREO, IRDO, IREF, IRDF, IREI and IRDI. Six additional header and ARM9 combinations share these layouts. A matching ID alone does not qualify a file. NAND-save games and unknown large layouts are outside this feature.
+The six revision-zero game IDs are IREO, IRDO, IREF, IRDF, IREI and IRDI. Six additional header and ARM9 combinations share these layouts. A matching ID alone does not qualify a file. A changed 12-byte title is accepted if the header checksum is valid and the normalized header and both executable checks match a tested layout. NAND-save games and unknown large layouts are outside this feature.
 
 English Black 2 saved and reloaded in the N-Card emulator with an instrumented Action Replay test. It also reloaded through the DS menu with just one usable 256 KiB map block. English White 2 and trimmed French Black 2 and Italian White 2 reached the introduction. These are early-game tests. Additional revision variants have only passed file checks.
 
