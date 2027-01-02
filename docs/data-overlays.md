@@ -119,3 +119,13 @@ Put Game.XOV alongside Game.nds in the N-Card filesystem. The launcher still use
 The importer matches the four-byte title code and stored header CRC16. It accepts a single ordinary IPS entry with all writes in the region between the end of ARM9 and the start of ARM7. It handles literal and run-length records in order, including overlaps and chunk crossings. The XOV reserved-chunk rules still apply. A match does not establish that a game works.
 
 The offline XOV importer cannot represent runtime actions. Runtime cheats, ARM9-only entries, resizing records, ambiguous matches and mixed entries with any unsupported write are rejected as a whole. No partial overlay is published. The importer checks the packed index and bounds but cannot authenticate the source. Use the generated data/apfix.pck to test the same revision as the build.
+
+### Comparing local revisions
+
+Run `python3 tools/runtime-audit.py library.csv > runtime.csv` with the
+linked library scan from the N-Card lab. The report shows each runtime
+record, its required header CRC, matching local headers and the launcher's
+selection policy. An exact header can still have an unsupported layout.
+An unbound FFFF record needs a separately verified revision before use.
+This command only reads the scan and bundled database. It never modifies
+a game, patch or save.

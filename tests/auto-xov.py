@@ -212,3 +212,17 @@ with tempfile.TemporaryDirectory() as tmp:
         game.write_bytes(h)
         assert not run(),name
     print('PASS 34 runtime records, 18 supported, 11 unbound revisions, 5 other layouts')
+
+    # The local compatibility report must agree with the compiled selector.
+    audit=runpy.run_path(str(root/'tools/runtime-audit.py'))['audit']
+    local=[dict(code=code,header_crc=f'{crc:04X}',linked='pass')
+           for code,(crc,_) in runtime.items()]
+    rows=list(audit(raw,local))
+    assert len(rows)==len(runtime)
+    for code,key,_,route,required,headers,match in rows:
+        assert (route in ('conditional candidate','reviewed helper'))==bool(runtime[code][1])
+        assert match==('review header' if code in missing else 'exact header')
+    rows={r[0]:r for r in audit(raw,[dict(code='BKIP',header_crc='B6A3',linked='pass'),
+                                    dict(code='BEBD',header_crc='2128',linked='')])}
+    assert rows['BKIP'][-1]=='other revision' and rows['BEBD'][-1]=='absent'
+    print('PASS local runtime report distinguishes matching, unbound, absent and mismatched headers')

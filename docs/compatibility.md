@@ -15,12 +15,33 @@ passed for 2,157. The other 206 were non-retail or had invalid headers.
 These are header and route checks. Only individual game runs appear in
 the game database.
 
-Both US HeartGold revisions tested reached the bedroom. Disgaea reached
-its load menu twice, including a run with a simulated raw read error.
+Both US HeartGold revisions tested reached the bedroom. Revision 0
+responded to movement after the character shrank. Disgaea reached its
+load menu with a simulated raw read error. A new game reached the
+Awakening dialogue with the DS-Linker timing profile.
 The earlier physical RC11 failures still need console retests.
 The European Phineas and Ferb Ride Again reached the main menu with the
 updated melonDS ARM9 replacement BIOS. The US version needs a separate
 retest.
+
+### Runtime record checks
+
+Eight of the 18 supported runtime records matched the local library.
+All eight reached visible game screens on virtual DS carts. No save
+persistence or late-game behavior was checked in these runs.
+
+| Game codes | Last screen reviewed |
+| --- | --- |
+| BJCP | Tracking cinematic |
+| BEBD, BEBP, BEEP, YEEP | Player name entry |
+| YKWE | Spring Breeze selection |
+| B3UE, B3UP | Language selection |
+
+CLJP reached file selection with the unsupported record skipped. BKIP
+header B6A3 reached the train intro without the 8FC0 patch. In that
+run the trace missed a sustained handoff. Several name and language
+screens also showed an unchanged bus while waiting for input. Check
+the captured screen before diagnosing a hang.
 
 ## Hardware matrix
 
