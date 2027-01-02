@@ -30,3 +30,8 @@ IRDO,0,Pokémon White 2,melonDS,1 GiB virtual default,unknown,xulumenu.dsi exter
 IRDO,0,Pokémon White 2,melonDS,1 GiB virtual DS-Linker,unknown,xulumenu.dsi external DSi BIOS,DSi,4 Mbit,a85e36a,pass,pass,Complete image passed rival naming and cold reload in Aspertia City. Earlier stall reproduced on winter scene data
 IRBO,0,Pokémon Black,melonDS,512 MiB virtual separated banks,unknown,xulumenu.dsi to xmenu.dat to xulumenu.dsi,DSi/DS,4 Mbit,lab121,pass,pass,Pending native save loaded in DS and DS save loaded in DSi. Both rollbacks matched the preceding save
 IRDO,0,Pokémon White 2,melonDS,1 GiB virtual,unknown,xulumenu.dsi winter XOV,DSi,4 Mbit,lab122,pass,pass,December 31 replay with one data sector restored from a second local dump. Snowy town and bedroom save and cold reload verified
+IPKE,0,Pokémon HeartGold,melonDS,256 MiB virtual,unknown,xmenu.dat,DS,4 Mbit,3fba1df,pass,untested,Header D061 reached the bedroom after the character shrank
+IPKE,10,Pokémon HeartGold,melonDS,256 MiB virtual,unknown,xmenu.dat,DS,4 Mbit,3fba1df,pass,untested,Header 161F reached the bedroom after the character shrank
+CDGE,0,Disgaea DS,melonDS,256 MiB virtual,unknown,xmenu.dat,DS,4 Mbit,3fba1df,pass,untested,Load menu reached on clean media and with a simulated raw read error on page 11667 bit 8656
+VPFV,0,Phineas and Ferb Ride Again,melonDS,256 MiB virtual,unknown,xulumenu.dsi external DSi BIOS,DSi,EEPROM,3fba1df,pass,untested,Language selection reached without external NAND
+VPFV,0,Phineas and Ferb Ride Again,melonDS,256 MiB virtual,unknown,xulumenu.dsi built-in BIOS,DSi,EEPROM,3fba1df,pass,untested,Main menu reached with TWL streaming hash support and generated firmware

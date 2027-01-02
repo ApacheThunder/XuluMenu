@@ -174,3 +174,41 @@ with tempfile.TemporaryDirectory() as tmp:
         game.write_bytes(h)
         assert not run()
     print('PASS',len(cases),'reviewed helpers, exact CRC, altered payload refusal')
+
+    # Exercise all runtime records through the compiled selector. A database
+    # update must account for each new record, including unsupported ones.
+    guarded={'YKWE','YKWJ','YKWK','YKWP'}
+    missing={'BEBF','BEBI','BEBS','BEED','BEEF','BEEI','BEES','YEED','YEEF','YEEI','YEES'}
+    other={'BKIP','CLJE','CLJJ','CLJK','CLJP'}
+    layouts=dict(compiler['runtime_layouts'](raw))
+    runtime={}
+    for i in range(compiler['validate'](raw)):
+        code,key,pos,size,kind,_=struct.unpack_from('<4sHIIBB',raw,16+16*i)
+        if kind!=1:
+            continue
+        name=code.decode()
+        assert name not in runtime
+        payload=raw[pos:pos+size]
+        (files/'cht'/f'{name}-{key:04X}.bin').write_bytes(payload)
+        if i in layouts:
+            crc,expected=layouts[i],payload[:24]
+        elif name in guarded:
+            crc,expected=key,payload
+        else:
+            assert name in missing|other,name
+            assert (name in missing)==(key==0xffff)
+            crc,expected=(0x1234 if key==0xffff else key),b''
+        runtime[name]=(crc,expected)
+    compile_pack()
+    assert len(runtime)==34 and len(layouts)==14
+    for name,(crc,expected) in runtime.items():
+        h[12:16]=name.encode()
+        struct.pack_into('<H',h,350,crc)
+        game.write_bytes(h)
+        assert run()==expected,name
+        for env in (native_mode,worker):
+            assert not subprocess.check_output([app,game],env=env),name
+        h[350]^=1
+        game.write_bytes(h)
+        assert not run(),name
+    print('PASS 34 runtime records, 18 supported, 11 unbound revisions, 5 other layouts')

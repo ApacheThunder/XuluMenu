@@ -16,7 +16,7 @@ static uint8_t before[BANK_SAVE_BYTES], after[BANK_SAVE_BYTES], window[BANK_BYTE
 static uint8_t record[XULU_SAVE_RECORD_BYTES], other[XULU_SAVE_RECORD_BYTES];
 static size_t bytes, length;
 static int point, calls;
-enum fault { NORMAL, INTERRUPT, FAIL, REPLACE, SHORT_READ, TORN, AFTER_SYNC, AFTER_RENAME, AFTER_WRITE };
+enum fault { NORMAL, INTERRUPT, FAIL, REPLACE, SHORT_READ, TORN, AFTER_SYNC, AFTER_RENAME, AFTER_WRITE, AFTER_UNLINK };
 static enum fault mode;
 
 static void put(const char *path, const void *buf, size_t n)
@@ -58,7 +58,12 @@ int __wrap_fsync(int fd) {
     return rc;
 }
 int __real_unlink(const char *);
-int __wrap_unlink(const char *p) { return hit() ? -1 : __real_unlink(p); }
+int __wrap_unlink(const char *p)
+{
+    int rc = hit() ? -1 : __real_unlink(p);
+    if (!rc) cut_after(AFTER_UNLINK);
+    return rc;
+}
 size_t __real_fwrite(const void *, size_t, size_t, FILE *);
 size_t __wrap_fwrite(const void *buf, size_t s, size_t n, FILE *f)
 {
@@ -146,8 +151,16 @@ static void restart_matrix(int bank, enum fault fault)
         int status;
         assert(waitpid(pid, &status, 0) == pid && WIFEXITED(status));
         bool clean = WEXITSTATUS(status) == 0;
-        if (!clean)
-            assert(WEXITSTATUS(status) == 77 && equal(JOURNAL, record, length));
+        if (!clean) {
+            assert(WEXITSTATUS(status) == 77);
+            if (fault == AFTER_UNLINK && access(JOURNAL, F_OK)) {
+                assert(errno == ENOENT && equal(SAVE, after, bytes));
+                if (bank >= 0)
+                    assert(equal(BACKUP, before, bytes));
+            } else {
+                assert(equal(JOURNAL, record, length));
+            }
+        }
         assert(stage(window) && !changes());
         assert(equal(SAVE, after, bytes) && access(JOURNAL, F_OK));
         if (bank >= 0)
@@ -159,7 +172,7 @@ static void restart_matrix(int bank, enum fault fault)
     }
     assert(step < 30);
     printf("PASS %u pages, route %d, %d %s and restarts\n", geometry, bank, step - 1,
-           fault==AFTER_SYNC?"post-sync cuts":fault==AFTER_WRITE?"post-write cuts":
+           fault==AFTER_UNLINK?"post-unlink cuts":fault==AFTER_SYNC?"post-sync cuts":fault==AFTER_WRITE?"post-write cuts":
            fault==AFTER_RENAME?"post-rename cuts":fault==FAIL?"failures":"interruptions");
 }
 
@@ -236,6 +249,7 @@ int main(void)
             restart_matrix(bank, AFTER_SYNC);
             restart_matrix(bank, AFTER_WRITE);
             restart_matrix(bank, AFTER_RENAME);
+            restart_matrix(bank, AFTER_UNLINK);
             corrupt_matrix(bank);
             setup(bank);
             mode = REPLACE;

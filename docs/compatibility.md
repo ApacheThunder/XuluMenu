@@ -8,6 +8,20 @@ they can be assigned to a current build.
 
 See [cartridge NAND saves](nand-saves.md) for storage requirements and unsupported save paths.
 
+## Local regression results
+
+The 3fba1df library scan checked 2,363 entries. The linked launcher check
+passed for 2,157. The other 206 were non-retail or had invalid headers.
+These are header and route checks. Only individual game runs appear in
+the game database.
+
+Both US HeartGold revisions tested reached the bedroom. Disgaea reached
+its load menu twice, including a run with a simulated raw read error.
+The earlier physical RC11 failures still need console retests.
+The European Phineas and Ferb Ride Again reached the main menu with the
+updated melonDS ARM9 replacement BIOS. The US version needs a separate
+retest.
+
 ## Hardware matrix
 
 | Console and cartridge | Firmware and entry | Observed result | Still open |
@@ -118,7 +132,8 @@ the game's static allocation intact.
 
 On a known layout with out-of-range ARM7i relocation records, the DSi
 launcher stops before preparing a new save. Compatible enhanced titles
-offer **A** for a single DS launch or **B** to go back. A DS launch uses
-its own save and its own cheat selections. The stored mode stays unchanged.
+offer **A** for a single DS launch or **B** to go back. Enhanced games share `.SAV` by default. **Separate saves** selects
+independent DS and DSi progress. Cheat selections remain mode-specific.
+The stored mode stays unchanged.
 The VBVS default now uses 512-byte EEPROM, with the cart database taking
 priority as usual.

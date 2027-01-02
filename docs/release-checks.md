@@ -5,7 +5,7 @@ Record the XuluMenu, nrioTool and N-Card emulator commit IDs and the checksums o
 ## Software
 
 1. Build XuluMenu with `make`. Run `make release-firmware` and `python3 tests/release-firmware.py` in a full checkout. The historical firmware build must match the reviewed checksum. A normal `make split` produces a development image.
-2. Build nrioTool against the verified firmware as described in its manual. Verify both launcher files and the packed data against the standalone checkout. Keep the policy of refusing a firmware mismatch.
+2. Build nrioTool against the verified firmware as described in its manual. Verify both launcher files and the packed data against the standalone checkout. Use the same selection for nrioTool verification and packaging. The default uses the development firmware. Add `--firmware historical` to both commands for the reviewed image.
 3. In the emulator repository, run `python3 tools/ncard/compatibility.py INPUT.json NEW_OUTPUT` with private test inputs for library, recovery and bank migration. Inspect each group and the paired cold-boot profile report. Retain the input revisions and results with the candidate.
 4. Exercise fresh setup, stock installation, previous-version upgrade, repeat installation and rollback on disposable FAT images. Test both regular and 4 Mbit writes, interruption, low battery, and cold restart. Confirm both save files and previous backups. See the [dual-map replay](../dual/REPLAY.md).
 5. Generate the SD and Windows kits using nrioTool's packaging scripts. Verify each SHA256SUMS after extraction, compare the two launchers in NitroFS with the standalone builds and confirm the docs, licenses and notices are present. Never include private test fixtures or recovery folders.

@@ -32,7 +32,14 @@ record, but its write was not observed at the sampled frame. Startup tests
 do not verify every gameplay path. CLJP remains excluded after a prefetch
 abort in the helper area. Other records with unsupported layouts or no
 verified revision are skipped as a whole.
-After an upstream sync, review changed helpers before updating the pins.
+
+Run `python3 tests/auto-xov.py` to check selection for all 34 records.
+Eleven FFFF records lack verified header revisions (BEBF, BEBI, BEBS,
+BEED, BEEF, BEEI, BEES, YEED, YEEF, YEEI and YEES). The other five
+skipped layouts are BKIP, CLJE, CLJJ, CLJK and CLJP. The local BKIP
+header B6A3 differs from the 8FC0 record. A selection check alone
+cannot establish gameplay compatibility. After an upstream sync, review
+changed helpers before updating the pins.
 Use `python3 tests/auto-xov.py` and run `python3 tests/cheat-runtime.py`
 both with and without `--dsi` after building.
 
